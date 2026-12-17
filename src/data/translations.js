@@ -132,7 +132,7 @@ export const TRANSLATIONS = {
         },
         {
           q: "To'lov qanday amalga oshiriladi?",
-          a: "To'lovlarni Payme, Click, Uzum yoki bank kartalari orqali 1 daqiqada onlayn amalga oshirishingiz mumkin."
+          a: "Hozircha onlayn to'lov tizimi ulanmagan. Ta'rifni tanlang va Telegram orqali administratorga yozing: to'lov tasdiqlangach, obunangiz administrator tomonidan qo'lda faollashtiriladi."
         }
       ]
     },
@@ -274,7 +274,7 @@ export const TRANSLATIONS = {
         },
         {
           q: "Как производится оплата?",
-          a: "Вы можете оплатить подписку онлайн за 1 минуту через Payme, Click, Uzum или банковские карты."
+          a: "Онлайн-оплата пока не подключена. Выберите тариф и напишите администратору в Telegram: после подтверждения оплаты администратор активирует подписку вручную."
         }
       ]
     },

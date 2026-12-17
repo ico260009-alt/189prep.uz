@@ -70,7 +70,6 @@ const getPlans = (isUz) => [
 
 export default function PricingView({ lang }) {
   const isUz = lang === 'uz';
-  const paymentComingSoon = true; // Set to false when real payment credentials are configured
   const plans = getPlans(isUz);
 
   return (
@@ -160,10 +159,10 @@ export default function PricingView({ lang }) {
               <CreditCard size={20} color="#2563EB" />
             </div>
             <h4 style={{ fontSize: '16px', color: '#0F172A', fontWeight: '700', margin: '0 0 6px 0' }}>
-              {isUz ? '100% Xavfsiz To\'lov' : '100% Безопасная Оплата'}
+              {isUz ? 'To\'lov qanday amalga oshiriladi' : 'Как проходит оплата'}
             </h4>
             <p style={{ color: 'rgba(15, 23, 42, 0.6)', fontSize: '14px', lineHeight: '1.5', margin: 0, maxWidth: '600px' }}>
-              {isUz ? 'Barcha to\'lovlar rasmiy Payme va Click tizimlari orqali himoyalangan holda amalga oshiriladi.' : 'Все платежи осуществляются через защищенные официальные системы Payme и Click.'}
+              {isUz ? 'Hozircha onlayn to\'lov tizimi ulanmagan. To\'lov Telegram orqali administrator bilan kelishiladi.' : 'Онлайн-оплата пока не подключена. Оплата согласовывается с администратором через Telegram.'}
             </p>
           </div>
           
@@ -172,10 +171,10 @@ export default function PricingView({ lang }) {
               <Zap size={20} color="#2563EB" />
             </div>
             <h4 style={{ fontSize: '16px', color: '#0F172A', fontWeight: '700', margin: '0 0 6px 0' }}>
-              {isUz ? 'Tezkor Faollashuv' : 'Мгновенная Активация'}
+              {isUz ? 'Obunani faollashtirish' : 'Активация подписки'}
             </h4>
             <p style={{ color: 'rgba(15, 23, 42, 0.6)', fontSize: '14px', lineHeight: '1.5', margin: 0, maxWidth: '600px' }}>
-              {isUz ? 'To\'lovni amalga oshirganingizdan so\'ng darhol barcha premium imkoniyatlar avtomatik faollashadi.' : 'Сразу после оплаты все премиум-функции активируются автоматически.'}
+              {isUz ? 'To\'lov tasdiqlangach, obunangizni administrator qo\'lda faollashtiradi.' : 'После подтверждения оплаты администратор активирует подписку вручную.'}
             </p>
           </div>
         </div>
