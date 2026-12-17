@@ -7,7 +7,11 @@
     "dev": "concurrently \"vite\" \"node server.js\"",
     "build": "vite build",
     "lint": "oxlint",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "test": "node --test --test-concurrency=1 'tests/unit/*.test.js' 'tests/api/*.test.js' 'tests/db/*.test.js'",
+    "test:unit": "node --test 'tests/unit/*.test.js'",
+    "test:api": "node --test 'tests/api/*.test.js'",
+    "test:db": "node --test --test-concurrency=1 'tests/db/*.test.js'"
   },
   "dependencies": {
     "@google/generative-ai": "^0.24.1",
