@@ -23,7 +23,7 @@ body { font-feature-settings: "ss01" off; }
 .stack { display: flex; flex-direction: column; gap: var(--stack-gap, var(--space-md)); }
 .stack-sm { --stack-gap: var(--space-xs); } .stack-lg { --stack-gap: var(--space-lg); } .stack-xl { --stack-gap: var(--space-xl); }
 .cluster { display: flex; flex-wrap: wrap; align-items: center; gap: var(--cluster-gap, var(--space-sm)); }
-.cluster-between { justify-content: space-between; }
+.cluster-between { display: flex; flex-wrap: wrap; align-items: center; gap: var(--cluster-gap, var(--space-sm)); justify-content: space-between; }
 .grid-auto { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, var(--grid-min, 280px)), 1fr)); gap: var(--space-md); }
 .grid-2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-lg); }
 @media (max-width: 60rem) { .grid-2 { grid-template-columns: minmax(0, 1fr); } }
@@ -105,7 +105,7 @@ body { font-feature-settings: "ss01" off; }
 .notice--warning { background: var(--color-warning-wash); color: var(--color-warning); }
 
 /* ── Tables ─────────────────────────────────────────────────────────────── */
-.table-wrap { width: 100%; overflow-x: auto; }
+.table-wrap { position: relative; width: 100%; overflow-x: auto; }
 .table { width: 100%; border-collapse: collapse; font-size: var(--text-sm); }
 .table th { text-align: left; font-weight: 500; color: var(--color-muted); padding: var(--space-xs) var(--space-sm); border-bottom: var(--rule-hair) solid var(--color-rule-2); white-space: nowrap; }
 .table td { padding: var(--space-sm); border-bottom: var(--rule-hair) solid var(--color-rule); vertical-align: middle; }
