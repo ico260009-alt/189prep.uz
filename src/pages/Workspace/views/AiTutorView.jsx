@@ -2,10 +2,11 @@ import React, { useState, useEffect } from 'react';
 import { Lock, Sparkles, ArrowRight, ArrowLeft, Send, Bot, User, Plus, MessageSquare, Trash2 } from 'lucide-react';
 import ReactMarkdown from 'react-markdown';
 import { supabase } from '../../../lib/supabase';
+import { isSubscriptionActive } from '../../../lib/entitlements';
 
 export default function AiTutorView({ lang, user, stats, onNavigate }) {
   const isUz = lang === 'uz';
-  const hasPremium = user?.subscription_until && new Date(user.subscription_until) > new Date() && user.subscription_tier !== 'free';
+  const hasPremium = isSubscriptionActive(user);
 
   const STORAGE_KEY = `189prep_ai_chats_${user?.id}`;
   const initialGreeting = isUz ? "Salom! Men sizning shaxsiy AI ustozingizman. Qanday savolingiz bor?" : "Привет! Я ваш личный ИИ-наставник. Какой у вас вопрос?";

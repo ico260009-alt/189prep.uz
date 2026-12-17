@@ -202,7 +202,18 @@ export default function AdminSecurity() {
                      </tr>
                    </thead>
                    <tbody>
-                     {onlineUsers.map((u, i) => (
+                     {onlineUsers.map((presence, i) => {
+                       // Presence only carries user_id/online_at (it is a public channel);
+                       // details come from profiles + login_logs, which only admins can read.
+                       const info = presence.user_id ? loginLogs.find(l => l.id === presence.user_id) : null;
+                       const u = {
+                         ...presence,
+                         full_name: presence.user_id ? (info?.profiles?.full_name || 'Noma\'lum') : 'Mehmon',
+                         email: info?.email || '',
+                         ip_address: info ? `${info.ip_address} (oxirgi kirish)` : null,
+                         device_info: info?.device_info,
+                       };
+                       return (
                        <tr key={`${u.user_id}-${i}`}>
                          <td>
                            <strong>{u.full_name || 'Noma\'lum'}</strong><br/>
@@ -214,7 +225,8 @@ export default function AdminSecurity() {
                          </td>
                          <td>{u.online_at ? new Date(u.online_at).toLocaleTimeString('uz-UZ') : ''}</td>
                        </tr>
-                     ))}
+                       );
+                     })}
                      {onlineUsers.length === 0 && (
                        <tr><td colSpan="4" style={{ textAlign: 'center', padding: '16px' }}>Hozircha hech kim tizimda yo'q</td></tr>
                      )}

@@ -524,6 +524,9 @@ export default function ExamLayout({ user, testId, customConfig, onExamComplete,
                   'Authorization': 'Bearer ' + ((await supabase.auth.getSession()).data.session?.access_token || '')
                 },
                 body: JSON.stringify({
+                  // The server grades an exam essay once per session (free or paid) and
+                  // takes the topic/rubric from the exam itself.
+                  sessionId,
                   topic: essayQuestion.text || 'Mavzu kiritilmagan',
                   essay: essayAnswerText,
                   lang: 'uz',

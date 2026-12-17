@@ -2,6 +2,7 @@ import React, { useEffect, useState, useMemo } from 'react';
 import ReactDOM from 'react-dom';
 import { Lock, TrendingUp, ArrowRight, ArrowLeft, Activity, Sparkles, BrainCircuit, Target, Filter, ChevronUp, ChevronDown, Trophy, Flame, Eye, X, BarChart2, Star, AlertTriangle, RefreshCw, ThumbsUp, BookOpen, Zap } from 'lucide-react';
 import { supabase } from '../../../lib/supabase';
+import { isSubscriptionActive } from '../../../lib/entitlements';
 import { LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, BarChart, Bar, ReferenceLine } from 'recharts';
 import ReactMarkdown from 'react-markdown';
 
@@ -117,7 +118,7 @@ function DetailModal({ session, onClose, isUz }) {
 
 export default function ProgressView({ lang, user, stats, onNavigate }) {
   const isUz = lang === 'uz';
-  const hasPremium = user?.subscription_until && new Date(user.subscription_until) > new Date() && user.subscription_tier !== 'free';
+  const hasPremium = isSubscriptionActive(user);
 
   const [testHistory, setTestHistory] = useState([]);
   const [aiAnalysis, setAiAnalysis] = useState(null);

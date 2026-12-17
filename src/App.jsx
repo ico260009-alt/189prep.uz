@@ -14,6 +14,7 @@ import LegalPage from './pages/LegalPage/LegalPage';
 import NotFoundPage from './pages/NotFoundPage';
 import ScoreReportModal from './components/exam/ScoreReportModal';
 import { supabase } from './lib/supabase';
+import { buildPresenceKey, buildPresencePayload } from './lib/presence';
 
 // ─── SessionStorage helpers (survives refresh, cleared when tab closes) ────────
 
@@ -154,6 +155,7 @@ export default function App() {
       phone: profile?.phone || null,
       subscription_until: profile?.subscription_until || null,
       subscription_tier: profile?.subscription_tier || 'free',
+      is_suspended: !!profile?.is_suspended,
       target_score: profile?.target_score || null,
       target_university: profile?.target_university || null,
     };
@@ -227,12 +229,21 @@ export default function App() {
       setIsInitializing(false);
     });
 
-    // Online presence tracking
+    // Online presence tracking.
+    // `global_online` is a PUBLIC realtime channel: anyone holding the publishable key can
+    // join it and read every payload. So the payload carries no personal data - no email,
+    // name, IP address or user agent (those used to be broadcast for every visitor; audit
+    // A2). Admin views look details up by user_id from RLS-protected tables instead.
     let globalChannel;
+    let presenceCancelled = false;
     supabase.auth.getSession().then(({ data: { session } }) => {
-      const userId = session?.user?.id || 'guest-' + Math.random().toString(36).substring(7);
+      // React StrictMode runs this effect twice in development; if the first run was
+      // already cleaned up, don't subscribe (re-using the channel name after subscribe()
+      // threw "cannot add presence callbacks ... after subscribe()" on every load).
+      if (presenceCancelled) return;
+      const presenceKey = buildPresenceKey(session);
       globalChannel = supabase.channel('global_online', {
-        config: { presence: { key: userId } },
+        config: { presence: { key: presenceKey } },
       });
 
       const updatePresence = () => {
@@ -256,29 +267,14 @@ export default function App() {
         .on('presence', { event: 'leave' }, updatePresence)
         .subscribe(async (status) => {
           if (status === 'SUBSCRIBED') {
-            let ipAddress = 'Noma\'lum';
-            try {
-              const res = await fetch('https://api.ipify.org?format=json');
-              const data = await res.json();
-              ipAddress = data.ip;
-            } catch (e) {
-              // ignore
-            }
-
-            await globalChannel.track({
-              online_at: new Date().toISOString(),
-              user_id: session?.user?.id || userId,
-              email: session?.user?.email || 'Mehmon',
-              full_name: session?.user?.user_metadata?.full_name || 'Mehmon',
-              ip_address: ipAddress,
-              device_info: navigator.userAgent
-            });
+            await globalChannel.track(buildPresencePayload(session));
           }
         });
     });
 
     return () => {
       subscription.unsubscribe();
+      presenceCancelled = true;
       if (globalChannel) supabase.removeChannel(globalChannel);
     };
   }, []);

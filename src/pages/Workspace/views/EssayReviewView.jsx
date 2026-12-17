@@ -1,10 +1,11 @@
 import React, { useState } from 'react';
 import { PenTool, CheckCircle, AlertTriangle, Sparkles, Send, RefreshCw, Crown, Lock } from 'lucide-react';
 import { supabase } from '../../../lib/supabase';
+import { isSubscriptionActive } from '../../../lib/entitlements';
 
 export default function EssayReviewView({ lang, user }) {
   const isUz = lang === 'uz';
-  const hasPremium = user?.subscription_until && new Date(user.subscription_until) > new Date() && user.subscription_tier !== 'free';
+  const hasPremium = isSubscriptionActive(user);
   const [essayType, setEssayType] = useState('ielts_task2');
   const [topic, setTopic] = useState('');
   const [essay, setEssay] = useState('');

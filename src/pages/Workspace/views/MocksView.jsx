@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { PlayCircle, Clock, BookOpen, Lock, Star, FileCheck, Users, Award } from 'lucide-react';
 import { supabase } from '../../../lib/supabase';
+import { isSubscriptionActive } from '../../../lib/entitlements';
 import ALevelConfigModal from './ALevelConfigModal';
 import CertificateModal from '../../../components/exam/CertificateModal';
 
@@ -176,7 +177,7 @@ export default function MocksView({ lang, user, onStartExam, onNavigate }) {
           const isTimeLocked = (from && now < from) || (until && now > until);
 
           // Check premium status
-          const hasPremium = user?.subscription_until && new Date(user.subscription_until) > now;
+          const hasPremium = isSubscriptionActive(user, now);
           const isPremiumLocked = exam.is_premium && !hasPremium;
           const isLocked = isTimeLocked || isPremiumLocked;
 
