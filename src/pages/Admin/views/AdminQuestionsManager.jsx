@@ -1,6 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { ArrowLeft, Save, Trash2, Pencil, Sparkles, Check, X, Plus, Image as ImageIcon, FileSpreadsheet, FileText } from 'lucide-react';
-import * as XLSX from 'xlsx';
 import { supabase } from '../../../lib/supabase';
 import MathText from '../../../components/MathText';
 import Modal from '../../../components/ui/Modal';
@@ -206,8 +205,10 @@ export default function AdminQuestionsManager({ test, onBack }) {
     setUploading(true);
     setUploadStatus('Excel o‘qilmoqda…');
     const reader = new FileReader();
-    reader.onload = (evt) => {
+    reader.onload = async (evt) => {
       try {
+        // The spreadsheet library is large; load it only when a file is imported.
+        const XLSX = await import('xlsx');
         const wb = XLSX.read(evt.target.result, { type: 'binary' });
         const rows = XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], { header: 1 });
         const headerRow = rows.findIndex((r) => r && r.some((c) => typeof c === 'string' && c.toLowerCase().includes('savol matni')));

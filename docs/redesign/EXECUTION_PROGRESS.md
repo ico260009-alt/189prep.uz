@@ -4,7 +4,7 @@ Branch: `claude/pensive-fermi-fqqoev`. This file is updated after every major ph
 
 ## Current status
 
-Redesign in progress. The design system and the public site are done. The student app, the exam and the admin panel are being moved onto it.
+Redesign complete in code: public site, auth, student app, exam, practice, results, legal and 404 pages, and the whole admin panel use the Coral design system. All automated suites pass. Production deployment, production migrations and live verification are blocked on access (below).
 
 ## External blockers (need the owner)
 
@@ -26,16 +26,47 @@ Redesign in progress. The design system and the public site are done. The studen
 | Admin IP blacklist: validation and error handling | `7f999d9` |
 | Design system (Coral: warm paper, ink board, cotton stock; Onest + Geist Mono, self-hosted) in `src/styles/` | `c6cf901` |
 | Public site: bar, landing, footer | `7c94d83` |
+| Essay score on its own /24 scale as an AI estimate | `dda7f4a` |
+| Student app: shell with lazy views, dashboard, tests, results, mistakes, bookmarks, AI tutor, essay, subscription, profile, auth | `780f3c0` |
+| Exam: focus layout, answer grid, accessible options, in-page notices | `40ad0bb` |
+| Results and result sheet; sheet PNG export fixed (it had broken when the tokens moved to oklch) | `7b12ac7` |
+| Practice on the exam desk; checked answers marked in the grid | `a49d20e` |
+| Route code splitting, legal and 404 pages, index meta, legacy CSS removed | `83ffffb` |
+| Admin panel: shell, every view, in-page confirms, honest figures | `dd3f230`, `8daaf9b` |
+| Design lint floor fixes; spreadsheet library loaded on demand | `d1eea3f` and the commit after it |
+
+## Behaviour changes to know about
+
+- Admin: deleting a test that has results is refused; hiding it is offered instead. Results are history.
+- Admin: the "reset all results" action for a user is removed, for the same reason.
+- Admin: test availability times are converted between local time and UTC. They were stored 5 hours off (Tashkent).
+- Admin: invented figures are removed (revenue, conversion, retention, trend labels, a fixed "45s" average time, always-zero AI counters, a fake settings save with invented version and DB size, two "coming soon" security tabs, a no-op "verify email" button). Settings is now read-only and says where each thing is managed.
+- Admin: CSV exports neutralise spreadsheet formulas; IP blacklist entries are validated (octets up to 255, or IPv6).
+- Admin: every alert() and confirm() is replaced by an in-page dialog or notice; database errors are reported instead of ignored.
+- Admin questions: an approval, topic or difficulty set on an unsaved imported question is kept when it is saved (it was reset to pending).
+- Practice: a query on columns the attempts table does not have was removed; behaviour unchanged.
+- Results: the invented C1/B2 levels and random certificate IDs are removed; the Milliy grade is labelled as an estimate.
 
 ## Tests
 
-- `npm test`: 180/180 (unit, API, DB) after the public-site commit.
-- `npx vite build`: passes.
+- `npm test`: 184/184 (unit, API, DB on local Postgres 16).
+- `tests/e2e/verify_fixes.py`: 33/33 (mocked Supabase, API and realtime).
+- `tests/e2e/practice_screens.py`: practice flow at 1440, 768 and 375, no overflow, errors or native dialogs.
+- `tests/e2e/screens.py`: 16 public and student routes at 3 widths, no overflow or page errors.
+- `tests/e2e/admin_screens.py`: 10 admin views at 3 widths, no overflow, page errors or native dialogs.
+- Excel question import checked in the browser after the library became lazy.
+- `npx vite build`: passes. `npx oxlint src`: warnings only, no errors.
+- Hallmark sloplint: 1 FAIL left, a false positive: gate 56 sees the sidebar and the mobile top bar as two sticky bars, but they are never sticky at the same width (the sidebar is sticky only above 60rem, the top bar exists only below it).
+
+## Performance
+
+- Entry script: 474 kB (140 kB gzip), down from about 2.1 MB in one file.
+- Lazy chunks: each student and admin view, the exam, the result sheet exporter (html2canvas, 199 kB) and the spreadsheet importer (xlsx, 486 kB, admin only, loaded on import).
 
 ## Known failures
 
-None open in tests. The legacy stylesheets still load on the screens not yet redesigned.
+None in the suites. Not measured: real-device performance and Lighthouse on the live domain (blocked with deployment).
 
 ## Remaining work
 
-Auth and legal screens, student shell and views, exam and results, admin, route-level code splitting, legacy CSS removal, e2e selector updates, screenshots, deployment (blocked, see above).
+Only the blocked steps above: deployment, production migrations 003 to 006 with backup and staging, live verification, legal review.
