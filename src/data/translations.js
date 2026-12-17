@@ -1,10 +1,14 @@
 import { getPlanCards } from './plans.js';
 
-// Landing page pricing cards, generated from the single plan source (src/data/plans.js).
+// Public site copy (landing, nav, footer). Every statement here is something the product
+// does or an official rule it implements; no rankings, guarantees or invented figures.
+// Pricing cards come from the single plan source (src/data/plans.js).
 const landingPlans = (lang) => getPlanCards(lang).map((card) => ({
+  id: card.id,
   name: card.name,
   price: card.priceLabel,
   period: card.period,
+  months: card.months,
   desc: card.desc,
   features: card.features,
   btnText: card.btnText,
@@ -13,197 +17,173 @@ const landingPlans = (lang) => getPlanCards(lang).map((card) => ({
 
 export const TRANSLATIONS = {
   uz: {
+    meta: { title: '189prep: DTM va Milliy sertifikat mock testlari' },
     nav: {
-      home: "Bosh sahifa",
-      features: "Imkoniyatlar",
-      pricing: "Narxlar",
-      faq: "FAQ",
-      startBtn: "Testni Boshlash"
+      how: 'Qanday ishlaydi',
+      formats: 'Imtihonlar',
+      pricing: 'Narxlar',
+      faq: 'Savollar',
+      login: 'Kirish',
+      start: 'Bepul boshlash',
+      menu: 'Menyu',
     },
     hero: {
-      badge: "Bilimni baholash agentligi (DTM) mezonlariga 100% mos",
-      title: "Milliy Sertifikat va DTM Imtihonlariga Mukammal Tayyorlaning",
-      subtitle: "Rasmiy C1 daraja hamda maksimal 189 ball uchun interaktiv simulyatorlar, matniy mantiq tahlili va shaxsiy o'quv rejasi.",
-      ctaPrimary: "Bepul C1 Simulyatsiyani Boshlash",
-      ctaSecondary: "Tariflar bilan tanishish",
-      previewTop: "O'zbek tili va adabiyoti — Milliy Sertifikat",
-      previewGuide: "Rasmiy Yo'riqnoma",
-      previewTopic: "ONA TILI (IMLO VA GRAMMATIKA)",
-      previewPassage1: "Vazirlar to‘rt sifatga ega bo‘lishi lozim: birinchisi - asillik, toza nasllilik, ikkinchisi - aql-farosatlilik,",
-      previewPassage2: "uchinchisi - sipoh-u el ahvolidan xabardorlik, to‘rtinchisi - sabr-chidamlilik va tinchliksevarlik.",
-      previewQ: "7. So‘z yasovchi qo‘shimchalar haqida XATO hukmni aniqlang.",
-      options: [
-        { letter: "A", text: "sifat yasovchi qo‘shimchalar besh o‘rinda qo‘llangan" },
-        { letter: "B", text: "to‘rt o‘rinda sifat yasovchi qo‘shimchadan keyin ot yasovchi qo‘shimcha kelgan" },
-        { letter: "C", text: "bir o‘rinda ot yasovchi qo‘shimchadan keyin kelgan sifat yasovchi qo‘shimcha qo‘llangan" },
-        { letter: "D", text: "bir o‘rinda yasama sifatning yasalish asosi ham yasama so’z." }
-      ],
-      correctAnswerLabel: "To'g'ri javob namunasi:",
-      animationLabel: "Interaktiv vizual namuna • C1 Simulyator interfeysi"
+      title: 'Imtihonni avval shu yerda topshiring',
+      lead: 'DTM va Milliy sertifikat formatidagi vaqtli mock testlar, natija va izohlar bilan.',
+      terms: 'Ro‘yxatdan o‘tish bepul. Bepul mocklar soni cheklanmagan.',
+      secondary: 'Narxlarni ko‘rish',
     },
-    features: {
-      tag: "IMKONIYATLAR",
-      title: "Imtihondan maksimal ball olish uchun barcha vositalar",
-      subtitle: "Oddiy testlardan farqli ravishda, 189prep sizning har bir daqiqangizni aniq natijaga aylantiradi.",
-      cards: [
-        {
-          title: "Haqiqiy Imtihon Formatidagi Testlar",
-          desc: "Bilimni baholash agentligi (DTM) va Milliy Sertifikat (C1/B2) formatiga 100% mos vaqt nazorati ostidagi simulyatsiyalar."
-        },
-        {
-          title: "A+/A Daraja = 100% Maksimal Ball",
-          desc: "C1 (86%+) Milliy sertifikatiga ega abituriyentlarga OTM kirish imtihonlarida ushbu fandan avtomat 100% maksimal ball beriladi."
-        },
-        {
-          title: "189 Ballik Rasmiy DTM Shkalasi",
-          desc: "1-mutaxassislik (93 ball), 2-mutaxassislik (63 ball) va 3 ta majburiy fan (33 ball) bo'yicha aniq grant prognozi."
-        },
-        {
-          title: "Batafsil Ekspert Izohlari",
-          desc: "Har bir xato javob uchun filolog va metodistlar tomonidan yozilgan ilmiy va qoidalarga asoslangan tushuntirishlar."
-        },
-        {
-          title: "3 Yil Muddatga Amal Qiladi",
-          desc: "Olgan Milliy sertifikatingiz rasman 3 yil (36 oy) davomida barcha OTMlar qabul jarayonida o'z kuchini saqlaydi."
-        },
-        {
-          title: "Sun'iy Intellekt Tahlili",
-          desc: "Zaif mavzularingizni aniqlaydi va sizga shaxsiy mashq rejasini tuzib beradi."
-        }
-      ]
+    sheet: {
+      caption: 'Namuna savol. Haqiqiy testlar Mocklar bo‘limida.',
+      subject: 'Ona tili',
+      question: 'Savol 7 / 30',
+      timeLeft: 'Qolgan vaqt',
+      passage: 'Vazirlar to‘rt sifatga ega bo‘lishi lozim: birinchisi asillik, ikkinchisi aql-farosat, uchinchisi el ahvolidan xabardorlik, to‘rtinchisi sabr va tinchliksevarlik.',
+      prompt: 'Matnda nechta yasama sifat qo‘llangan?',
+      options: ['Ikkita', 'Uchta', 'To‘rtta', 'Beshta'],
+      flagged: 'Belgilangan',
+      submit: 'Topshirish',
+      resultTitle: 'Natija',
+      resultScore: 'to‘g‘ri javob',
+      resultNote: 'Har bir savol izoh bilan',
+      tutor: 'AI ustoz',
+      tutorQ: 'Nega “aql-farosat” yasama sifat emas?',
+      tutorA: '“Aql-farosat” juft ot: ikki otdan tuzilgan, sifat yasovchi qo‘shimcha olmagan…',
+    },
+    how: {
+      title: 'Bir mock, boshidan oxirigacha',
+      steps: [
+        { title: 'Vaqt imtihondagidek ketadi', body: 'Taymer to‘xtamaydi. Savollar orasida erkin o‘ting, shubhali savolni belgilab qo‘ying.' },
+        { title: 'Javoblar serverda tekshiriladi', body: 'To‘g‘ri javoblar test davomida brauzerga yuborilmaydi. Ball topshirgandan keyin hisoblanadi.' },
+        { title: 'Har bir xato izoh bilan', body: 'Natijada to‘g‘ri javob va izoh ko‘rinadi. Xatolarni keyin alohida qayta ishlaysiz.' },
+        { title: 'AI ustoz va esse tekshiruvi', body: 'Pro obunada savol bo‘yicha AI ustozdan so‘raysiz va esseni mezonlar asosida tekshirasiz. AI bahosi taxminiy.' },
+      ],
+    },
+    formats: {
+      title: 'Qaysi imtihonlarga tayyorlanish mumkin',
+      lead: 'Mavjud testlar ro‘yxati kirgandan so‘ng Mocklar bo‘limida.',
+      head: { exam: 'Imtihon', scale: 'Natija', how: 'Qanday hisoblanadi' },
+      rows: [
+        { exam: 'DTM', scale: '189 ball', how: 'Asosiy fan 93, ikkinchi fan 63, uchta majburiy fan 33 ball.' },
+        { exam: 'Milliy sertifikat', scale: '75 ballik shkala, taxminiy', how: 'To‘g‘ri javoblar ulushidan chiziqli hisoblanadi. Rasmiy ball Rasch modeli bilan chiqadi va farq qilishi mumkin.' },
+        { exam: 'IELTS', scale: 'Band', how: 'Test qismlari avtomatik, Writing esse AI yordamida taxminiy baholanadi.' },
+        { exam: 'SAT', scale: 'Ball', how: 'Javoblar avtomatik tekshiriladi.' },
+        { exam: 'A-Level', scale: 'Ball', how: 'Test savollari avtomatik, yozma javoblar AI yordamida tekshiriladi.' },
+      ],
     },
     pricing: {
-      tag: "NARXLAR",
-      title: "O'z salohiyatingizni oching — o'zingizga mos tarifni tanlang",
-      subtitle: "Hech qanday yashirin to'lovlarsiz. Bepul boshlang yoki Pro obunasini 1 yoki 3 oyga tanlang.",
-      plans: landingPlans('uz')
+      title: 'Bepul boshlang, kerak bo‘lsa Pro oling',
+      lead: 'Pro 1 oylik va 3 oylik obunada imkoniyatlar bir xil, faqat muddat va narx farq qiladi.',
+      period: 'Muddat',
+      payTitle: 'To‘lov qanday amalga oshiriladi',
+      pay: 'Onlayn to‘lov hozircha yo‘q. Telegram orqali @maxmuraliyev ga yozing: administrator to‘lovni tekshirib, obunani qo‘lda faollashtiradi. Faol obunani uzaytirsangiz, yangi muddat joriy muddat tugagan kundan qo‘shiladi.',
+      telegram: 'Telegram’da yozish',
+      plans: landingPlans('uz'),
     },
     faq: {
-      tag: "KO'P BERILADIGAN SAVOLLAR (FAQ)",
-      title: "Milliy Sertifikat va 189 Ball haqida barcha javoblar",
+      title: 'Ko‘p beriladigan savollar',
       items: [
-        {
-          q: "Milliy Sertifikat o'zi nima va u oliy ta'limga kirishda qanday imtiyoz beradi?",
-          a: "Milliy sertifikat — O'zbekiston Respublikasi Oliy ta'lim, fan va innovatsiyalar vazirligi huzuridagi Bilim va malakani baholash agentligi (sobiq DTM) tomonidan o'tkaziladigan rasmiy davlat imtihoni. A+ yoki A darajali (C1) sertifikat olgan abituriyentlarga OTM kirish imtihonlarida ushbu mutaxassislik fani bo'yicha imtihonsiz maksimal 100% ball beriladi."
-        },
-        {
-          q: "Nega maksimal ball 189 ball deb ataladi va u qanday hisoblanadi?",
-          a: "Oliy ta'lim muassasalariga kirish test sinovlarida abituriyent maksimal 189 ball to'plashi mumkin. Bunga: 1-asosiy mutaxassislik fani (30 ta test × 3.1 = 93 ball), 2-mutaxassislik fani (30 ta test × 2.1 = 63 ball) hamda 3 ta majburiy fan (Ona tili, Matematika, O'zbekiston tarixi — har biridan 10 tadan test × 1.1 = 33 ball) kiradi: 93 + 63 + 33 = 189 ball."
-        },
-        {
-          q: "Milliy sertifikat qancha muddatga amal qiladi?",
-          a: "Bilim va malakani baholash agentligi tomonidan berilgan Milliy sertifikat rasman 3 yil (36 oy) davomida amal qiladi. Shu davr ichida barcha oliy ta'lim muassasalari qabulida imtiyozdan foydalanish mumkin."
-        },
-        {
-          q: "189prep platformasidagi savollar rasmiy DTM mezoniga mosmi?",
-          a: "Haa, 189prep platformasidagi barcha savollar, matniy mantiq topshiriqlari va tahlillar rasmiy Milliy Sertifikat (C1/B2) va DTM mezonlariga 100% mos ravishda filolog va metodist ekspertlar tomonidan tuzilgan."
-        },
-        {
-          q: "To'lov qanday amalga oshiriladi?",
-          a: "Hozircha onlayn to'lov tizimi ulanmagan. Ta'rifni tanlang va Telegram orqali administratorga yozing: to'lov tasdiqlangach, obunangiz administrator tomonidan qo'lda faollashtiriladi."
-        }
-      ]
+        { q: 'Platformadagi ballar rasmiymi?', a: 'Yo‘q. Ballar mashq uchun. Milliy sertifikat bo‘yicha ball taxminiy: rasmiy natijani faqat Bilim va malakalarni baholash agentligi beradi.' },
+        { q: '189 ball qanday hisoblanadi?', a: 'Asosiy fan 30 ta savol × 3,1 = 93 ball, ikkinchi fan 30 × 2,1 = 63 ball, uchta majburiy fan (ona tili, matematika, O‘zbekiston tarixi) 10 tadan × 1,1 = 33 ball. Jami 189.' },
+        { q: 'Milliy sertifikat nima beradi?', a: 'Agentlik qoidalariga ko‘ra, A+ va A darajali sertifikat egalariga shu fan bo‘yicha kirish imtihonida maksimal ball beriladi. Sertifikat 3 yil amal qiladi. Aniq shartlarni agentlikning rasmiy saytidan tekshiring.' },
+        { q: 'To‘lov qanday amalga oshiriladi?', a: 'Telegram orqali administratorga yozasiz. To‘lov tasdiqlangach, obuna qo‘lda faollashtiriladi. Obuna avtomatik uzaytirilmaydi.' },
+        { q: 'Bepul ta’rifda nimalar bor?', a: 'Bepul mock testlar cheklovsiz, natijalar, to‘g‘ri javoblar va izohlar, DTM 189 ballik hisoblash.' },
+      ],
     },
+    close: { title: 'Birinchi mockni bugun ishlang', action: 'Bepul boshlash' },
     footer: {
-      desc: "O'zbekiston Respublikasi Oliy ta'limga kirish imtihonlarida maksimal 189 ball hamda Milliy Sertifikat (C1/B2) olish uchun eng ilg'or interaktiv platforma.",
-      rights: "© 2026 189prep. Barcha huquqlar himoyalangan."
-    }
+      signoff: '189prep jamoasi. Savol bo‘lsa, Telegram’da yozing.',
+      contact: 'Aloqa',
+      legal: 'Hujjatlar',
+      privacy: 'Maxfiylik siyosati',
+      terms: 'Foydalanish shartlari',
+      offer: 'Ommaviy oferta',
+      rights: '© 2026 189prep',
+    },
   },
   ru: {
+    meta: { title: '189prep: пробные тесты ДТМ и Национального сертификата' },
     nav: {
-      home: "Главная",
-      features: "Возможности",
-      pricing: "Тарифы",
-      faq: "FAQ",
-      startBtn: "Начать тест"
+      how: 'Как это работает',
+      formats: 'Экзамены',
+      pricing: 'Тарифы',
+      faq: 'Вопросы',
+      login: 'Войти',
+      start: 'Начать бесплатно',
+      menu: 'Меню',
     },
     hero: {
-      badge: "100% соответствие стандартам Агентства оценки знаний (ГЦТ)",
-      title: "Идеальная подготовка к Национальному сертификату и экзаменам ГЦТ",
-      subtitle: "Интерактивные симуляторы для подготовки к уровню C1 и максимальным 189 баллам, анализ логики текста и индивидуальный план обучения.",
-      ctaPrimary: "Начать бесплатную симуляцию C1",
-      ctaSecondary: "Посмотреть тарифы",
-      previewTop: "Узбекский язык и литература — Национальный сертификат",
-      previewGuide: "Официальная инструкция",
-      previewTopic: "РОДНОЙ ЯЗЫК (ОРФОГРАФИЯ И ГРАММАТИКА)",
-      previewPassage1: "Министры должны обладать четырьмя качествами: первое - благородство, чистое происхождение, второе - ум и проницательность,",
-      previewPassage2: "третье - осведомленность о положении армии и народа, четвертое - терпение и миролюбие.",
-      previewQ: "7. Определите ОШИБОЧНОЕ суждение о словообразующих аффиксах.",
-      options: [
-        { letter: "A", text: "аффиксы, образующие прилагательные, использованы в пяти местах" },
-        { letter: "B", text: "в четырех местах после аффикса, образующего прилагательное, идет аффикс, образующий существительное" },
-        { letter: "C", text: "в одном месте после аффикса, образующего существительное, идет аффикс, образующий прилагательное" },
-        { letter: "D", text: "в одном месте основой производного прилагательного также является производное слово" }
-      ],
-      correctAnswerLabel: "Пример правильного ответа:",
-      animationLabel: "Интерактивный визуальный макет • Интерфейс симулятора C1"
+      title: 'Сначала сдайте экзамен здесь',
+      lead: 'Пробные тесты с таймером в формате ДТМ и Нацсертификата, с разбором ответов.',
+      terms: 'Регистрация бесплатна. Бесплатные пробники без ограничений.',
+      secondary: 'Посмотреть тарифы',
     },
-    features: {
-      tag: "ВОЗМОЖНОСТИ",
-      title: "Все инструменты для получения максимального балла на экзамене",
-      subtitle: "В отличие от обычных тестов, 189prep превращает каждую минуту вашей подготовки в ощутимый результат.",
-      cards: [
-        {
-          title: "Реальный формат экзамена",
-          desc: "100% соответствие формату и таймингу экзаменов Агентства оценки знаний (ГЦТ) и Национального сертификата (C1/B2)."
-        },
-        {
-          title: "Уровень А+/А = 100% максимальный балл",
-          desc: "Абитуриенты с сертификатом C1 (86%+) получают автоматический максимальный балл по предмету при поступлении в вузы."
-        },
-        {
-          title: "Официальная шкала 189 баллов",
-          desc: "Точный расчет баллов по 1-му профильному (93 балла), 2-му профильному (63 балла) и 3 обязательным предметам (33 балла)."
-        },
-        {
-          title: "Подробные объяснения экспертов",
-          desc: "Научно обоснованные пояснения к каждому вопросу от ведущих филологов и методистов."
-        },
-        {
-          title: "Срок действия — 3 года",
-          desc: "Полученный Национальный сертификат официально действителен в течение 3 лет (36 месяцев) при поступлении в любые вузы."
-        },
-        {
-          title: "Аналитика на базе ИИ",
-          desc: "Система определяет ваши слабые темы и автоматически выстраивает персональную траекторию подготовки."
-        }
-      ]
+    sheet: {
+      caption: 'Пример вопроса. Настоящие тесты в разделе «Моки».',
+      subject: 'Родной язык',
+      question: 'Вопрос 7 / 30',
+      timeLeft: 'Осталось',
+      passage: 'Вазиры должны обладать четырьмя качествами: первое благородство, второе ум и проницательность, третье знание положения народа, четвёртое терпение и миролюбие.',
+      prompt: 'Сколько производных прилагательных в тексте?',
+      options: ['Два', 'Три', 'Четыре', 'Пять'],
+      flagged: 'Отмечен',
+      submit: 'Сдать',
+      resultTitle: 'Результат',
+      resultScore: 'верных ответов',
+      resultNote: 'Каждый вопрос с пояснением',
+      tutor: 'ИИ-репетитор',
+      tutorQ: 'Почему «aql-farosat» не производное прилагательное?',
+      tutorA: '«Aql-farosat» парное существительное: оно составлено из двух существительных и не имеет аффикса прилагательного…',
+    },
+    how: {
+      title: 'Один пробный тест от начала до конца',
+      steps: [
+        { title: 'Время идёт как на экзамене', body: 'Таймер не останавливается. Переходите между вопросами свободно, отмечайте сомнительные.' },
+        { title: 'Ответы проверяются на сервере', body: 'Правильные ответы не передаются в браузер во время теста. Балл считается после сдачи.' },
+        { title: 'Каждая ошибка с пояснением', body: 'В результате видны правильный ответ и пояснение. Ошибки можно потом прорешать отдельно.' },
+        { title: 'ИИ-репетитор и проверка эссе', body: 'С подпиской Pro спрашивайте ИИ-репетитора по вопросу и проверяйте эссе по критериям. Оценка ИИ приблизительная.' },
+      ],
+    },
+    formats: {
+      title: 'К каким экзаменам можно готовиться',
+      lead: 'Список доступных тестов в разделе «Моки» после входа.',
+      head: { exam: 'Экзамен', scale: 'Результат', how: 'Как считается' },
+      rows: [
+        { exam: 'ДТМ', scale: '189 баллов', how: 'Профильный предмет 93, второй предмет 63, три обязательных предмета 33 балла.' },
+        { exam: 'Национальный сертификат', scale: 'Шкала 75 баллов, оценочно', how: 'Считается линейно от доли верных ответов. Официальный балл рассчитывается по модели Раша и может отличаться.' },
+        { exam: 'IELTS', scale: 'Band', how: 'Тестовые части автоматически, эссе Writing оценивается ИИ приблизительно.' },
+        { exam: 'SAT', scale: 'Баллы', how: 'Ответы проверяются автоматически.' },
+        { exam: 'A-Level', scale: 'Баллы', how: 'Тестовые вопросы автоматически, письменные ответы проверяет ИИ.' },
+      ],
     },
     pricing: {
-      tag: "ТАРИФЫ",
-      title: "Раскройте свой потенциал — выберите подходящий тариф",
-      subtitle: "Никаких скрытых платежей. Начните бесплатно или выберите подписку Pro на 1 или 3 месяца.",
-      plans: landingPlans('ru')
+      title: 'Начните бесплатно, Pro по необходимости',
+      lead: 'Pro на 1 и на 3 месяца даёт одинаковые возможности, различаются только срок и цена.',
+      period: 'Срок',
+      payTitle: 'Как оплатить',
+      pay: 'Онлайн-оплаты пока нет. Напишите в Telegram @maxmuraliyev: администратор проверит оплату и активирует подписку вручную. При продлении активной подписки новый срок добавляется к дате окончания текущего.',
+      telegram: 'Написать в Telegram',
+      plans: landingPlans('ru'),
     },
     faq: {
-      tag: "ЧАСТО ЗАДАВАЕМЫЕ ВОПРОСЫ (FAQ)",
-      title: "Все ответы о Национальном сертификате и 189 баллах",
+      title: 'Частые вопросы',
       items: [
-        {
-          q: "Что такое Национальный сертификат и какие льготы он дает?",
-          a: "Национальный сертификат — официальный государственный экзамен, проводимый Агентством оценки знаний и квалификаций (бывший ГЦТ). Абитуриентам, получившим сертификат уровня А+ или А (C1), при поступлении в вузы по данному предмету автоматически начисляется максимальный 100% балл без сдачи экзамена."
-        },
-        {
-          q: "Почему максимальный балл равен 189 и как он рассчитывается?",
-          a: "При поступлении в вузы максимальный возможный балл составляет 189. Он складывается из: 1-го профильного предмета (30 вопросов × 3.1 = 93 балла), 2-го профильного предмета (30 вопросов × 2.1 = 63 балла) и 3 обязательных предметов (Родной язык, Математика, История Узбекистана по 10 вопросов × 1.1 = 33 балла): 93 + 63 + 33 = 189 баллов."
-        },
-        {
-          q: "Какой срок действия у Национального сертификата?",
-          a: "Выданный Агентством оценки знаний Национальный сертификат официально действителен в течение 3 лет (36 месяцев)."
-        },
-        {
-          q: "Соответствуют ли вопросы на 189prep официальным стандартам ГЦТ?",
-          a: "Да, все вопросы, задания на логику текста и аналитика полностью соответствуют стандартам Национального сертификата (C1/B2) и ГЦТ и разработаны ведущими экспертами-филологами."
-        },
-        {
-          q: "Как производится оплата?",
-          a: "Онлайн-оплата пока не подключена. Выберите тариф и напишите администратору в Telegram: после подтверждения оплаты администратор активирует подписку вручную."
-        }
-      ]
+        { q: 'Баллы на платформе официальные?', a: 'Нет. Баллы для тренировки. Балл по Национальному сертификату оценочный: официальный результат выдаёт только Агентство по оценке знаний и навыков.' },
+        { q: 'Как считаются 189 баллов?', a: 'Профильный предмет 30 вопросов × 3,1 = 93 балла, второй предмет 30 × 2,1 = 63 балла, три обязательных предмета (родной язык, математика, история Узбекистана) по 10 × 1,1 = 33 балла. Итого 189.' },
+        { q: 'Что даёт Национальный сертификат?', a: 'По правилам Агентства обладатели сертификата уровня A+ и A получают максимальный балл по этому предмету на вступительном экзамене. Сертификат действует 3 года. Точные условия проверяйте на официальном сайте Агентства.' },
+        { q: 'Как оплатить?', a: 'Напишите администратору в Telegram. После подтверждения оплаты подписка активируется вручную. Автоматического продления нет.' },
+        { q: 'Что входит в бесплатный тариф?', a: 'Бесплатные пробные тесты без ограничений, результаты, правильные ответы и пояснения, подсчёт ДТМ на 189 баллов.' },
+      ],
     },
+    close: { title: 'Решите первый пробник сегодня', action: 'Начать бесплатно' },
     footer: {
-      desc: "Самая передовая интерактивная платформа для получения максимальных 189 баллов и Национального сертификата (C1/B2) в Узбекистане.",
-      rights: "© 2026 189prep. Все права защищены."
-    }
-  }
+      signoff: 'Команда 189prep. Если есть вопросы, напишите в Telegram.',
+      contact: 'Контакты',
+      legal: 'Документы',
+      privacy: 'Политика конфиденциальности',
+      terms: 'Условия использования',
+      offer: 'Публичная оферта',
+      rights: '© 2026 189prep',
+    },
+  },
 };

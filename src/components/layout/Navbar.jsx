@@ -1,140 +1,61 @@
-import React, { useState, useEffect, useRef } from 'react';
-import { ArrowRight, Globe, ChevronDown } from 'lucide-react';
+import React, { useEffect, useRef, useState } from 'react';
+import { Menu, X } from 'lucide-react';
+import { TRANSLATIONS } from '../../data/translations';
+import Wordmark from '../ui/Wordmark';
+import '../../pages/LandingPage/Landing.css';
+import LangSwitch from '../ui/LangSwitch';
 
-const UzFlag = () => (
-  <svg width="16" height="12" viewBox="0 0 16 12" fill="none" xmlns="http://www.w3.org/2000/svg" style={{ borderRadius: '2px', border: '1px solid rgba(0,0,0,0.1)' }}>
-    <rect width="16" height="4" fill="#0099B5"/>
-    <rect y="4" width="16" height="4" fill="#FFFFFF"/>
-    <rect y="8" width="16" height="4" fill="#1EB53A"/>
-    <rect y="3.5" width="16" height="0.5" fill="#CE1126"/>
-    <rect y="8" width="16" height="0.5" fill="#CE1126"/>
-  </svg>
-);
-
-const RuFlag = () => (
-  <svg width="16" height="12" viewBox="0 0 16 12" fill="none" xmlns="http://www.w3.org/2000/svg" style={{ borderRadius: '2px', border: '1px solid rgba(0,0,0,0.1)' }}>
-    <rect width="16" height="4" fill="#FFFFFF"/>
-    <rect y="4" width="16" height="4" fill="#1C3578"/>
-    <rect y="8" width="16" height="4" fill="#E4181C"/>
-  </svg>
-);
-
-
+// Public bar: retracts while reading down, returns on the way up.
 export default function Navbar({ lang, setLang, onStartTest }) {
-  const [isScrolled, setIsScrolled] = useState(false);
-  const [isLangOpen, setIsLangOpen] = useState(false);
-  const langRef = useRef(null);
+  const t = (TRANSLATIONS[lang] || TRANSLATIONS.uz).nav;
+  const [hidden, setHidden] = useState(false);
+  const [open, setOpen] = useState(false);
+  const lastY = useRef(0);
 
   useEffect(() => {
-    const handleClickOutside = (event) => {
-      if (langRef.current && !langRef.current.contains(event.target)) {
-        setIsLangOpen(false);
-      }
+    const onScroll = () => {
+      const y = window.scrollY;
+      setHidden(y > 120 && y > lastY.current);
+      lastY.current = y;
     };
-    document.addEventListener('mousedown', handleClickOutside);
-    return () => document.removeEventListener('mousedown', handleClickOutside);
+    window.addEventListener('scroll', onScroll, { passive: true });
+    return () => window.removeEventListener('scroll', onScroll);
   }, []);
 
   useEffect(() => {
-    const handleScroll = () => {
-      if (window.scrollY > 20) {
-        setIsScrolled(true);
-      } else {
-        setIsScrolled(false);
-      }
-    };
-    window.addEventListener('scroll', handleScroll);
-    return () => window.removeEventListener('scroll', handleScroll);
-  }, []);
+    if (!open) return undefined;
+    const onKey = (e) => { if (e.key === 'Escape') setOpen(false); };
+    document.addEventListener('keydown', onKey);
+    return () => document.removeEventListener('keydown', onKey);
+  }, [open]);
 
-  const scrollToSection = (id) => {
-    const el = document.getElementById(id);
-    if (el) {
-      el.scrollIntoView({ behavior: 'smooth', block: 'start' });
-    }
-  };
+  const links = [['how', t.how], ['formats', t.formats], ['pricing', t.pricing], ['faq', t.faq]];
 
   return (
-    <header className={`minimal-navbar ${isScrolled ? 'scrolled' : ''}`}>
-      <div className="container navbar-container">
-        {/* Patterned 189 Ikat Logo + PREP */}
-        <div 
-          onClick={() => scrollToSection('hero')}
-          className="minimal-brand"
-        >
-          <img 
-            src="/logo-189.png" 
-            alt="189 Logo" 
-            className="brand-logo-img"
-          />
-          <span className="brand-logo-text">
-            PREP
-          </span>
-        </div>
-
-        {/* Minimal Nav Links: Bosh sahifa, Imkoniyatlar, Narxlar, FAQ */}
-        <nav className="minimal-nav-links">
-          <button
-            onClick={() => scrollToSection('hero')}
-            className="minimal-nav-item"
-          >
-            {lang === 'ru' ? 'Главная' : 'Bosh sahifa'}
-          </button>
-          <button
-            onClick={() => scrollToSection('features')}
-            className="minimal-nav-item"
-          >
-            {lang === 'ru' ? 'Возможности' : 'Imkoniyatlar'}
-          </button>
-          <button
-            onClick={() => scrollToSection('pricing')}
-            className="minimal-nav-item"
-          >
-            {lang === 'ru' ? 'Тарифы' : 'Narxlar'}
-          </button>
-          <button
-            onClick={() => scrollToSection('faq')}
-            className="minimal-nav-item"
-          >
-            FAQ
-          </button>
+    <header className={`site-bar${hidden && !open ? ' is-hidden' : ''}`}>
+      <div className="container site-bar__inner">
+        <Wordmark href="/" />
+        <nav className="site-bar__links" aria-label={t.menu}>
+          {links.map(([id, label]) => <a key={id} href={`#${id}`}>{label}</a>)}
         </nav>
-
-        {/* Language Switcher & Testni Boshlash CTA Button */}
-        <div style={{ display: 'flex', alignItems: 'center', gap: '16px' }}>
-          {/* UZ / RU Dropdown */}
-          <div className="lang-switcher" style={{ position: 'relative', cursor: 'pointer' }} ref={langRef} onClick={() => setIsLangOpen(!isLangOpen)}>
-            <span style={{ display: 'flex', alignItems: 'center', gap: '6px', color: '#0F172A', userSelect: 'none' }}>
-              {lang === 'uz' ? <><UzFlag /> UZ</> : <><RuFlag /> RU</>}
-              <ChevronDown size={14} color="rgba(15, 23, 42, 0.5)" />
-            </span>
-            {isLangOpen && (
-              <div style={{ position: 'absolute', top: '100%', right: '0', marginTop: '8px', background: '#FFFFFF', border: '1px solid rgba(15, 23, 42, 0.1)', borderRadius: '8px', padding: '4px', display: 'flex', flexDirection: 'column', gap: '2px', minWidth: '80px', zIndex: 50, boxShadow: '0 4px 6px -1px rgba(0, 0, 0, 0.1)' }}>
-                <button
-                  onClick={(e) => { e.stopPropagation(); setLang('uz'); setIsLangOpen(false); }}
-                  style={{ display: 'flex', alignItems: 'center', gap: '8px', background: lang === 'uz' ? 'rgba(15, 23, 42, 0.04)' : 'transparent', border: 'none', padding: '6px 12px', borderRadius: '6px', cursor: 'pointer', fontSize: '13px', fontWeight: '700', color: '#0F172A', width: '100%', textAlign: 'left' }}
-                >
-                  <UzFlag /> UZ
-                </button>
-                <button
-                  onClick={(e) => { e.stopPropagation(); setLang('ru'); setIsLangOpen(false); }}
-                  style={{ display: 'flex', alignItems: 'center', gap: '8px', background: lang === 'ru' ? 'rgba(15, 23, 42, 0.04)' : 'transparent', border: 'none', padding: '6px 12px', borderRadius: '6px', cursor: 'pointer', fontSize: '13px', fontWeight: '700', color: '#0F172A', width: '100%', textAlign: 'left' }}
-                >
-                  <RuFlag /> RU
-                </button>
-              </div>
-            )}
-          </div>
-
-          <button
-            onClick={onStartTest}
-            className="btn-minimal-dark navbar-cta-btn"
-          >
-            <span>{lang === 'ru' ? 'Начать тест' : 'Testni Boshlash'}</span>
-            <ArrowRight size={15} />
+        <div className="site-bar__actions">
+          <span className="site-bar__lang"><LangSwitch lang={lang} setLang={setLang} /></span>
+          <button type="button" className="btn btn--ghost site-bar__login" onClick={() => onStartTest()}>{t.login}</button>
+          <button type="button" className="btn btn--primary" onClick={() => onStartTest()}>{t.start}</button>
+          <button type="button" className="btn btn--icon btn--ghost site-bar__toggle" aria-expanded={open} aria-controls="site-menu" aria-label={t.menu} onClick={() => setOpen((v) => !v)}>
+            {open ? <X size={20} /> : <Menu size={20} />}
           </button>
         </div>
       </div>
+      {open && (
+        <div id="site-menu" className="site-menu container">
+          <nav aria-label={t.menu} className="stack stack-sm">
+            {links.map(([id, label]) => <a key={id} href={`#${id}`} onClick={() => setOpen(false)}>{label}</a>)}
+          </nav>
+          <LangSwitch lang={lang} setLang={setLang} />
+          <button type="button" className="btn btn--block" onClick={() => onStartTest()}>{t.login}</button>
+        </div>
+      )}
     </header>
   );
 }
