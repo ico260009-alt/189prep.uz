@@ -458,7 +458,7 @@ The critical security, exam-integrity and functional issues were fixed before an
 | I3 | AI tutor accepted arbitrary history roles | **Resolved** |
 | I4 | 10 s timeout killed AI calls | **Resolved** (60 s for AI, PDF and submit routes) |
 | E5 | `grade-essay` crashed without `essayType` | **Resolved** |
-| A2 | Presence broadcast every visitor's IP, email, name and user agent | **Resolved**; user IDs remain visible on the public channel (see limitations) |
+| A2 | Presence broadcast every visitor's IP, email, name and user agent | **Resolved**, including user IDs: migration 005 (see [decisions.md](./decisions.md) §5) |
 | A3 | Presence runtime error on every load | **Resolved** |
 | A1, A4 | Telegram login blocked by CSP; non-timing-safe HMAC | **Resolved in code**; bot domain and env values must be checked in production |
 | — | Shared server Supabase client kept the last Telegram user's session | **Resolved** (found during this work) |
@@ -469,7 +469,8 @@ The critical security, exam-integrity and functional issues were fixed before an
 | S2 | "Plus" tier impossible in the database | **Resolved** |
 | S5 | Inconsistent client premium checks | **Resolved** |
 | S1 | Misleading payment descriptions | **Resolved** in the app; **the public offer (legal page) still needs your decision** |
-| E3, S3, S6, B1, E4, E8 and others | Not in scope for this phase | Open |
+| E3, S3, S6, B1, E4, E8 and others | Not in scope for this phase | Open. E3 and S3 are analysed in [decisions.md](./decisions.md) and await a decision. |
+| — | npm security advisories (14 in production dependencies) | **10 fixed** (both critical) by a lockfile-only update; 4 low (KaTeX) await a decision ([decisions.md](./decisions.md) §6) |
 
 ### How it was verified
 
@@ -592,7 +593,7 @@ The critical security, exam-integrity and functional issues were fixed before an
   - Unit: the payload has exactly those keys, and App.jsx contains no ipify or user-agent code.
   - Browser: the realtime `track` message was captured from the WebSocket. It contains only `online_at` and `user_id`, with no email, name or user agent, and no ipify request was made.
 - **Result:** all pass.
-- **Remaining limitations:** user IDs (UUIDs) of signed-in users are still visible to anyone who joins the channel, and the online count includes anyone. Closing that needs private channels (see "Needs your approval").
+- **Remaining limitations:** ~~user IDs of signed-in users were still visible on the channel~~. Resolved by migration 005: the channel now carries only anonymous keys, and admins read who is online from the admin-only `user_presence` table ([decisions.md](./decisions.md) §5). Anyone can still join the public channel and affect the anonymous visitor count; restricting that is optional (Realtime Authorization).
 
 #### 5. Telegram authentication (A1, A4)
 
@@ -751,13 +752,16 @@ All pass.
 
 ### Deployment order
 
-1. Apply `003_security_entitlements.sql`, then `004_exam_submission.sql`, to a staging copy of the production database first, because production may differ from `001` (see item 1).
+1. Apply `003_security_entitlements.sql`, `004_exam_submission.sql`, then `005_presence_heartbeat.sql`, to a staging copy of the production database first, because production may differ from `001` (see item 1).
 2. Deploy the server and client together. The new client needs the new server for A-Level submission and essay `sessionId`.
 3. Check the Telegram bot domain and environment values, then try a Telegram login on the production domain.
 
 If 004 is missing, submit-exam falls back to non-atomic writes. If 003 is missing, free in-exam essay grading fails closed (the claim column does not exist) and the database-level premium checks are absent.
 
 ### Needs your approval (not changed)
+
+The follow-up investigation of these items, with proposals, is in **[decisions.md](./decisions.md)**. Item 5 is now resolved and item 6 partly resolved there.
+
 
 1. **Public offer text** (`LegalPage.jsx` §3–5) still promises Click/Payme and automatic activation. It needs legal wording from you.
 2. **Milliy sertifikat stored scores** (E3): should new sessions store the 75-scaled value? Historical rows would then mix scales unless migrated.

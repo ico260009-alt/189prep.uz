@@ -62,7 +62,7 @@ Cross-cutting server behaviour:
 
 ## 4. Database (Supabase Postgres)
 
-Schema: `supabase/migrations/001_full_schema.sql` (+ `002`, `003_security_entitlements.sql`, `004_exam_submission.sql`). **003 and 004 must be applied before the matching server is deployed.**
+Schema: `supabase/migrations/001_full_schema.sql` (+ `002`, `003_security_entitlements.sql`, `004_exam_submission.sql`, `005_presence_heartbeat.sql`). **003–005 must be applied before the matching server and client are deployed.** A proposed, not applied, score-scale migration is in `docs/redesign/proposals/`.
 
 **Tables:**
 - **profiles:**
@@ -88,6 +88,7 @@ Schema: `supabase/migrations/001_full_schema.sql` (+ `002`, `003_security_entitl
 - `create_exam_session`: refuses hidden, premium-without-subscription, out-of-window tests and suspended accounts (migration 003).
 - `generate_random_practice_session`, `create_practice_session`, `get_question_metadata`: only questions of tests the caller may access, or already served to them (`can_access_test`, `was_served_question`). `get_practice_questions` still has no premium filter (B2, partly open).
 - `finalize_exam_submission` (004): service-role only; completes a session and inserts its attempts in one transaction.
+- `touch_presence()` (005): signed-in users record themselves in `user_presence` (admins-only read), at most once per 30 s.
 - `check_practice_answer`, `get_question_metadata`.
 
 **RLS facts the UI depends on:**
@@ -100,7 +101,7 @@ Schema: `supabase/migrations/001_full_schema.sql` (+ `002`, `003_security_entitl
 - `question-images`: admin write; used by the question manager
 - `avatars`: exists, but has no UI
 
-**Realtime:** presence channel `global_online`, used by the admin dashboard "online now" and the Security tab. Its current payload leaks PII (A2). Any redesign of those admin widgets must follow a privacy fix.
+**Realtime:** the public presence channel `global_online` only counts visitors (random key, `{online_at}` payload); it feeds the admin dashboard "online now". Never put user data on it. The Security tab's online list reads `user_presence` (admin-only) instead. Admin views also use `postgres_changes` channels, which respect RLS.
 
 ## 5. Client storage keys
 
