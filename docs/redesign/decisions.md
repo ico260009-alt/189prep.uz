@@ -384,7 +384,7 @@ You approved five decisions. Nothing has been deployed. No migration has been ap
 | 1 | Legal documents reflect manual Telegram payment; privacy policy discloses processors | Drafts for review in [legal/](./legal/README.md): uz and ru public offer, uz and ru privacy policy, plus a change table and 14 placeholders. `LegalPage.jsx` is unchanged. | Every disclosure checked against the code (AI request payloads, auth providers, tables, localStorage keys) |
 | 2 | Milliy shown as estimates; raw scores preserved; no migration or backfill | Results page, certificate and mocks list relabelled. The fabricated percentile is removed. List certificate no longer shows raw points as "x / 75". Methodology and limitations in [milliy-estimation-methodology.md](./milliy-estimation-methodology.md). | 4 new unit tests (3 fail on the old code); stored data untouched |
 | 3 | Remove the misleading claims | 24/7 mentor, personal mentor, weekly report, leaderboard, guarantee / "100% imtiyoz" and "1 free simulation" wording removed. The unrendered Leaderboard and Analytics pages and the unused fake leaderboard and testimonial data were deleted. | Unit test scans `src` (admin excluded) for each claim |
-| 4 | Option A: Free, Pro 1 month, Pro 3 months, identical features | Single source `src/data/plans.js`, used by the landing page, the in-app pricing page and the admin plan picker. Legacy `plus` users keep access and are shown as "Pro (eski Plus)". No DB change: both durations store tier `pro`. | 6 unit tests; prices are the previously published 99,000 and 199,000 UZS, flagged for confirmation |
+| 4 | Option A: Free, Pro 1 month, Pro 3 months, identical features | Single source `src/data/plans.js`, used by the landing page, the in-app pricing page and the admin plan picker. Legacy `plus` users keep access and are shown as "Pro (eski Plus)". No DB change: both durations store tier `pro`. | 6 unit tests; prices 99,000 UZS (1 month) and 199,000 UZS (3 months), confirmed by you |
 | 5 | Remove `rehype-katex` and `remark-math`; defer the KaTeX major | Removed; 23 transitive packages gone. Production advisories 4 → 1 (low, `katex` itself). | Tests, build and browser checks green |
 
 Commits: `73764f4` (dependencies), `1d2add8` (plans and claims), `e16d16a` (Milliy labels), `8105142` (documents).
@@ -418,19 +418,20 @@ Regression: `npm test` 154/154 (unit, API, local Postgres), `vite build` OK, bro
 
 ### Requires your approval (nothing changed)
 
-1. **Prices:** confirm 99,000 UZS for 1 month and 199,000 UZS for 3 months (`src/data/plans.js`).
-2. **Renewal:** the admin plan picker counts a new term from today. Decide whether a renewal should extend from the current expiry. The offer drafts leave this as a placeholder.
-3. **Legal drafts:** review with counsel and fill the 14 placeholders in [legal/README.md](./legal/README.md). These include the seller's identity, refunds, retention periods and the data-localisation check. Then approve publishing, which replaces the strings in `LegalPage.jsx`.
-4. **Milliy:**
+Prices were confirmed: 99,000 UZS for 1 month and 199,000 UZS for 3 months.
+
+1. **Renewal:** the admin plan picker counts a new term from today. Decide whether a renewal should extend from the current expiry. The offer drafts leave this as a placeholder.
+2. **Legal drafts:** review with counsel and fill the 14 placeholders in [legal/README.md](./legal/README.md). These include the seller's identity, refunds, retention periods and the data-localisation check. Then approve publishing, which replaces the strings in `LegalPage.jsx`.
+3. **Milliy:**
    - approve the linear estimate;
    - choose the essay weight, which fixes the scale-mixing defect;
    - approve proposal 006 for new sessions;
    - separately, decide whether to backfill history;
    - keep or simplify the certificate image.
-5. **Remaining marketing claims** listed under "Found while doing this" above.
-6. **Optional:** normalise legacy `plus` rows to `pro` in the database. This is not needed for access.
-7. **Realtime Authorization** (item 5): optional.
-8. **KaTeX 0.19 upgrade** (last low advisory) and `vite-plugin-pwa` 1.x: at the start of the redesign, with visual checks.
+4. **Remaining marketing claims** listed under "Found while doing this" above.
+5. **Optional:** normalise legacy `plus` rows to `pro` in the database. This is not needed for access.
+6. **Realtime Authorization** (item 5): optional.
+7. **KaTeX 0.19 upgrade** (last low advisory) and `vite-plugin-pwa` 1.x: at the start of the redesign, with visual checks.
 
 ### Blocked by external configuration
 

@@ -6,9 +6,8 @@
 // Access itself is decided by shared/entitlements.js (tier 'pro', or the legacy 'plus',
 // with subscription_until in the future); nothing here grants or checks access.
 //
-// PRICES: these are the prices that were already published for a 1-month and a 3-month
-// plan (formerly "Plus" and "Pro"). They were not invented here and must be confirmed by
-// the business owner before publication - see docs/redesign/decisions.md.
+// PRICES (UZS): 1 month 99,000; 3 months 199,000. Confirmed by the business owner
+// (December 2026). Change them only here - every pricing screen reads this list.
 
 export const PLANS = [
   { id: 'free', tier: 'free', months: 0, price: 0 },
