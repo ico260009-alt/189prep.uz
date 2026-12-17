@@ -7,7 +7,7 @@ Each item below separates three things:
 - **Needs your decision:** a legal or business choice. Nothing has been changed for these.
 - **Blocked by external configuration:** settings in Vercel, Supabase or BotFather that cannot be checked from the code.
 
-The decision report is the last section, [Decision report](#decision-report).
+The decision report is the last section, [Decision report](#decision-report). The outcome of the five decisions you approved is in [Approved decisions: outcome](#approved-decisions-outcome-december-2026). Sections 1–6 below describe the situation before that work.
 
 ---
 
@@ -375,6 +375,34 @@ Each variable should exist for the **Production** environment only, or have sepa
 
 ---
 
+## Approved decisions: outcome (December 2026)
+
+You approved five decisions. Nothing has been deployed. No migration has been applied, no legal document published and no stored exam result changed.
+
+| # | Decision | Done | Evidence |
+|---|---|---|---|
+| 1 | Legal documents reflect manual Telegram payment; privacy policy discloses processors | Drafts for review in [legal/](./legal/README.md): uz and ru public offer, uz and ru privacy policy, plus a change table and 14 placeholders. `LegalPage.jsx` is unchanged. | Every disclosure checked against the code (AI request payloads, auth providers, tables, localStorage keys) |
+| 2 | Milliy shown as estimates; raw scores preserved; no migration or backfill | Results page, certificate and mocks list relabelled. The fabricated percentile is removed. List certificate no longer shows raw points as "x / 75". Methodology and limitations in [milliy-estimation-methodology.md](./milliy-estimation-methodology.md). | 4 new unit tests (3 fail on the old code); stored data untouched |
+| 3 | Remove the misleading claims | 24/7 mentor, personal mentor, weekly report, leaderboard, guarantee / "100% imtiyoz" and "1 free simulation" wording removed. The unrendered Leaderboard and Analytics pages and the unused fake leaderboard and testimonial data were deleted. | Unit test scans `src` (admin excluded) for each claim |
+| 4 | Option A: Free, Pro 1 month, Pro 3 months, identical features | Single source `src/data/plans.js`, used by the landing page, the in-app pricing page and the admin plan picker. Legacy `plus` users keep access and are shown as "Pro (eski Plus)". No DB change: both durations store tier `pro`. | 6 unit tests; prices are the previously published 99,000 and 199,000 UZS, flagged for confirmation |
+| 5 | Remove `rehype-katex` and `remark-math`; defer the KaTeX major | Removed; 23 transitive packages gone. Production advisories 4 → 1 (low, `katex` itself). | Tests, build and browser checks green |
+
+Commits: `73764f4` (dependencies), `1d2add8` (plans and claims), the Milliy labelling commit, and the documentation commit.
+
+Regression: `npm test` 154/154 (unit, API, local Postgres), `vite build` OK, browser checks 26/26.
+
+### Found while doing this
+
+- **Milliy essay blend mixes scales.** The results page averages the 75-point test estimate with the essay graded out of **24**. A perfect paper shows 49.5 (band C). The value is display-only and never stored. The fix depends on the essay weight, which is your decision: see the methodology §3.
+- **Other unverified marketing claims**, not in the approved list and left unchanged:
+  - "shaxsiy o'quv rejasi" / "персональная траектория" (hero and features);
+  - "DTM … mezonlariga 100% mos" / "100% соответствие";
+  - FAQ "100% mos ravishda … ekspertlar";
+  - the features card "A+/A Daraja = 100% Maksimal Ball", which equates C1 with 86%+;
+  - the "C1 DARAJA — OLTIN SERTIFIKAT" badge on non-Milliy results.
+
+---
+
 ## Decision report
 
 ### Resolved (implemented, tested, committed)
@@ -385,15 +413,24 @@ Each variable should exist for the **Production** environment only, or have sepa
 | 6 | 10 of 14 production advisories fixed, **including both critical ones**, by a lockfile-only update | Regression plan executed: tests 139/139, build OK, browser 26/26 |
 | 2 | Milliy methodology investigated; backward-compatible migration designed and trial-run (not applied) | 3 trial checks pass: raw scores untouched, idempotent, rollback clean |
 | 1, 3, 4, 7 | Investigation and documentation complete | This document |
+| 3, 4, 6 | Approved decisions implemented: claims removed, Free / Pro 1 month / Pro 3 months, unused packages removed | [Approved decisions: outcome](#approved-decisions-outcome-december-2026) |
+| 1, 2 | Legal drafts and Milliy methodology ready for review; Milliy labelled as estimates | Same |
 
 ### Requires your approval (nothing changed)
 
-1. **Public offer §3–5:** approve or have reviewed the draft wording in item 1. Fill in the payment method and the activation time. Decide on a Russian version and on privacy-policy updates (AI providers, Telegram/Google, hosting).
-2. **Milliy scoring:** label as estimate? Linear or calibrated? Essay weighting? Backfill history? Then apply `proposals/006_session_score_scale.proposed.sql`.
-3. **Advertised features:** remove or reword the leaderboard, mentor, 24/7 support, weekly report, "100% imtiyoz kafolati" and guarantee claims, and the "1 simulation" claim; or decide which to build. The leaderboard also needs a consent decision.
-4. **Plus vs Pro:** option A (one tier, two durations) or option B (distinct quotas, with the numbers).
-5. **Realtime Authorization:** optional; decide whether guest counting matters, then test on staging.
-6. **Remove unused `rehype-katex`/`remark-math`, and the KaTeX major upgrade** (4 low advisories) and the `vite-plugin-pwa` 1.x upgrade (dev only). Recommended at the start of the redesign, with visual checks.
+1. **Prices:** confirm 99,000 UZS for 1 month and 199,000 UZS for 3 months (`src/data/plans.js`).
+2. **Renewal:** the admin plan picker counts a new term from today. Decide whether a renewal should extend from the current expiry. The offer drafts leave this as a placeholder.
+3. **Legal drafts:** review with counsel and fill the 14 placeholders in [legal/README.md](./legal/README.md). These include the seller's identity, refunds, retention periods and the data-localisation check. Then approve publishing, which replaces the strings in `LegalPage.jsx`.
+4. **Milliy:**
+   - approve the linear estimate;
+   - choose the essay weight, which fixes the scale-mixing defect;
+   - approve proposal 006 for new sessions;
+   - separately, decide whether to backfill history;
+   - keep or simplify the certificate image.
+5. **Remaining marketing claims** listed under "Found while doing this" above.
+6. **Optional:** normalise legacy `plus` rows to `pro` in the database. This is not needed for access.
+7. **Realtime Authorization** (item 5): optional.
+8. **KaTeX 0.19 upgrade** (last low advisory) and `vite-plugin-pwa` 1.x: at the start of the redesign, with visual checks.
 
 ### Blocked by external configuration
 
