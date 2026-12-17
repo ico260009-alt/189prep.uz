@@ -61,3 +61,23 @@ node .claude/skills/hallmark/scripts/sloplint.mjs path/to/page.html --render
 ```
 
 The second prints `render tier: N screenshots in ...` when the browser check ran.
+
+## Re-running the redesign audit
+
+`docs/redesign/tools/run_audit.py` re-creates the screenshots and `report.json` in `docs/redesign/screenshots/`. It covers guest, free, Pro and admin states at desktop, tablet and mobile sizes. It intercepts Supabase and `/api/*` requests and returns **fake** fixture data, so it needs no keys and never touches production. Start the dev server first, then run it:
+
+```bash
+npx vite --port 5173
+```
+
+```bash
+python3 docs/redesign/tools/run_audit.py docs/redesign/screenshots
+```
+
+To capture only some pages (desktop only, written to `report-partial.json`), set `ONLY`:
+
+```bash
+ONLY=free-dashboard,exam-question python3 docs/redesign/tools/run_audit.py docs/redesign/screenshots
+```
+
+Use it as a visual regression baseline during the redesign: the per-page checks in `report.json` (overflow, small targets, unnamed buttons, unlabelled inputs, landmarks, `<h1>`, console errors) should only improve.

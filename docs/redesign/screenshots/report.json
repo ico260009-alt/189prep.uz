@@ -1,0 +1,2622 @@
+[
+ {
+  "page": "landing",
+  "viewport": "desktop",
+  "plan": "guest",
+  "url": "/",
+  "screenshot": "landing--desktop.jpg",
+  "checks": {
+   "title": "189PREP | SAT, IELTS, Milliy Sertifikat va Mock Testlar",
+   "lang": "uz",
+   "h1": [
+    "Milliy Sertifikat va DTM Imtihonlariga Mukammal Tayyorlaning"
+   ],
+   "overflowX": 0,
+   "smallTargets": 4,
+   "unnamedButtons": 0,
+   "pointerNonButtons": 83,
+   "inputsWithoutLabel": 0,
+   "imagesWithoutAlt": 0,
+   "landmarks": {
+    "main": 1,
+    "nav": 1,
+    "header": 1,
+    "footer": 1
+   },
+   "fontsUsed": [
+    "Outfit",
+    "Arial",
+    "Inter",
+    "Cambria Math"
+   ]
+  },
+  "consoleErrors": [
+   "PAGEERROR cannot add `presence` callbacks for realtime:global_online after `subscribe()`.",
+   "WebSocket connection to 'wss://fleiexbcgxrfsfyjrdbn.supabase.co/realtime/v1/websocket?apikey=eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImZsZWlleGJjZ3hyZnNmeWpyZGJuIiwicm9sZS"
+  ]
+ },
+ {
+  "page": "landing",
+  "viewport": "tablet",
+  "plan": "guest",
+  "url": "/",
+  "screenshot": "landing--tablet.jpg",
+  "checks": {
+   "title": "189PREP | SAT, IELTS, Milliy Sertifikat va Mock Testlar",
+   "lang": "uz",
+   "h1": [
+    "Milliy Sertifikat va DTM Imtihonlariga Mukammal Tayyorlaning"
+   ],
+   "overflowX": 0,
+   "smallTargets": 0,
+   "unnamedButtons": 0,
+   "pointerNonButtons": 83,
+   "inputsWithoutLabel": 0,
+   "imagesWithoutAlt": 0,
+   "landmarks": {
+    "main": 1,
+    "nav": 1,
+    "header": 1,
+    "footer": 1
+   },
+   "fontsUsed": [
+    "Outfit",
+    "Arial",
+    "Inter",
+    "Cambria Math"
+   ]
+  },
+  "consoleErrors": [
+   "PAGEERROR cannot add `presence` callbacks for realtime:global_online after `subscribe()`.",
+   "WebSocket connection to 'wss://fleiexbcgxrfsfyjrdbn.supabase.co/realtime/v1/websocket?apikey=eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImZsZWlleGJjZ3hyZnNmeWpyZGJuIiwicm9sZS"
+  ]
+ },
+ {
+  "page": "landing",
+  "viewport": "mobile",
+  "plan": "guest",
+  "url": "/",
+  "screenshot": "landing--mobile.jpg",
+  "checks": {
+   "title": "189PREP | SAT, IELTS, Milliy Sertifikat va Mock Testlar",
+   "lang": "uz",
+   "h1": [
+    "Milliy Sertifikat va DTM Imtihonlariga Mukammal Tayyorlaning"
+   ],
+   "overflowX": 0,
+   "smallTargets": 0,
+   "unnamedButtons": 0,
+   "pointerNonButtons": 83,
+   "inputsWithoutLabel": 0,
+   "imagesWithoutAlt": 0,
+   "landmarks": {
+    "main": 1,
+    "nav": 1,
+    "header": 1,
+    "footer": 1
+   },
+   "fontsUsed": [
+    "Outfit",
+    "Arial",
+    "Inter",
+    "Cambria Math"
+   ]
+  },
+  "consoleErrors": [
+   "PAGEERROR cannot add `presence` callbacks for realtime:global_online after `subscribe()`.",
+   "WebSocket connection to 'wss://fleiexbcgxrfsfyjrdbn.supabase.co/realtime/v1/websocket?apikey=eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImZsZWlleGJjZ3hyZnNmeWpyZGJuIiwicm9sZS"
+  ]
+ },
+ {
+  "page": "landing-faq-open",
+  "viewport": "desktop",
+  "plan": "guest",
+  "url": "/",
+  "screenshot": "landing-faq-open--desktop.jpg",
+  "checks": {
+   "title": "189PREP | SAT, IELTS, Milliy Sertifikat va Mock Testlar",
+   "lang": "uz",
+   "h1": [
+    "Milliy Sertifikat va DTM Imtihonlariga Mukammal Tayyorlaning"
+   ],
+   "overflowX": 0,
+   "smallTargets": 4,
+   "unnamedButtons": 0,
+   "pointerNonButtons": 84,
+   "inputsWithoutLabel": 0,
+   "imagesWithoutAlt": 0,
+   "landmarks": {
+    "main": 1,
+    "nav": 1,
+    "header": 1,
+    "footer": 1
+   },
+   "fontsUsed": [
+    "Outfit",
+    "Arial",
+    "Inter",
+    "Cambria Math"
+   ]
+  },
+  "consoleErrors": [
+   "PAGEERROR cannot add `presence` callbacks for realtime:global_online after `subscribe()`.",
+   "WebSocket connection to 'wss://fleiexbcgxrfsfyjrdbn.supabase.co/realtime/v1/websocket?apikey=eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImZsZWlleGJjZ3hyZnNmeWpyZGJuIiwicm9sZS"
+  ]
+ },
+ {
+  "page": "landing-lang-menu",
+  "viewport": "desktop",
+  "plan": "guest",
+  "url": "/",
+  "screenshot": "landing-lang-menu--desktop.jpg",
+  "checks": {
+   "title": "189PREP | SAT, IELTS, Milliy Sertifikat va Mock Testlar",
+   "lang": "uz",
+   "h1": [
+    "Milliy Sertifikat va DTM Imtihonlariga Mukammal Tayyorlaning"
+   ],
+   "overflowX": 0,
+   "smallTargets": 4,
+   "unnamedButtons": 0,
+   "pointerNonButtons": 84,
+   "inputsWithoutLabel": 0,
+   "imagesWithoutAlt": 0,
+   "landmarks": {
+    "main": 1,
+    "nav": 1,
+    "header": 1,
+    "footer": 1
+   },
+   "fontsUsed": [
+    "Outfit",
+    "Arial",
+    "Inter",
+    "Cambria Math"
+   ]
+  },
+  "consoleErrors": [
+   "PAGEERROR cannot add `presence` callbacks for realtime:global_online after `subscribe()`.",
+   "WebSocket connection to 'wss://fleiexbcgxrfsfyjrdbn.supabase.co/realtime/v1/websocket?apikey=eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImZsZWlleGJjZ3hyZnNmeWpyZGJuIiwicm9sZS"
+  ]
+ },
+ {
+  "page": "login",
+  "viewport": "desktop",
+  "plan": "guest",
+  "url": "/login",
+  "screenshot": "login--desktop.jpg",
+  "checks": {
+   "title": "189PREP | SAT, IELTS, Milliy Sertifikat va Mock Testlar",
+   "lang": "uz",
+   "h1": [
+    "Xush kelibsiz!"
+   ],
+   "overflowX": 0,
+   "smallTargets": 0,
+   "unnamedButtons": 0,
+   "pointerNonButtons": 0,
+   "inputsWithoutLabel": 0,
+   "imagesWithoutAlt": 0,
+   "landmarks": {
+    "main": 0,
+    "nav": 0,
+    "header": 0,
+    "footer": 0
+   },
+   "fontsUsed": [
+    "Arial",
+    "Outfit"
+   ]
+  },
+  "consoleErrors": [
+   "PAGEERROR cannot add `presence` callbacks for realtime:global_online after `subscribe()`.",
+   "WebSocket connection to 'wss://fleiexbcgxrfsfyjrdbn.supabase.co/realtime/v1/websocket?apikey=eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImZsZWlleGJjZ3hyZnNmeWpyZGJuIiwicm9sZS"
+  ]
+ },
+ {
+  "page": "login",
+  "viewport": "tablet",
+  "plan": "guest",
+  "url": "/login",
+  "screenshot": "login--tablet.jpg",
+  "checks": {
+   "title": "189PREP | SAT, IELTS, Milliy Sertifikat va Mock Testlar",
+   "lang": "uz",
+   "h1": [
+    "Xush kelibsiz!"
+   ],
+   "overflowX": 0,
+   "smallTargets": 0,
+   "unnamedButtons": 0,
+   "pointerNonButtons": 0,
+   "inputsWithoutLabel": 0,
+   "imagesWithoutAlt": 0,
+   "landmarks": {
+    "main": 0,
+    "nav": 0,
+    "header": 0,
+    "footer": 0
+   },
+   "fontsUsed": [
+    "Arial",
+    "Outfit"
+   ]
+  },
+  "consoleErrors": [
+   "PAGEERROR cannot add `presence` callbacks for realtime:global_online after `subscribe()`.",
+   "WebSocket connection to 'wss://fleiexbcgxrfsfyjrdbn.supabase.co/realtime/v1/websocket?apikey=eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImZsZWlleGJjZ3hyZnNmeWpyZGJuIiwicm9sZS"
+  ]
+ },
+ {
+  "page": "login",
+  "viewport": "mobile",
+  "plan": "guest",
+  "url": "/login",
+  "screenshot": "login--mobile.jpg",
+  "checks": {
+   "title": "189PREP | SAT, IELTS, Milliy Sertifikat va Mock Testlar",
+   "lang": "uz",
+   "h1": [
+    "Xush kelibsiz!"
+   ],
+   "overflowX": 0,
+   "smallTargets": 0,
+   "unnamedButtons": 0,
+   "pointerNonButtons": 0,
+   "inputsWithoutLabel": 0,
+   "imagesWithoutAlt": 0,
+   "landmarks": {
+    "main": 0,
+    "nav": 0,
+    "header": 0,
+    "footer": 0
+   },
+   "fontsUsed": [
+    "Arial",
+    "Outfit"
+   ]
+  },
+  "consoleErrors": [
+   "PAGEERROR cannot add `presence` callbacks for realtime:global_online after `subscribe()`.",
+   "WebSocket connection to 'wss://fleiexbcgxrfsfyjrdbn.supabase.co/realtime/v1/websocket?apikey=eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImZsZWlleGJjZ3hyZnNmeWpyZGJuIiwicm9sZS"
+  ]
+ },
+ {
+  "page": "legal-privacy",
+  "viewport": "desktop",
+  "plan": "guest",
+  "url": "/legal/privacy",
+  "screenshot": "legal-privacy--desktop.jpg",
+  "checks": {
+   "title": "189PREP | SAT, IELTS, Milliy Sertifikat va Mock Testlar",
+   "lang": "uz",
+   "h1": [
+    "MAXFIYLIK SIYOSATI (Privacy Policy)"
+   ],
+   "overflowX": 0,
+   "smallTargets": 0,
+   "unnamedButtons": 0,
+   "pointerNonButtons": 0,
+   "inputsWithoutLabel": 0,
+   "imagesWithoutAlt": 0,
+   "landmarks": {
+    "main": 0,
+    "nav": 0,
+    "header": 0,
+    "footer": 0
+   },
+   "fontsUsed": [
+    "Arial",
+    "Outfit"
+   ]
+  },
+  "consoleErrors": [
+   "PAGEERROR cannot add `presence` callbacks for realtime:global_online after `subscribe()`.",
+   "WebSocket connection to 'wss://fleiexbcgxrfsfyjrdbn.supabase.co/realtime/v1/websocket?apikey=eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImZsZWlleGJjZ3hyZnNmeWpyZGJuIiwicm9sZS"
+  ]
+ },
+ {
+  "page": "legal-privacy",
+  "viewport": "mobile",
+  "plan": "guest",
+  "url": "/legal/privacy",
+  "screenshot": "legal-privacy--mobile.jpg",
+  "checks": {
+   "title": "189PREP | SAT, IELTS, Milliy Sertifikat va Mock Testlar",
+   "lang": "uz",
+   "h1": [
+    "MAXFIYLIK SIYOSATI (Privacy Policy)"
+   ],
+   "overflowX": 0,
+   "smallTargets": 0,
+   "unnamedButtons": 0,
+   "pointerNonButtons": 0,
+   "inputsWithoutLabel": 0,
+   "imagesWithoutAlt": 0,
+   "landmarks": {
+    "main": 0,
+    "nav": 0,
+    "header": 0,
+    "footer": 0
+   },
+   "fontsUsed": [
+    "Arial",
+    "Outfit"
+   ]
+  },
+  "consoleErrors": [
+   "PAGEERROR cannot add `presence` callbacks for realtime:global_online after `subscribe()`.",
+   "WebSocket connection to 'wss://fleiexbcgxrfsfyjrdbn.supabase.co/realtime/v1/websocket?apikey=eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImZsZWlleGJjZ3hyZnNmeWpyZGJuIiwicm9sZS"
+  ]
+ },
+ {
+  "page": "legal-offer",
+  "viewport": "desktop",
+  "plan": "guest",
+  "url": "/legal/offer",
+  "screenshot": "legal-offer--desktop.jpg",
+  "checks": {
+   "title": "189PREP | SAT, IELTS, Milliy Sertifikat va Mock Testlar",
+   "lang": "uz",
+   "h1": [
+    "OMMAVIY OFERTA SHARTNOMASI (Public Offer Agreement)"
+   ],
+   "overflowX": 0,
+   "smallTargets": 0,
+   "unnamedButtons": 0,
+   "pointerNonButtons": 0,
+   "inputsWithoutLabel": 0,
+   "imagesWithoutAlt": 0,
+   "landmarks": {
+    "main": 0,
+    "nav": 0,
+    "header": 0,
+    "footer": 0
+   },
+   "fontsUsed": [
+    "Arial",
+    "Outfit"
+   ]
+  },
+  "consoleErrors": [
+   "PAGEERROR cannot add `presence` callbacks for realtime:global_online after `subscribe()`.",
+   "WebSocket connection to 'wss://fleiexbcgxrfsfyjrdbn.supabase.co/realtime/v1/websocket?apikey=eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImZsZWlleGJjZ3hyZnNmeWpyZGJuIiwicm9sZS"
+  ]
+ },
+ {
+  "page": "not-found",
+  "viewport": "desktop",
+  "plan": "guest",
+  "url": "/404",
+  "screenshot": "not-found--desktop.jpg",
+  "checks": {
+   "title": "189PREP | SAT, IELTS, Milliy Sertifikat va Mock Testlar",
+   "lang": "uz",
+   "h1": [
+    "Sahifa topilmadi"
+   ],
+   "overflowX": 0,
+   "smallTargets": 0,
+   "unnamedButtons": 0,
+   "pointerNonButtons": 0,
+   "inputsWithoutLabel": 0,
+   "imagesWithoutAlt": 0,
+   "landmarks": {
+    "main": 0,
+    "nav": 0,
+    "header": 0,
+    "footer": 0
+   },
+   "fontsUsed": [
+    "Inter",
+    "Arial"
+   ]
+  },
+  "consoleErrors": [
+   "PAGEERROR cannot add `presence` callbacks for realtime:global_online after `subscribe()`.",
+   "WebSocket connection to 'wss://fleiexbcgxrfsfyjrdbn.supabase.co/realtime/v1/websocket?apikey=eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImZsZWlleGJjZ3hyZnNmeWpyZGJuIiwicm9sZS"
+  ]
+ },
+ {
+  "page": "not-found",
+  "viewport": "mobile",
+  "plan": "guest",
+  "url": "/404",
+  "screenshot": "not-found--mobile.jpg",
+  "checks": {
+   "title": "189PREP | SAT, IELTS, Milliy Sertifikat va Mock Testlar",
+   "lang": "uz",
+   "h1": [
+    "Sahifa topilmadi"
+   ],
+   "overflowX": 0,
+   "smallTargets": 0,
+   "unnamedButtons": 0,
+   "pointerNonButtons": 0,
+   "inputsWithoutLabel": 0,
+   "imagesWithoutAlt": 0,
+   "landmarks": {
+    "main": 0,
+    "nav": 0,
+    "header": 0,
+    "footer": 0
+   },
+   "fontsUsed": [
+    "Inter",
+    "Arial"
+   ]
+  },
+  "consoleErrors": [
+   "PAGEERROR cannot add `presence` callbacks for realtime:global_online after `subscribe()`.",
+   "WebSocket connection to 'wss://fleiexbcgxrfsfyjrdbn.supabase.co/realtime/v1/websocket?apikey=eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImZsZWlleGJjZ3hyZnNmeWpyZGJuIiwicm9sZS"
+  ]
+ },
+ {
+  "page": "reset-password",
+  "viewport": "desktop",
+  "plan": "guest",
+  "url": "/reset-password",
+  "screenshot": "reset-password--desktop.jpg",
+  "checks": {
+   "title": "189PREP | SAT, IELTS, Milliy Sertifikat va Mock Testlar",
+   "lang": "uz",
+   "h1": [
+    "Parolni yangilash"
+   ],
+   "overflowX": 0,
+   "smallTargets": 3,
+   "unnamedButtons": 1,
+   "pointerNonButtons": 0,
+   "inputsWithoutLabel": 2,
+   "imagesWithoutAlt": 0,
+   "landmarks": {
+    "main": 0,
+    "nav": 0,
+    "header": 0,
+    "footer": 0
+   },
+   "fontsUsed": [
+    "Outfit",
+    "Arial"
+   ]
+  },
+  "consoleErrors": [
+   "PAGEERROR cannot add `presence` callbacks for realtime:global_online after `subscribe()`.",
+   "WebSocket connection to 'wss://fleiexbcgxrfsfyjrdbn.supabase.co/realtime/v1/websocket?apikey=eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImZsZWlleGJjZ3hyZnNmeWpyZGJuIiwicm9sZS"
+  ]
+ },
+ {
+  "page": "reset-password",
+  "viewport": "mobile",
+  "plan": "guest",
+  "url": "/reset-password",
+  "screenshot": "reset-password--mobile.jpg",
+  "checks": {
+   "title": "189PREP | SAT, IELTS, Milliy Sertifikat va Mock Testlar",
+   "lang": "uz",
+   "h1": [
+    "Parolni yangilash"
+   ],
+   "overflowX": 0,
+   "smallTargets": 3,
+   "unnamedButtons": 1,
+   "pointerNonButtons": 0,
+   "inputsWithoutLabel": 2,
+   "imagesWithoutAlt": 0,
+   "landmarks": {
+    "main": 0,
+    "nav": 0,
+    "header": 0,
+    "footer": 0
+   },
+   "fontsUsed": [
+    "Outfit",
+    "Arial"
+   ]
+  },
+  "consoleErrors": [
+   "PAGEERROR cannot add `presence` callbacks for realtime:global_online after `subscribe()`.",
+   "WebSocket connection to 'wss://fleiexbcgxrfsfyjrdbn.supabase.co/realtime/v1/websocket?apikey=eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImZsZWlleGJjZ3hyZnNmeWpyZGJuIiwicm9sZS"
+  ]
+ },
+ {
+  "page": "guard-guest-dashboard",
+  "viewport": "desktop",
+  "plan": "guest",
+  "url": "/login",
+  "screenshot": "guard-guest-dashboard--desktop.jpg",
+  "checks": {
+   "title": "189PREP | SAT, IELTS, Milliy Sertifikat va Mock Testlar",
+   "lang": "uz",
+   "h1": [
+    "Xush kelibsiz!"
+   ],
+   "overflowX": 0,
+   "smallTargets": 0,
+   "unnamedButtons": 0,
+   "pointerNonButtons": 0,
+   "inputsWithoutLabel": 0,
+   "imagesWithoutAlt": 0,
+   "landmarks": {
+    "main": 0,
+    "nav": 0,
+    "header": 0,
+    "footer": 0
+   },
+   "fontsUsed": [
+    "Arial",
+    "Outfit"
+   ]
+  },
+  "consoleErrors": [
+   "PAGEERROR cannot add `presence` callbacks for realtime:global_online after `subscribe()`.",
+   "WebSocket connection to 'wss://fleiexbcgxrfsfyjrdbn.supabase.co/realtime/v1/websocket?apikey=eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImZsZWlleGJjZ3hyZnNmeWpyZGJuIiwicm9sZS"
+  ]
+ },
+ {
+  "page": "free-dashboard",
+  "viewport": "desktop",
+  "plan": "free",
+  "url": "/dashboard",
+  "screenshot": "free-dashboard--desktop.jpg",
+  "checks": {
+   "title": "189PREP | SAT, IELTS, Milliy Sertifikat va Mock Testlar",
+   "lang": "uz",
+   "h1": [
+    "Xayrli kun, Demo Student 👋"
+   ],
+   "overflowX": 0,
+   "smallTargets": 0,
+   "unnamedButtons": 2,
+   "pointerNonButtons": 2,
+   "inputsWithoutLabel": 0,
+   "imagesWithoutAlt": 0,
+   "landmarks": {
+    "main": 1,
+    "nav": 1,
+    "header": 1,
+    "footer": 0
+   },
+   "fontsUsed": [
+    "Outfit",
+    "Arial"
+   ]
+  },
+  "consoleErrors": [
+   "Encountered two children with the same key, `%s`. Keys should be unique so that components maintain their identity across updates. Non-unique keys may cause children to be duplicated and/or omitted — ",
+   "PAGEERROR cannot add `presence` callbacks for realtime:global_online after `subscribe()`.",
+   "WebSocket connection to 'wss://fleiexbcgxrfsfyjrdbn.supabase.co/realtime/v1/websocket?apikey=eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImZsZWlleGJjZ3hyZnNmeWpyZGJuIiwicm9sZS"
+  ]
+ },
+ {
+  "page": "free-dashboard",
+  "viewport": "tablet",
+  "plan": "free",
+  "url": "/dashboard",
+  "screenshot": "free-dashboard--tablet.jpg",
+  "checks": {
+   "title": "189PREP | SAT, IELTS, Milliy Sertifikat va Mock Testlar",
+   "lang": "uz",
+   "h1": [
+    "Xayrli kun, Demo Student 👋"
+   ],
+   "overflowX": 0,
+   "smallTargets": 0,
+   "unnamedButtons": 2,
+   "pointerNonButtons": 4,
+   "inputsWithoutLabel": 0,
+   "imagesWithoutAlt": 0,
+   "landmarks": {
+    "main": 1,
+    "nav": 1,
+    "header": 1,
+    "footer": 0
+   },
+   "fontsUsed": [
+    "Outfit",
+    "Arial"
+   ]
+  },
+  "consoleErrors": [
+   "Encountered two children with the same key, `%s`. Keys should be unique so that components maintain their identity across updates. Non-unique keys may cause children to be duplicated and/or omitted — ",
+   "PAGEERROR cannot add `presence` callbacks for realtime:global_online after `subscribe()`.",
+   "WebSocket connection to 'wss://fleiexbcgxrfsfyjrdbn.supabase.co/realtime/v1/websocket?apikey=eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImZsZWlleGJjZ3hyZnNmeWpyZGJuIiwicm9sZS"
+  ]
+ },
+ {
+  "page": "free-dashboard",
+  "viewport": "mobile",
+  "plan": "free",
+  "url": "/dashboard",
+  "screenshot": "free-dashboard--mobile.jpg",
+  "checks": {
+   "title": "189PREP | SAT, IELTS, Milliy Sertifikat va Mock Testlar",
+   "lang": "uz",
+   "h1": [
+    "Xayrli kun, Demo Student 👋"
+   ],
+   "overflowX": 0,
+   "smallTargets": 0,
+   "unnamedButtons": 2,
+   "pointerNonButtons": 4,
+   "inputsWithoutLabel": 0,
+   "imagesWithoutAlt": 0,
+   "landmarks": {
+    "main": 1,
+    "nav": 1,
+    "header": 1,
+    "footer": 0
+   },
+   "fontsUsed": [
+    "Outfit",
+    "Arial"
+   ]
+  },
+  "consoleErrors": [
+   "Encountered two children with the same key, `%s`. Keys should be unique so that components maintain their identity across updates. Non-unique keys may cause children to be duplicated and/or omitted — ",
+   "PAGEERROR cannot add `presence` callbacks for realtime:global_online after `subscribe()`.",
+   "WebSocket connection to 'wss://fleiexbcgxrfsfyjrdbn.supabase.co/realtime/v1/websocket?apikey=eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImZsZWlleGJjZ3hyZnNmeWpyZGJuIiwicm9sZS"
+  ]
+ },
+ {
+  "page": "free-mocks",
+  "viewport": "desktop",
+  "plan": "free",
+  "url": "/mocks",
+  "screenshot": "free-mocks--desktop.jpg",
+  "checks": {
+   "title": "189PREP | SAT, IELTS, Milliy Sertifikat va Mock Testlar",
+   "lang": "uz",
+   "h1": [
+    "Mock Testlar"
+   ],
+   "overflowX": 0,
+   "smallTargets": 0,
+   "unnamedButtons": 1,
+   "pointerNonButtons": 2,
+   "inputsWithoutLabel": 0,
+   "imagesWithoutAlt": 0,
+   "landmarks": {
+    "main": 1,
+    "nav": 1,
+    "header": 1,
+    "footer": 0
+   },
+   "fontsUsed": [
+    "Outfit",
+    "Arial"
+   ]
+  },
+  "consoleErrors": [
+   "PAGEERROR cannot add `presence` callbacks for realtime:global_online after `subscribe()`.",
+   "WebSocket connection to 'wss://fleiexbcgxrfsfyjrdbn.supabase.co/realtime/v1/websocket?apikey=eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImZsZWlleGJjZ3hyZnNmeWpyZGJuIiwicm9sZS"
+  ]
+ },
+ {
+  "page": "free-mocks",
+  "viewport": "tablet",
+  "plan": "free",
+  "url": "/mocks",
+  "screenshot": "free-mocks--tablet.jpg",
+  "checks": {
+   "title": "189PREP | SAT, IELTS, Milliy Sertifikat va Mock Testlar",
+   "lang": "uz",
+   "h1": [
+    "Mock Testlar"
+   ],
+   "overflowX": 0,
+   "smallTargets": 0,
+   "unnamedButtons": 1,
+   "pointerNonButtons": 4,
+   "inputsWithoutLabel": 0,
+   "imagesWithoutAlt": 0,
+   "landmarks": {
+    "main": 1,
+    "nav": 1,
+    "header": 1,
+    "footer": 0
+   },
+   "fontsUsed": [
+    "Outfit",
+    "Arial"
+   ]
+  },
+  "consoleErrors": [
+   "PAGEERROR cannot add `presence` callbacks for realtime:global_online after `subscribe()`.",
+   "WebSocket connection to 'wss://fleiexbcgxrfsfyjrdbn.supabase.co/realtime/v1/websocket?apikey=eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImZsZWlleGJjZ3hyZnNmeWpyZGJuIiwicm9sZS"
+  ]
+ },
+ {
+  "page": "free-mocks",
+  "viewport": "mobile",
+  "plan": "free",
+  "url": "/mocks",
+  "screenshot": "free-mocks--mobile.jpg",
+  "checks": {
+   "title": "189PREP | SAT, IELTS, Milliy Sertifikat va Mock Testlar",
+   "lang": "uz",
+   "h1": [
+    "Mock Testlar"
+   ],
+   "overflowX": 0,
+   "smallTargets": 0,
+   "unnamedButtons": 1,
+   "pointerNonButtons": 4,
+   "inputsWithoutLabel": 0,
+   "imagesWithoutAlt": 0,
+   "landmarks": {
+    "main": 1,
+    "nav": 1,
+    "header": 1,
+    "footer": 0
+   },
+   "fontsUsed": [
+    "Outfit",
+    "Arial"
+   ]
+  },
+  "consoleErrors": [
+   "PAGEERROR cannot add `presence` callbacks for realtime:global_online after `subscribe()`.",
+   "WebSocket connection to 'wss://fleiexbcgxrfsfyjrdbn.supabase.co/realtime/v1/websocket?apikey=eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImZsZWlleGJjZ3hyZnNmeWpyZGJuIiwicm9sZS"
+  ]
+ },
+ {
+  "page": "free-bookmarks",
+  "viewport": "desktop",
+  "plan": "free",
+  "url": "/bookmarks",
+  "screenshot": "free-bookmarks--desktop.jpg",
+  "checks": {
+   "title": "189PREP | SAT, IELTS, Milliy Sertifikat va Mock Testlar",
+   "lang": "uz",
+   "h1": [],
+   "overflowX": 0,
+   "smallTargets": 0,
+   "unnamedButtons": 1,
+   "pointerNonButtons": 2,
+   "inputsWithoutLabel": 0,
+   "imagesWithoutAlt": 0,
+   "landmarks": {
+    "main": 1,
+    "nav": 1,
+    "header": 0,
+    "footer": 0
+   },
+   "fontsUsed": [
+    "Outfit",
+    "Arial"
+   ]
+  },
+  "consoleErrors": [
+   "PAGEERROR cannot add `presence` callbacks for realtime:global_online after `subscribe()`.",
+   "WebSocket connection to 'wss://fleiexbcgxrfsfyjrdbn.supabase.co/realtime/v1/websocket?apikey=eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImZsZWlleGJjZ3hyZnNmeWpyZGJuIiwicm9sZS"
+  ]
+ },
+ {
+  "page": "free-bookmarks",
+  "viewport": "tablet",
+  "plan": "free",
+  "url": "/bookmarks",
+  "screenshot": "free-bookmarks--tablet.jpg",
+  "checks": {
+   "title": "189PREP | SAT, IELTS, Milliy Sertifikat va Mock Testlar",
+   "lang": "uz",
+   "h1": [],
+   "overflowX": 0,
+   "smallTargets": 0,
+   "unnamedButtons": 1,
+   "pointerNonButtons": 4,
+   "inputsWithoutLabel": 0,
+   "imagesWithoutAlt": 0,
+   "landmarks": {
+    "main": 1,
+    "nav": 1,
+    "header": 0,
+    "footer": 0
+   },
+   "fontsUsed": [
+    "Outfit",
+    "Arial"
+   ]
+  },
+  "consoleErrors": [
+   "PAGEERROR cannot add `presence` callbacks for realtime:global_online after `subscribe()`.",
+   "WebSocket connection to 'wss://fleiexbcgxrfsfyjrdbn.supabase.co/realtime/v1/websocket?apikey=eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImZsZWlleGJjZ3hyZnNmeWpyZGJuIiwicm9sZS"
+  ]
+ },
+ {
+  "page": "free-bookmarks",
+  "viewport": "mobile",
+  "plan": "free",
+  "url": "/bookmarks",
+  "screenshot": "free-bookmarks--mobile.jpg",
+  "checks": {
+   "title": "189PREP | SAT, IELTS, Milliy Sertifikat va Mock Testlar",
+   "lang": "uz",
+   "h1": [],
+   "overflowX": 0,
+   "smallTargets": 0,
+   "unnamedButtons": 1,
+   "pointerNonButtons": 4,
+   "inputsWithoutLabel": 0,
+   "imagesWithoutAlt": 0,
+   "landmarks": {
+    "main": 1,
+    "nav": 1,
+    "header": 0,
+    "footer": 0
+   },
+   "fontsUsed": [
+    "Outfit",
+    "Arial"
+   ]
+  },
+  "consoleErrors": [
+   "PAGEERROR cannot add `presence` callbacks for realtime:global_online after `subscribe()`.",
+   "WebSocket connection to 'wss://fleiexbcgxrfsfyjrdbn.supabase.co/realtime/v1/websocket?apikey=eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImZsZWlleGJjZ3hyZnNmeWpyZGJuIiwicm9sZS"
+  ]
+ },
+ {
+  "page": "free-mistakes",
+  "viewport": "desktop",
+  "plan": "free",
+  "url": "/mistakes",
+  "screenshot": "free-mistakes--desktop.jpg",
+  "checks": {
+   "title": "189PREP | SAT, IELTS, Milliy Sertifikat va Mock Testlar",
+   "lang": "uz",
+   "h1": [],
+   "overflowX": 0,
+   "smallTargets": 0,
+   "unnamedButtons": 1,
+   "pointerNonButtons": 2,
+   "inputsWithoutLabel": 0,
+   "imagesWithoutAlt": 0,
+   "landmarks": {
+    "main": 1,
+    "nav": 1,
+    "header": 0,
+    "footer": 0
+   },
+   "fontsUsed": [
+    "Outfit",
+    "Arial"
+   ]
+  },
+  "consoleErrors": [
+   "PAGEERROR cannot add `presence` callbacks for realtime:global_online after `subscribe()`.",
+   "WebSocket connection to 'wss://fleiexbcgxrfsfyjrdbn.supabase.co/realtime/v1/websocket?apikey=eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImZsZWlleGJjZ3hyZnNmeWpyZGJuIiwicm9sZS"
+  ]
+ },
+ {
+  "page": "free-mistakes",
+  "viewport": "tablet",
+  "plan": "free",
+  "url": "/mistakes",
+  "screenshot": "free-mistakes--tablet.jpg",
+  "checks": {
+   "title": "189PREP | SAT, IELTS, Milliy Sertifikat va Mock Testlar",
+   "lang": "uz",
+   "h1": [],
+   "overflowX": 0,
+   "smallTargets": 0,
+   "unnamedButtons": 1,
+   "pointerNonButtons": 4,
+   "inputsWithoutLabel": 0,
+   "imagesWithoutAlt": 0,
+   "landmarks": {
+    "main": 1,
+    "nav": 1,
+    "header": 0,
+    "footer": 0
+   },
+   "fontsUsed": [
+    "Outfit",
+    "Arial"
+   ]
+  },
+  "consoleErrors": [
+   "PAGEERROR cannot add `presence` callbacks for realtime:global_online after `subscribe()`.",
+   "WebSocket connection to 'wss://fleiexbcgxrfsfyjrdbn.supabase.co/realtime/v1/websocket?apikey=eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImZsZWlleGJjZ3hyZnNmeWpyZGJuIiwicm9sZS"
+  ]
+ },
+ {
+  "page": "free-mistakes",
+  "viewport": "mobile",
+  "plan": "free",
+  "url": "/mistakes",
+  "screenshot": "free-mistakes--mobile.jpg",
+  "checks": {
+   "title": "189PREP | SAT, IELTS, Milliy Sertifikat va Mock Testlar",
+   "lang": "uz",
+   "h1": [],
+   "overflowX": 0,
+   "smallTargets": 0,
+   "unnamedButtons": 1,
+   "pointerNonButtons": 4,
+   "inputsWithoutLabel": 0,
+   "imagesWithoutAlt": 0,
+   "landmarks": {
+    "main": 1,
+    "nav": 1,
+    "header": 0,
+    "footer": 0
+   },
+   "fontsUsed": [
+    "Outfit",
+    "Arial"
+   ]
+  },
+  "consoleErrors": [
+   "PAGEERROR cannot add `presence` callbacks for realtime:global_online after `subscribe()`.",
+   "WebSocket connection to 'wss://fleiexbcgxrfsfyjrdbn.supabase.co/realtime/v1/websocket?apikey=eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImZsZWlleGJjZ3hyZnNmeWpyZGJuIiwicm9sZS"
+  ]
+ },
+ {
+  "page": "free-custom-test",
+  "viewport": "desktop",
+  "plan": "free",
+  "url": "/custom-test",
+  "screenshot": "free-custom-test--desktop.jpg",
+  "checks": {
+   "title": "189PREP | SAT, IELTS, Milliy Sertifikat va Mock Testlar",
+   "lang": "uz",
+   "h1": [],
+   "overflowX": 0,
+   "smallTargets": 2,
+   "unnamedButtons": 1,
+   "pointerNonButtons": 2,
+   "inputsWithoutLabel": 3,
+   "imagesWithoutAlt": 0,
+   "landmarks": {
+    "main": 1,
+    "nav": 1,
+    "header": 0,
+    "footer": 0
+   },
+   "fontsUsed": [
+    "Outfit",
+    "Arial"
+   ]
+  },
+  "consoleErrors": [
+   "PAGEERROR cannot add `presence` callbacks for realtime:global_online after `subscribe()`.",
+   "WebSocket connection to 'wss://fleiexbcgxrfsfyjrdbn.supabase.co/realtime/v1/websocket?apikey=eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImZsZWlleGJjZ3hyZnNmeWpyZGJuIiwicm9sZS"
+  ]
+ },
+ {
+  "page": "free-custom-test",
+  "viewport": "tablet",
+  "plan": "free",
+  "url": "/custom-test",
+  "screenshot": "free-custom-test--tablet.jpg",
+  "checks": {
+   "title": "189PREP | SAT, IELTS, Milliy Sertifikat va Mock Testlar",
+   "lang": "uz",
+   "h1": [],
+   "overflowX": 0,
+   "smallTargets": 2,
+   "unnamedButtons": 1,
+   "pointerNonButtons": 4,
+   "inputsWithoutLabel": 3,
+   "imagesWithoutAlt": 0,
+   "landmarks": {
+    "main": 1,
+    "nav": 1,
+    "header": 0,
+    "footer": 0
+   },
+   "fontsUsed": [
+    "Outfit",
+    "Arial"
+   ]
+  },
+  "consoleErrors": [
+   "PAGEERROR cannot add `presence` callbacks for realtime:global_online after `subscribe()`.",
+   "WebSocket connection to 'wss://fleiexbcgxrfsfyjrdbn.supabase.co/realtime/v1/websocket?apikey=eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImZsZWlleGJjZ3hyZnNmeWpyZGJuIiwicm9sZS"
+  ]
+ },
+ {
+  "page": "free-custom-test",
+  "viewport": "mobile",
+  "plan": "free",
+  "url": "/custom-test",
+  "screenshot": "free-custom-test--mobile.jpg",
+  "checks": {
+   "title": "189PREP | SAT, IELTS, Milliy Sertifikat va Mock Testlar",
+   "lang": "uz",
+   "h1": [],
+   "overflowX": 0,
+   "smallTargets": 2,
+   "unnamedButtons": 1,
+   "pointerNonButtons": 4,
+   "inputsWithoutLabel": 3,
+   "imagesWithoutAlt": 0,
+   "landmarks": {
+    "main": 1,
+    "nav": 1,
+    "header": 0,
+    "footer": 0
+   },
+   "fontsUsed": [
+    "Outfit",
+    "Arial"
+   ]
+  },
+  "consoleErrors": [
+   "PAGEERROR cannot add `presence` callbacks for realtime:global_online after `subscribe()`.",
+   "WebSocket connection to 'wss://fleiexbcgxrfsfyjrdbn.supabase.co/realtime/v1/websocket?apikey=eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImZsZWlleGJjZ3hyZnNmeWpyZGJuIiwicm9sZS"
+  ]
+ },
+ {
+  "page": "free-progress",
+  "viewport": "desktop",
+  "plan": "free",
+  "url": "/progress",
+  "screenshot": "free-progress--desktop.jpg",
+  "checks": {
+   "title": "189PREP | SAT, IELTS, Milliy Sertifikat va Mock Testlar",
+   "lang": "uz",
+   "h1": [],
+   "overflowX": 0,
+   "smallTargets": 0,
+   "unnamedButtons": 1,
+   "pointerNonButtons": 2,
+   "inputsWithoutLabel": 0,
+   "imagesWithoutAlt": 0,
+   "landmarks": {
+    "main": 1,
+    "nav": 1,
+    "header": 0,
+    "footer": 0
+   },
+   "fontsUsed": [
+    "Outfit",
+    "Arial"
+   ]
+  },
+  "consoleErrors": [
+   "PAGEERROR cannot add `presence` callbacks for realtime:global_online after `subscribe()`.",
+   "WebSocket connection to 'wss://fleiexbcgxrfsfyjrdbn.supabase.co/realtime/v1/websocket?apikey=eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImZsZWlleGJjZ3hyZnNmeWpyZGJuIiwicm9sZS"
+  ]
+ },
+ {
+  "page": "free-progress",
+  "viewport": "tablet",
+  "plan": "free",
+  "url": "/progress",
+  "screenshot": "free-progress--tablet.jpg",
+  "checks": {
+   "title": "189PREP | SAT, IELTS, Milliy Sertifikat va Mock Testlar",
+   "lang": "uz",
+   "h1": [],
+   "overflowX": 0,
+   "smallTargets": 0,
+   "unnamedButtons": 1,
+   "pointerNonButtons": 4,
+   "inputsWithoutLabel": 0,
+   "imagesWithoutAlt": 0,
+   "landmarks": {
+    "main": 1,
+    "nav": 1,
+    "header": 0,
+    "footer": 0
+   },
+   "fontsUsed": [
+    "Outfit",
+    "Arial"
+   ]
+  },
+  "consoleErrors": [
+   "PAGEERROR cannot add `presence` callbacks for realtime:global_online after `subscribe()`.",
+   "WebSocket connection to 'wss://fleiexbcgxrfsfyjrdbn.supabase.co/realtime/v1/websocket?apikey=eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImZsZWlleGJjZ3hyZnNmeWpyZGJuIiwicm9sZS"
+  ]
+ },
+ {
+  "page": "free-progress",
+  "viewport": "mobile",
+  "plan": "free",
+  "url": "/progress",
+  "screenshot": "free-progress--mobile.jpg",
+  "checks": {
+   "title": "189PREP | SAT, IELTS, Milliy Sertifikat va Mock Testlar",
+   "lang": "uz",
+   "h1": [],
+   "overflowX": 0,
+   "smallTargets": 0,
+   "unnamedButtons": 1,
+   "pointerNonButtons": 4,
+   "inputsWithoutLabel": 0,
+   "imagesWithoutAlt": 0,
+   "landmarks": {
+    "main": 1,
+    "nav": 1,
+    "header": 0,
+    "footer": 0
+   },
+   "fontsUsed": [
+    "Outfit",
+    "Arial"
+   ]
+  },
+  "consoleErrors": [
+   "PAGEERROR cannot add `presence` callbacks for realtime:global_online after `subscribe()`.",
+   "WebSocket connection to 'wss://fleiexbcgxrfsfyjrdbn.supabase.co/realtime/v1/websocket?apikey=eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImZsZWlleGJjZ3hyZnNmeWpyZGJuIiwicm9sZS"
+  ]
+ },
+ {
+  "page": "free-ai-tutor",
+  "viewport": "desktop",
+  "plan": "free",
+  "url": "/ai-tutor",
+  "screenshot": "free-ai-tutor--desktop.jpg",
+  "checks": {
+   "title": "189PREP | SAT, IELTS, Milliy Sertifikat va Mock Testlar",
+   "lang": "uz",
+   "h1": [],
+   "overflowX": 0,
+   "smallTargets": 0,
+   "unnamedButtons": 1,
+   "pointerNonButtons": 2,
+   "inputsWithoutLabel": 0,
+   "imagesWithoutAlt": 0,
+   "landmarks": {
+    "main": 1,
+    "nav": 1,
+    "header": 0,
+    "footer": 0
+   },
+   "fontsUsed": [
+    "Outfit",
+    "Arial"
+   ]
+  },
+  "consoleErrors": [
+   "PAGEERROR cannot add `presence` callbacks for realtime:global_online after `subscribe()`.",
+   "WebSocket connection to 'wss://fleiexbcgxrfsfyjrdbn.supabase.co/realtime/v1/websocket?apikey=eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImZsZWlleGJjZ3hyZnNmeWpyZGJuIiwicm9sZS"
+  ]
+ },
+ {
+  "page": "free-ai-tutor",
+  "viewport": "tablet",
+  "plan": "free",
+  "url": "/ai-tutor",
+  "screenshot": "free-ai-tutor--tablet.jpg",
+  "checks": {
+   "title": "189PREP | SAT, IELTS, Milliy Sertifikat va Mock Testlar",
+   "lang": "uz",
+   "h1": [],
+   "overflowX": 0,
+   "smallTargets": 0,
+   "unnamedButtons": 1,
+   "pointerNonButtons": 4,
+   "inputsWithoutLabel": 0,
+   "imagesWithoutAlt": 0,
+   "landmarks": {
+    "main": 1,
+    "nav": 1,
+    "header": 0,
+    "footer": 0
+   },
+   "fontsUsed": [
+    "Outfit",
+    "Arial"
+   ]
+  },
+  "consoleErrors": [
+   "PAGEERROR cannot add `presence` callbacks for realtime:global_online after `subscribe()`.",
+   "WebSocket connection to 'wss://fleiexbcgxrfsfyjrdbn.supabase.co/realtime/v1/websocket?apikey=eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImZsZWlleGJjZ3hyZnNmeWpyZGJuIiwicm9sZS"
+  ]
+ },
+ {
+  "page": "free-ai-tutor",
+  "viewport": "mobile",
+  "plan": "free",
+  "url": "/ai-tutor",
+  "screenshot": "free-ai-tutor--mobile.jpg",
+  "checks": {
+   "title": "189PREP | SAT, IELTS, Milliy Sertifikat va Mock Testlar",
+   "lang": "uz",
+   "h1": [],
+   "overflowX": 0,
+   "smallTargets": 0,
+   "unnamedButtons": 1,
+   "pointerNonButtons": 4,
+   "inputsWithoutLabel": 0,
+   "imagesWithoutAlt": 0,
+   "landmarks": {
+    "main": 1,
+    "nav": 1,
+    "header": 0,
+    "footer": 0
+   },
+   "fontsUsed": [
+    "Outfit",
+    "Arial"
+   ]
+  },
+  "consoleErrors": [
+   "PAGEERROR cannot add `presence` callbacks for realtime:global_online after `subscribe()`.",
+   "WebSocket connection to 'wss://fleiexbcgxrfsfyjrdbn.supabase.co/realtime/v1/websocket?apikey=eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImZsZWlleGJjZ3hyZnNmeWpyZGJuIiwicm9sZS"
+  ]
+ },
+ {
+  "page": "free-essay-review",
+  "viewport": "desktop",
+  "plan": "free",
+  "url": "/essay-review",
+  "screenshot": "free-essay-review--desktop.jpg",
+  "checks": {
+   "title": "189PREP | SAT, IELTS, Milliy Sertifikat va Mock Testlar",
+   "lang": "uz",
+   "h1": [
+    "AI Esse Tekshiruvi"
+   ],
+   "overflowX": 0,
+   "smallTargets": 0,
+   "unnamedButtons": 1,
+   "pointerNonButtons": 2,
+   "inputsWithoutLabel": 3,
+   "imagesWithoutAlt": 0,
+   "landmarks": {
+    "main": 1,
+    "nav": 1,
+    "header": 1,
+    "footer": 0
+   },
+   "fontsUsed": [
+    "Outfit",
+    "Arial"
+   ]
+  },
+  "consoleErrors": [
+   "PAGEERROR cannot add `presence` callbacks for realtime:global_online after `subscribe()`.",
+   "WebSocket connection to 'wss://fleiexbcgxrfsfyjrdbn.supabase.co/realtime/v1/websocket?apikey=eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImZsZWlleGJjZ3hyZnNmeWpyZGJuIiwicm9sZS"
+  ]
+ },
+ {
+  "page": "free-essay-review",
+  "viewport": "tablet",
+  "plan": "free",
+  "url": "/essay-review",
+  "screenshot": "free-essay-review--tablet.jpg",
+  "checks": {
+   "title": "189PREP | SAT, IELTS, Milliy Sertifikat va Mock Testlar",
+   "lang": "uz",
+   "h1": [
+    "AI Esse Tekshiruvi"
+   ],
+   "overflowX": 0,
+   "smallTargets": 0,
+   "unnamedButtons": 1,
+   "pointerNonButtons": 4,
+   "inputsWithoutLabel": 3,
+   "imagesWithoutAlt": 0,
+   "landmarks": {
+    "main": 1,
+    "nav": 1,
+    "header": 1,
+    "footer": 0
+   },
+   "fontsUsed": [
+    "Outfit",
+    "Arial"
+   ]
+  },
+  "consoleErrors": [
+   "PAGEERROR cannot add `presence` callbacks for realtime:global_online after `subscribe()`.",
+   "WebSocket connection to 'wss://fleiexbcgxrfsfyjrdbn.supabase.co/realtime/v1/websocket?apikey=eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImZsZWlleGJjZ3hyZnNmeWpyZGJuIiwicm9sZS"
+  ]
+ },
+ {
+  "page": "free-essay-review",
+  "viewport": "mobile",
+  "plan": "free",
+  "url": "/essay-review",
+  "screenshot": "free-essay-review--mobile.jpg",
+  "checks": {
+   "title": "189PREP | SAT, IELTS, Milliy Sertifikat va Mock Testlar",
+   "lang": "uz",
+   "h1": [
+    "AI Esse Tekshiruvi"
+   ],
+   "overflowX": 0,
+   "smallTargets": 0,
+   "unnamedButtons": 1,
+   "pointerNonButtons": 4,
+   "inputsWithoutLabel": 3,
+   "imagesWithoutAlt": 0,
+   "landmarks": {
+    "main": 1,
+    "nav": 1,
+    "header": 1,
+    "footer": 0
+   },
+   "fontsUsed": [
+    "Outfit",
+    "Arial"
+   ]
+  },
+  "consoleErrors": [
+   "PAGEERROR cannot add `presence` callbacks for realtime:global_online after `subscribe()`.",
+   "WebSocket connection to 'wss://fleiexbcgxrfsfyjrdbn.supabase.co/realtime/v1/websocket?apikey=eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImZsZWlleGJjZ3hyZnNmeWpyZGJuIiwicm9sZS"
+  ]
+ },
+ {
+  "page": "free-pricing",
+  "viewport": "desktop",
+  "plan": "free",
+  "url": "/pricing",
+  "screenshot": "free-pricing--desktop.jpg",
+  "checks": {
+   "title": "189PREP | SAT, IELTS, Milliy Sertifikat va Mock Testlar",
+   "lang": "uz",
+   "h1": [
+    "Ta'riflar va To'lovlar"
+   ],
+   "overflowX": 0,
+   "smallTargets": 0,
+   "unnamedButtons": 1,
+   "pointerNonButtons": 2,
+   "inputsWithoutLabel": 0,
+   "imagesWithoutAlt": 0,
+   "landmarks": {
+    "main": 1,
+    "nav": 1,
+    "header": 1,
+    "footer": 0
+   },
+   "fontsUsed": [
+    "Outfit",
+    "Arial"
+   ]
+  },
+  "consoleErrors": [
+   "PAGEERROR cannot add `presence` callbacks for realtime:global_online after `subscribe()`.",
+   "WebSocket connection to 'wss://fleiexbcgxrfsfyjrdbn.supabase.co/realtime/v1/websocket?apikey=eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImZsZWlleGJjZ3hyZnNmeWpyZGJuIiwicm9sZS"
+  ]
+ },
+ {
+  "page": "free-pricing",
+  "viewport": "tablet",
+  "plan": "free",
+  "url": "/pricing",
+  "screenshot": "free-pricing--tablet.jpg",
+  "checks": {
+   "title": "189PREP | SAT, IELTS, Milliy Sertifikat va Mock Testlar",
+   "lang": "uz",
+   "h1": [
+    "Ta'riflar va To'lovlar"
+   ],
+   "overflowX": 0,
+   "smallTargets": 0,
+   "unnamedButtons": 1,
+   "pointerNonButtons": 4,
+   "inputsWithoutLabel": 0,
+   "imagesWithoutAlt": 0,
+   "landmarks": {
+    "main": 1,
+    "nav": 1,
+    "header": 1,
+    "footer": 0
+   },
+   "fontsUsed": [
+    "Outfit",
+    "Arial"
+   ]
+  },
+  "consoleErrors": [
+   "PAGEERROR cannot add `presence` callbacks for realtime:global_online after `subscribe()`.",
+   "WebSocket connection to 'wss://fleiexbcgxrfsfyjrdbn.supabase.co/realtime/v1/websocket?apikey=eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImZsZWlleGJjZ3hyZnNmeWpyZGJuIiwicm9sZS"
+  ]
+ },
+ {
+  "page": "free-pricing",
+  "viewport": "mobile",
+  "plan": "free",
+  "url": "/pricing",
+  "screenshot": "free-pricing--mobile.jpg",
+  "checks": {
+   "title": "189PREP | SAT, IELTS, Milliy Sertifikat va Mock Testlar",
+   "lang": "uz",
+   "h1": [
+    "Ta'riflar va To'lovlar"
+   ],
+   "overflowX": 0,
+   "smallTargets": 0,
+   "unnamedButtons": 1,
+   "pointerNonButtons": 4,
+   "inputsWithoutLabel": 0,
+   "imagesWithoutAlt": 0,
+   "landmarks": {
+    "main": 1,
+    "nav": 1,
+    "header": 1,
+    "footer": 0
+   },
+   "fontsUsed": [
+    "Outfit",
+    "Arial"
+   ]
+  },
+  "consoleErrors": [
+   "PAGEERROR cannot add `presence` callbacks for realtime:global_online after `subscribe()`.",
+   "WebSocket connection to 'wss://fleiexbcgxrfsfyjrdbn.supabase.co/realtime/v1/websocket?apikey=eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImZsZWlleGJjZ3hyZnNmeWpyZGJuIiwicm9sZS"
+  ]
+ },
+ {
+  "page": "free-profile",
+  "viewport": "desktop",
+  "plan": "free",
+  "url": "/profile",
+  "screenshot": "free-profile--desktop.jpg",
+  "checks": {
+   "title": "189PREP | SAT, IELTS, Milliy Sertifikat va Mock Testlar",
+   "lang": "uz",
+   "h1": [
+    "Profil Sozlamalari"
+   ],
+   "overflowX": 0,
+   "smallTargets": 6,
+   "unnamedButtons": 1,
+   "pointerNonButtons": 2,
+   "inputsWithoutLabel": 6,
+   "imagesWithoutAlt": 0,
+   "landmarks": {
+    "main": 1,
+    "nav": 1,
+    "header": 1,
+    "footer": 0
+   },
+   "fontsUsed": [
+    "Outfit",
+    "Arial"
+   ]
+  },
+  "consoleErrors": [
+   "PAGEERROR cannot add `presence` callbacks for realtime:global_online after `subscribe()`.",
+   "WebSocket connection to 'wss://fleiexbcgxrfsfyjrdbn.supabase.co/realtime/v1/websocket?apikey=eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImZsZWlleGJjZ3hyZnNmeWpyZGJuIiwicm9sZS"
+  ]
+ },
+ {
+  "page": "free-profile",
+  "viewport": "tablet",
+  "plan": "free",
+  "url": "/profile",
+  "screenshot": "free-profile--tablet.jpg",
+  "checks": {
+   "title": "189PREP | SAT, IELTS, Milliy Sertifikat va Mock Testlar",
+   "lang": "uz",
+   "h1": [
+    "Profil Sozlamalari"
+   ],
+   "overflowX": 0,
+   "smallTargets": 6,
+   "unnamedButtons": 1,
+   "pointerNonButtons": 4,
+   "inputsWithoutLabel": 6,
+   "imagesWithoutAlt": 0,
+   "landmarks": {
+    "main": 1,
+    "nav": 1,
+    "header": 1,
+    "footer": 0
+   },
+   "fontsUsed": [
+    "Outfit",
+    "Arial"
+   ]
+  },
+  "consoleErrors": [
+   "PAGEERROR cannot add `presence` callbacks for realtime:global_online after `subscribe()`.",
+   "WebSocket connection to 'wss://fleiexbcgxrfsfyjrdbn.supabase.co/realtime/v1/websocket?apikey=eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImZsZWlleGJjZ3hyZnNmeWpyZGJuIiwicm9sZS"
+  ]
+ },
+ {
+  "page": "free-profile",
+  "viewport": "mobile",
+  "plan": "free",
+  "url": "/profile",
+  "screenshot": "free-profile--mobile.jpg",
+  "checks": {
+   "title": "189PREP | SAT, IELTS, Milliy Sertifikat va Mock Testlar",
+   "lang": "uz",
+   "h1": [
+    "Profil Sozlamalari"
+   ],
+   "overflowX": 0,
+   "smallTargets": 6,
+   "unnamedButtons": 1,
+   "pointerNonButtons": 4,
+   "inputsWithoutLabel": 6,
+   "imagesWithoutAlt": 0,
+   "landmarks": {
+    "main": 1,
+    "nav": 1,
+    "header": 1,
+    "footer": 0
+   },
+   "fontsUsed": [
+    "Outfit",
+    "Arial"
+   ]
+  },
+  "consoleErrors": [
+   "PAGEERROR cannot add `presence` callbacks for realtime:global_online after `subscribe()`.",
+   "WebSocket connection to 'wss://fleiexbcgxrfsfyjrdbn.supabase.co/realtime/v1/websocket?apikey=eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImZsZWlleGJjZ3hyZnNmeWpyZGJuIiwicm9sZS"
+  ]
+ },
+ {
+  "page": "free-dashboard-menu-open",
+  "viewport": "mobile",
+  "plan": "free",
+  "url": "/dashboard",
+  "screenshot": "free-dashboard-menu-open--mobile.jpg",
+  "checks": {
+   "title": "189PREP | SAT, IELTS, Milliy Sertifikat va Mock Testlar",
+   "lang": "uz",
+   "h1": [
+    "Xayrli kun, Demo Student 👋"
+   ],
+   "overflowX": 0,
+   "smallTargets": 0,
+   "unnamedButtons": 2,
+   "pointerNonButtons": 4,
+   "inputsWithoutLabel": 0,
+   "imagesWithoutAlt": 0,
+   "landmarks": {
+    "main": 1,
+    "nav": 1,
+    "header": 1,
+    "footer": 0
+   },
+   "fontsUsed": [
+    "Outfit",
+    "Arial"
+   ]
+  },
+  "consoleErrors": [
+   "Encountered two children with the same key, `%s`. Keys should be unique so that components maintain their identity across updates. Non-unique keys may cause children to be duplicated and/or omitted — ",
+   "PAGEERROR cannot add `presence` callbacks for realtime:global_online after `subscribe()`.",
+   "WebSocket connection to 'wss://fleiexbcgxrfsfyjrdbn.supabase.co/realtime/v1/websocket?apikey=eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImZsZWlleGJjZ3hyZnNmeWpyZGJuIiwicm9sZS"
+  ]
+ },
+ {
+  "page": "guard-exam-direct",
+  "viewport": "desktop",
+  "plan": "free",
+  "url": "/mocks",
+  "screenshot": "guard-exam-direct--desktop.jpg",
+  "checks": {
+   "title": "189PREP | SAT, IELTS, Milliy Sertifikat va Mock Testlar",
+   "lang": "uz",
+   "h1": [
+    "Mock Testlar"
+   ],
+   "overflowX": 0,
+   "smallTargets": 0,
+   "unnamedButtons": 1,
+   "pointerNonButtons": 2,
+   "inputsWithoutLabel": 0,
+   "imagesWithoutAlt": 0,
+   "landmarks": {
+    "main": 1,
+    "nav": 1,
+    "header": 1,
+    "footer": 0
+   },
+   "fontsUsed": [
+    "Outfit",
+    "Arial"
+   ]
+  },
+  "consoleErrors": [
+   "PAGEERROR cannot add `presence` callbacks for realtime:global_online after `subscribe()`.",
+   "WebSocket connection to 'wss://fleiexbcgxrfsfyjrdbn.supabase.co/realtime/v1/websocket?apikey=eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImZsZWlleGJjZ3hyZnNmeWpyZGJuIiwicm9sZS"
+  ]
+ },
+ {
+  "page": "pro-progress",
+  "viewport": "desktop",
+  "plan": "pro",
+  "url": "/progress",
+  "screenshot": "pro-progress--desktop.jpg",
+  "checks": {
+   "title": "189PREP | SAT, IELTS, Milliy Sertifikat va Mock Testlar",
+   "lang": "uz",
+   "h1": [
+    "Progress va Analitika"
+   ],
+   "overflowX": 0,
+   "smallTargets": 0,
+   "unnamedButtons": 1,
+   "pointerNonButtons": 2,
+   "inputsWithoutLabel": 2,
+   "imagesWithoutAlt": 0,
+   "landmarks": {
+    "main": 1,
+    "nav": 1,
+    "header": 1,
+    "footer": 0
+   },
+   "fontsUsed": [
+    "Outfit",
+    "Arial"
+   ]
+  },
+  "consoleErrors": [
+   "PAGEERROR cannot add `presence` callbacks for realtime:global_online after `subscribe()`.",
+   "WebSocket connection to 'wss://fleiexbcgxrfsfyjrdbn.supabase.co/realtime/v1/websocket?apikey=eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImZsZWlleGJjZ3hyZnNmeWpyZGJuIiwicm9sZS"
+  ]
+ },
+ {
+  "page": "pro-progress",
+  "viewport": "tablet",
+  "plan": "pro",
+  "url": "/progress",
+  "screenshot": "pro-progress--tablet.jpg",
+  "checks": {
+   "title": "189PREP | SAT, IELTS, Milliy Sertifikat va Mock Testlar",
+   "lang": "uz",
+   "h1": [
+    "Progress va Analitika"
+   ],
+   "overflowX": 0,
+   "smallTargets": 0,
+   "unnamedButtons": 1,
+   "pointerNonButtons": 4,
+   "inputsWithoutLabel": 2,
+   "imagesWithoutAlt": 0,
+   "landmarks": {
+    "main": 1,
+    "nav": 1,
+    "header": 1,
+    "footer": 0
+   },
+   "fontsUsed": [
+    "Outfit",
+    "Arial"
+   ]
+  },
+  "consoleErrors": [
+   "PAGEERROR cannot add `presence` callbacks for realtime:global_online after `subscribe()`.",
+   "WebSocket connection to 'wss://fleiexbcgxrfsfyjrdbn.supabase.co/realtime/v1/websocket?apikey=eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImZsZWlleGJjZ3hyZnNmeWpyZGJuIiwicm9sZS"
+  ]
+ },
+ {
+  "page": "pro-progress",
+  "viewport": "mobile",
+  "plan": "pro",
+  "url": "/progress",
+  "screenshot": "pro-progress--mobile.jpg",
+  "checks": {
+   "title": "189PREP | SAT, IELTS, Milliy Sertifikat va Mock Testlar",
+   "lang": "uz",
+   "h1": [
+    "Progress va Analitika"
+   ],
+   "overflowX": 0,
+   "smallTargets": 0,
+   "unnamedButtons": 1,
+   "pointerNonButtons": 4,
+   "inputsWithoutLabel": 2,
+   "imagesWithoutAlt": 0,
+   "landmarks": {
+    "main": 1,
+    "nav": 1,
+    "header": 1,
+    "footer": 0
+   },
+   "fontsUsed": [
+    "Outfit",
+    "Arial"
+   ]
+  },
+  "consoleErrors": [
+   "PAGEERROR cannot add `presence` callbacks for realtime:global_online after `subscribe()`.",
+   "WebSocket connection to 'wss://fleiexbcgxrfsfyjrdbn.supabase.co/realtime/v1/websocket?apikey=eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImZsZWlleGJjZ3hyZnNmeWpyZGJuIiwicm9sZS"
+  ]
+ },
+ {
+  "page": "pro-ai-tutor",
+  "viewport": "desktop",
+  "plan": "pro",
+  "url": "/ai-tutor",
+  "screenshot": "pro-ai-tutor--desktop.jpg",
+  "checks": {
+   "title": "189PREP | SAT, IELTS, Milliy Sertifikat va Mock Testlar",
+   "lang": "uz",
+   "h1": [
+    "AI Ustoz"
+   ],
+   "overflowX": 0,
+   "smallTargets": 0,
+   "unnamedButtons": 2,
+   "pointerNonButtons": 5,
+   "inputsWithoutLabel": 1,
+   "imagesWithoutAlt": 0,
+   "landmarks": {
+    "main": 1,
+    "nav": 1,
+    "header": 1,
+    "footer": 0
+   },
+   "fontsUsed": [
+    "Outfit",
+    "Arial"
+   ]
+  },
+  "consoleErrors": [
+   "PAGEERROR cannot add `presence` callbacks for realtime:global_online after `subscribe()`.",
+   "WebSocket connection to 'wss://fleiexbcgxrfsfyjrdbn.supabase.co/realtime/v1/websocket?apikey=eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImZsZWlleGJjZ3hyZnNmeWpyZGJuIiwicm9sZS"
+  ]
+ },
+ {
+  "page": "pro-ai-tutor",
+  "viewport": "tablet",
+  "plan": "pro",
+  "url": "/ai-tutor",
+  "screenshot": "pro-ai-tutor--tablet.jpg",
+  "checks": {
+   "title": "189PREP | SAT, IELTS, Milliy Sertifikat va Mock Testlar",
+   "lang": "uz",
+   "h1": [
+    "AI Ustoz"
+   ],
+   "overflowX": 0,
+   "smallTargets": 0,
+   "unnamedButtons": 2,
+   "pointerNonButtons": 7,
+   "inputsWithoutLabel": 1,
+   "imagesWithoutAlt": 0,
+   "landmarks": {
+    "main": 1,
+    "nav": 1,
+    "header": 1,
+    "footer": 0
+   },
+   "fontsUsed": [
+    "Outfit",
+    "Arial"
+   ]
+  },
+  "consoleErrors": [
+   "PAGEERROR cannot add `presence` callbacks for realtime:global_online after `subscribe()`.",
+   "WebSocket connection to 'wss://fleiexbcgxrfsfyjrdbn.supabase.co/realtime/v1/websocket?apikey=eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImZsZWlleGJjZ3hyZnNmeWpyZGJuIiwicm9sZS"
+  ]
+ },
+ {
+  "page": "pro-ai-tutor",
+  "viewport": "mobile",
+  "plan": "pro",
+  "url": "/ai-tutor",
+  "screenshot": "pro-ai-tutor--mobile.jpg",
+  "checks": {
+   "title": "189PREP | SAT, IELTS, Milliy Sertifikat va Mock Testlar",
+   "lang": "uz",
+   "h1": [
+    "AI Ustoz"
+   ],
+   "overflowX": 0,
+   "smallTargets": 1,
+   "unnamedButtons": 2,
+   "pointerNonButtons": 7,
+   "inputsWithoutLabel": 1,
+   "imagesWithoutAlt": 0,
+   "landmarks": {
+    "main": 1,
+    "nav": 1,
+    "header": 1,
+    "footer": 0
+   },
+   "fontsUsed": [
+    "Outfit",
+    "Arial"
+   ]
+  },
+  "consoleErrors": [
+   "PAGEERROR cannot add `presence` callbacks for realtime:global_online after `subscribe()`.",
+   "WebSocket connection to 'wss://fleiexbcgxrfsfyjrdbn.supabase.co/realtime/v1/websocket?apikey=eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImZsZWlleGJjZ3hyZnNmeWpyZGJuIiwicm9sZS"
+  ]
+ },
+ {
+  "page": "pro-essay-review",
+  "viewport": "desktop",
+  "plan": "pro",
+  "url": "/essay-review",
+  "screenshot": "pro-essay-review--desktop.jpg",
+  "checks": {
+   "title": "189PREP | SAT, IELTS, Milliy Sertifikat va Mock Testlar",
+   "lang": "uz",
+   "h1": [
+    "AI Esse Tekshiruvi"
+   ],
+   "overflowX": 0,
+   "smallTargets": 0,
+   "unnamedButtons": 1,
+   "pointerNonButtons": 2,
+   "inputsWithoutLabel": 3,
+   "imagesWithoutAlt": 0,
+   "landmarks": {
+    "main": 1,
+    "nav": 1,
+    "header": 1,
+    "footer": 0
+   },
+   "fontsUsed": [
+    "Outfit",
+    "Arial"
+   ]
+  },
+  "consoleErrors": [
+   "PAGEERROR cannot add `presence` callbacks for realtime:global_online after `subscribe()`.",
+   "WebSocket connection to 'wss://fleiexbcgxrfsfyjrdbn.supabase.co/realtime/v1/websocket?apikey=eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImZsZWlleGJjZ3hyZnNmeWpyZGJuIiwicm9sZS"
+  ]
+ },
+ {
+  "page": "pro-essay-review",
+  "viewport": "tablet",
+  "plan": "pro",
+  "url": "/essay-review",
+  "screenshot": "pro-essay-review--tablet.jpg",
+  "checks": {
+   "title": "189PREP | SAT, IELTS, Milliy Sertifikat va Mock Testlar",
+   "lang": "uz",
+   "h1": [
+    "AI Esse Tekshiruvi"
+   ],
+   "overflowX": 0,
+   "smallTargets": 0,
+   "unnamedButtons": 1,
+   "pointerNonButtons": 4,
+   "inputsWithoutLabel": 3,
+   "imagesWithoutAlt": 0,
+   "landmarks": {
+    "main": 1,
+    "nav": 1,
+    "header": 1,
+    "footer": 0
+   },
+   "fontsUsed": [
+    "Outfit",
+    "Arial"
+   ]
+  },
+  "consoleErrors": [
+   "PAGEERROR cannot add `presence` callbacks for realtime:global_online after `subscribe()`.",
+   "WebSocket connection to 'wss://fleiexbcgxrfsfyjrdbn.supabase.co/realtime/v1/websocket?apikey=eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImZsZWlleGJjZ3hyZnNmeWpyZGJuIiwicm9sZS"
+  ]
+ },
+ {
+  "page": "pro-essay-review",
+  "viewport": "mobile",
+  "plan": "pro",
+  "url": "/essay-review",
+  "screenshot": "pro-essay-review--mobile.jpg",
+  "checks": {
+   "title": "189PREP | SAT, IELTS, Milliy Sertifikat va Mock Testlar",
+   "lang": "uz",
+   "h1": [
+    "AI Esse Tekshiruvi"
+   ],
+   "overflowX": 0,
+   "smallTargets": 0,
+   "unnamedButtons": 1,
+   "pointerNonButtons": 4,
+   "inputsWithoutLabel": 3,
+   "imagesWithoutAlt": 0,
+   "landmarks": {
+    "main": 1,
+    "nav": 1,
+    "header": 1,
+    "footer": 0
+   },
+   "fontsUsed": [
+    "Outfit",
+    "Arial"
+   ]
+  },
+  "consoleErrors": [
+   "PAGEERROR cannot add `presence` callbacks for realtime:global_online after `subscribe()`.",
+   "WebSocket connection to 'wss://fleiexbcgxrfsfyjrdbn.supabase.co/realtime/v1/websocket?apikey=eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImZsZWlleGJjZ3hyZnNmeWpyZGJuIiwicm9sZS"
+  ]
+ },
+ {
+  "page": "pro-mocks",
+  "viewport": "desktop",
+  "plan": "pro",
+  "url": "/mocks",
+  "screenshot": "pro-mocks--desktop.jpg",
+  "checks": {
+   "title": "189PREP | SAT, IELTS, Milliy Sertifikat va Mock Testlar",
+   "lang": "uz",
+   "h1": [
+    "Mock Testlar"
+   ],
+   "overflowX": 0,
+   "smallTargets": 0,
+   "unnamedButtons": 1,
+   "pointerNonButtons": 2,
+   "inputsWithoutLabel": 0,
+   "imagesWithoutAlt": 0,
+   "landmarks": {
+    "main": 1,
+    "nav": 1,
+    "header": 1,
+    "footer": 0
+   },
+   "fontsUsed": [
+    "Outfit",
+    "Arial"
+   ]
+  },
+  "consoleErrors": [
+   "PAGEERROR cannot add `presence` callbacks for realtime:global_online after `subscribe()`.",
+   "WebSocket connection to 'wss://fleiexbcgxrfsfyjrdbn.supabase.co/realtime/v1/websocket?apikey=eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImZsZWlleGJjZ3hyZnNmeWpyZGJuIiwicm9sZS"
+  ]
+ },
+ {
+  "page": "pro-mocks",
+  "viewport": "tablet",
+  "plan": "pro",
+  "url": "/mocks",
+  "screenshot": "pro-mocks--tablet.jpg",
+  "checks": {
+   "title": "189PREP | SAT, IELTS, Milliy Sertifikat va Mock Testlar",
+   "lang": "uz",
+   "h1": [
+    "Mock Testlar"
+   ],
+   "overflowX": 0,
+   "smallTargets": 0,
+   "unnamedButtons": 1,
+   "pointerNonButtons": 4,
+   "inputsWithoutLabel": 0,
+   "imagesWithoutAlt": 0,
+   "landmarks": {
+    "main": 1,
+    "nav": 1,
+    "header": 1,
+    "footer": 0
+   },
+   "fontsUsed": [
+    "Outfit",
+    "Arial"
+   ]
+  },
+  "consoleErrors": [
+   "PAGEERROR cannot add `presence` callbacks for realtime:global_online after `subscribe()`.",
+   "WebSocket connection to 'wss://fleiexbcgxrfsfyjrdbn.supabase.co/realtime/v1/websocket?apikey=eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImZsZWlleGJjZ3hyZnNmeWpyZGJuIiwicm9sZS"
+  ]
+ },
+ {
+  "page": "pro-mocks",
+  "viewport": "mobile",
+  "plan": "pro",
+  "url": "/mocks",
+  "screenshot": "pro-mocks--mobile.jpg",
+  "checks": {
+   "title": "189PREP | SAT, IELTS, Milliy Sertifikat va Mock Testlar",
+   "lang": "uz",
+   "h1": [
+    "Mock Testlar"
+   ],
+   "overflowX": 0,
+   "smallTargets": 0,
+   "unnamedButtons": 1,
+   "pointerNonButtons": 4,
+   "inputsWithoutLabel": 0,
+   "imagesWithoutAlt": 0,
+   "landmarks": {
+    "main": 1,
+    "nav": 1,
+    "header": 1,
+    "footer": 0
+   },
+   "fontsUsed": [
+    "Outfit",
+    "Arial"
+   ]
+  },
+  "consoleErrors": [
+   "PAGEERROR cannot add `presence` callbacks for realtime:global_online after `subscribe()`.",
+   "WebSocket connection to 'wss://fleiexbcgxrfsfyjrdbn.supabase.co/realtime/v1/websocket?apikey=eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImZsZWlleGJjZ3hyZnNmeWpyZGJuIiwicm9sZS"
+  ]
+ },
+ {
+  "page": "exam-question",
+  "viewport": "desktop",
+  "plan": "free",
+  "url": "/exam",
+  "screenshot": "exam-question--desktop.jpg",
+  "checks": {
+   "title": "189PREP | SAT, IELTS, Milliy Sertifikat va Mock Testlar",
+   "lang": "uz",
+   "h1": [],
+   "overflowX": 0,
+   "smallTargets": 1,
+   "unnamedButtons": 0,
+   "pointerNonButtons": 30,
+   "inputsWithoutLabel": 0,
+   "imagesWithoutAlt": 0,
+   "landmarks": {
+    "main": 1,
+    "nav": 1,
+    "header": 1,
+    "footer": 1
+   },
+   "fontsUsed": [
+    "Inter",
+    "Arial"
+   ]
+  },
+  "consoleErrors": [
+   "PAGEERROR cannot add `presence` callbacks for realtime:global_online after `subscribe()`.",
+   "WebSocket connection to 'wss://fleiexbcgxrfsfyjrdbn.supabase.co/realtime/v1/websocket?apikey=eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImZsZWlleGJjZ3hyZnNmeWpyZGJuIiwicm9sZS"
+  ]
+ },
+ {
+  "page": "exam-question",
+  "viewport": "tablet",
+  "plan": "free",
+  "url": "/exam",
+  "screenshot": "exam-question--tablet.jpg",
+  "checks": {
+   "title": "189PREP | SAT, IELTS, Milliy Sertifikat va Mock Testlar",
+   "lang": "uz",
+   "h1": [],
+   "overflowX": 0,
+   "smallTargets": 1,
+   "unnamedButtons": 0,
+   "pointerNonButtons": 28,
+   "inputsWithoutLabel": 0,
+   "imagesWithoutAlt": 0,
+   "landmarks": {
+    "main": 1,
+    "nav": 1,
+    "header": 1,
+    "footer": 1
+   },
+   "fontsUsed": [
+    "Inter",
+    "Arial"
+   ]
+  },
+  "consoleErrors": [
+   "PAGEERROR cannot add `presence` callbacks for realtime:global_online after `subscribe()`.",
+   "WebSocket connection to 'wss://fleiexbcgxrfsfyjrdbn.supabase.co/realtime/v1/websocket?apikey=eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImZsZWlleGJjZ3hyZnNmeWpyZGJuIiwicm9sZS"
+  ]
+ },
+ {
+  "page": "exam-question",
+  "viewport": "mobile",
+  "plan": "free",
+  "url": "/exam",
+  "screenshot": "exam-question--mobile.jpg",
+  "checks": {
+   "title": "189PREP | SAT, IELTS, Milliy Sertifikat va Mock Testlar",
+   "lang": "uz",
+   "h1": [],
+   "overflowX": 0,
+   "smallTargets": 1,
+   "unnamedButtons": 0,
+   "pointerNonButtons": 28,
+   "inputsWithoutLabel": 0,
+   "imagesWithoutAlt": 0,
+   "landmarks": {
+    "main": 1,
+    "nav": 1,
+    "header": 1,
+    "footer": 1
+   },
+   "fontsUsed": [
+    "Inter",
+    "Arial"
+   ]
+  },
+  "consoleErrors": [
+   "PAGEERROR cannot add `presence` callbacks for realtime:global_online after `subscribe()`.",
+   "WebSocket connection to 'wss://fleiexbcgxrfsfyjrdbn.supabase.co/realtime/v1/websocket?apikey=eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImZsZWlleGJjZ3hyZnNmeWpyZGJuIiwicm9sZS"
+  ]
+ },
+ {
+  "page": "exam-written-question",
+  "viewport": "desktop",
+  "plan": "free",
+  "url": "/exam",
+  "screenshot": "exam-written-question--desktop.jpg",
+  "checks": {
+   "title": "189PREP | SAT, IELTS, Milliy Sertifikat va Mock Testlar",
+   "lang": "uz",
+   "h1": [],
+   "overflowX": 0,
+   "smallTargets": 1,
+   "unnamedButtons": 0,
+   "pointerNonButtons": 2,
+   "inputsWithoutLabel": 1,
+   "imagesWithoutAlt": 0,
+   "landmarks": {
+    "main": 1,
+    "nav": 1,
+    "header": 1,
+    "footer": 1
+   },
+   "fontsUsed": [
+    "Inter",
+    "Arial",
+    "KaTeX_Main",
+    "KaTeX_Math"
+   ]
+  },
+  "consoleErrors": [
+   "PAGEERROR cannot add `presence` callbacks for realtime:global_online after `subscribe()`.",
+   "WebSocket connection to 'wss://fleiexbcgxrfsfyjrdbn.supabase.co/realtime/v1/websocket?apikey=eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImZsZWlleGJjZ3hyZnNmeWpyZGJuIiwicm9sZS"
+  ]
+ },
+ {
+  "page": "exam-review-modal",
+  "viewport": "mobile",
+  "plan": "free",
+  "url": "/exam",
+  "screenshot": "exam-review-modal--mobile.jpg",
+  "checks": {
+   "title": "189PREP | SAT, IELTS, Milliy Sertifikat va Mock Testlar",
+   "lang": "uz",
+   "h1": [],
+   "overflowX": 0,
+   "smallTargets": 2,
+   "unnamedButtons": 0,
+   "pointerNonButtons": 28,
+   "inputsWithoutLabel": 0,
+   "imagesWithoutAlt": 0,
+   "landmarks": {
+    "main": 1,
+    "nav": 1,
+    "header": 1,
+    "footer": 1
+   },
+   "fontsUsed": [
+    "Inter",
+    "Arial"
+   ]
+  },
+  "consoleErrors": [
+   "PAGEERROR cannot add `presence` callbacks for realtime:global_online after `subscribe()`.",
+   "WebSocket connection to 'wss://fleiexbcgxrfsfyjrdbn.supabase.co/realtime/v1/websocket?apikey=eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImZsZWlleGJjZ3hyZnNmeWpyZGJuIiwicm9sZS"
+  ]
+ },
+ {
+  "page": "exam-results",
+  "viewport": "mobile",
+  "plan": "free",
+  "url": "/exam/results",
+  "screenshot": "exam-results--mobile.jpg",
+  "checks": {
+   "title": "189PREP | SAT, IELTS, Milliy Sertifikat va Mock Testlar",
+   "lang": "uz",
+   "h1": [
+    "Imtihon natijasi"
+   ],
+   "overflowX": 0,
+   "smallTargets": 0,
+   "unnamedButtons": 0,
+   "pointerNonButtons": 0,
+   "inputsWithoutLabel": 0,
+   "imagesWithoutAlt": 0,
+   "landmarks": {
+    "main": 0,
+    "nav": 0,
+    "header": 0,
+    "footer": 0
+   },
+   "fontsUsed": [
+    "Inter",
+    "Arial",
+    "KaTeX_Main",
+    "KaTeX_Math"
+   ]
+  },
+  "consoleErrors": [
+   "PAGEERROR cannot add `presence` callbacks for realtime:global_online after `subscribe()`.",
+   "WebSocket connection to 'wss://fleiexbcgxrfsfyjrdbn.supabase.co/realtime/v1/websocket?apikey=eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImZsZWlleGJjZ3hyZnNmeWpyZGJuIiwicm9sZS"
+  ]
+ },
+ {
+  "page": "admin-dashboard",
+  "viewport": "desktop",
+  "plan": "admin",
+  "url": "/admin",
+  "screenshot": "admin-dashboard--desktop.jpg",
+  "checks": {
+   "title": "189PREP | SAT, IELTS, Milliy Sertifikat va Mock Testlar",
+   "lang": "uz",
+   "h1": [
+    "Umumiy Statistika"
+   ],
+   "overflowX": 0,
+   "smallTargets": 0,
+   "unnamedButtons": 0,
+   "pointerNonButtons": 0,
+   "inputsWithoutLabel": 0,
+   "imagesWithoutAlt": 0,
+   "landmarks": {
+    "main": 1,
+    "nav": 1,
+    "header": 1,
+    "footer": 0
+   },
+   "fontsUsed": [
+    "Outfit",
+    "Arial"
+   ]
+  },
+  "consoleErrors": [
+   "PAGEERROR cannot add `presence` callbacks for realtime:global_online after `subscribe()`.",
+   "WebSocket connection to 'wss://fleiexbcgxrfsfyjrdbn.supabase.co/realtime/v1/websocket?apikey=eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImZsZWlleGJjZ3hyZnNmeWpyZGJuIiwicm9sZS"
+  ]
+ },
+ {
+  "page": "admin-dashboard",
+  "viewport": "mobile",
+  "plan": "admin",
+  "url": "/admin",
+  "screenshot": "admin-dashboard--mobile.jpg",
+  "checks": {
+   "title": "189PREP | SAT, IELTS, Milliy Sertifikat va Mock Testlar",
+   "lang": "uz",
+   "h1": [
+    "Umumiy Statistika"
+   ],
+   "overflowX": 0,
+   "smallTargets": 0,
+   "unnamedButtons": 0,
+   "pointerNonButtons": 0,
+   "inputsWithoutLabel": 0,
+   "imagesWithoutAlt": 0,
+   "landmarks": {
+    "main": 1,
+    "nav": 1,
+    "header": 1,
+    "footer": 0
+   },
+   "fontsUsed": [
+    "Outfit",
+    "Arial"
+   ]
+  },
+  "consoleErrors": [
+   "PAGEERROR cannot add `presence` callbacks for realtime:global_online after `subscribe()`.",
+   "WebSocket connection to 'wss://fleiexbcgxrfsfyjrdbn.supabase.co/realtime/v1/websocket?apikey=eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImZsZWlleGJjZ3hyZnNmeWpyZGJuIiwicm9sZS"
+  ]
+ },
+ {
+  "page": "admin-foydalanuvchilar",
+  "viewport": "desktop",
+  "plan": "admin",
+  "url": "/admin",
+  "screenshot": "admin-foydalanuvchilar--desktop.jpg",
+  "checks": {
+   "title": "189PREP | SAT, IELTS, Milliy Sertifikat va Mock Testlar",
+   "lang": "uz",
+   "h1": [
+    "Foydalanuvchilar"
+   ],
+   "overflowX": 0,
+   "smallTargets": 1,
+   "unnamedButtons": 0,
+   "pointerNonButtons": 2,
+   "inputsWithoutLabel": 3,
+   "imagesWithoutAlt": 0,
+   "landmarks": {
+    "main": 1,
+    "nav": 1,
+    "header": 1,
+    "footer": 0
+   },
+   "fontsUsed": [
+    "Outfit",
+    "Arial"
+   ]
+  },
+  "consoleErrors": [
+   "PAGEERROR cannot add `presence` callbacks for realtime:global_online after `subscribe()`.",
+   "WebSocket connection to 'wss://fleiexbcgxrfsfyjrdbn.supabase.co/realtime/v1/websocket?apikey=eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImZsZWlleGJjZ3hyZnNmeWpyZGJuIiwicm9sZS"
+  ]
+ },
+ {
+  "page": "admin-testlar",
+  "viewport": "desktop",
+  "plan": "admin",
+  "url": "/admin",
+  "screenshot": "admin-testlar--desktop.jpg",
+  "checks": {
+   "title": "189PREP | SAT, IELTS, Milliy Sertifikat va Mock Testlar",
+   "lang": "uz",
+   "h1": [
+    "Testlar Boshqaruvi"
+   ],
+   "overflowX": 0,
+   "smallTargets": 0,
+   "unnamedButtons": 0,
+   "pointerNonButtons": 0,
+   "inputsWithoutLabel": 0,
+   "imagesWithoutAlt": 0,
+   "landmarks": {
+    "main": 1,
+    "nav": 1,
+    "header": 1,
+    "footer": 0
+   },
+   "fontsUsed": [
+    "Outfit",
+    "Arial"
+   ]
+  },
+  "consoleErrors": [
+   "PAGEERROR cannot add `presence` callbacks for realtime:global_online after `subscribe()`.",
+   "WebSocket connection to 'wss://fleiexbcgxrfsfyjrdbn.supabase.co/realtime/v1/websocket?apikey=eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImZsZWlleGJjZ3hyZnNmeWpyZGJuIiwicm9sZS"
+  ]
+ },
+ {
+  "page": "admin-analitika",
+  "viewport": "desktop",
+  "plan": "admin",
+  "url": "/admin",
+  "screenshot": "admin-analitika--desktop.jpg",
+  "checks": {
+   "title": "189PREP | SAT, IELTS, Milliy Sertifikat va Mock Testlar",
+   "lang": "uz",
+   "h1": [],
+   "overflowX": 0,
+   "smallTargets": 0,
+   "unnamedButtons": 0,
+   "pointerNonButtons": 0,
+   "inputsWithoutLabel": 0,
+   "imagesWithoutAlt": 0,
+   "landmarks": {
+    "main": 1,
+    "nav": 1,
+    "header": 0,
+    "footer": 0
+   },
+   "fontsUsed": [
+    "Outfit",
+    "Arial"
+   ]
+  },
+  "consoleErrors": [
+   "PAGEERROR cannot add `presence` callbacks for realtime:global_online after `subscribe()`.",
+   "WebSocket connection to 'wss://fleiexbcgxrfsfyjrdbn.supabase.co/realtime/v1/websocket?apikey=eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImZsZWlleGJjZ3hyZnNmeWpyZGJuIiwicm9sZS"
+  ]
+ },
+ {
+  "page": "admin-hisobotlar",
+  "viewport": "desktop",
+  "plan": "admin",
+  "url": "/admin",
+  "screenshot": "admin-hisobotlar--desktop.jpg",
+  "checks": {
+   "title": "189PREP | SAT, IELTS, Milliy Sertifikat va Mock Testlar",
+   "lang": "uz",
+   "h1": [],
+   "overflowX": 0,
+   "smallTargets": 0,
+   "unnamedButtons": 0,
+   "pointerNonButtons": 0,
+   "inputsWithoutLabel": 0,
+   "imagesWithoutAlt": 0,
+   "landmarks": {
+    "main": 1,
+    "nav": 1,
+    "header": 0,
+    "footer": 0
+   },
+   "fontsUsed": [
+    "Outfit",
+    "Arial"
+   ]
+  },
+  "consoleErrors": [
+   "PAGEERROR cannot add `presence` callbacks for realtime:global_online after `subscribe()`.",
+   "WebSocket connection to 'wss://fleiexbcgxrfsfyjrdbn.supabase.co/realtime/v1/websocket?apikey=eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImZsZWlleGJjZ3hyZnNmeWpyZGJuIiwicm9sZS"
+  ]
+ },
+ {
+  "page": "admin-xabarnomalar",
+  "viewport": "desktop",
+  "plan": "admin",
+  "url": "/admin",
+  "screenshot": "admin-xabarnomalar--desktop.jpg",
+  "checks": {
+   "title": "189PREP | SAT, IELTS, Milliy Sertifikat va Mock Testlar",
+   "lang": "uz",
+   "h1": [],
+   "overflowX": 0,
+   "smallTargets": 0,
+   "unnamedButtons": 0,
+   "pointerNonButtons": 0,
+   "inputsWithoutLabel": 0,
+   "imagesWithoutAlt": 0,
+   "landmarks": {
+    "main": 1,
+    "nav": 1,
+    "header": 0,
+    "footer": 0
+   },
+   "fontsUsed": [
+    "Outfit",
+    "Arial"
+   ]
+  },
+  "consoleErrors": [
+   "PAGEERROR cannot add `presence` callbacks for realtime:global_online after `subscribe()`.",
+   "WebSocket connection to 'wss://fleiexbcgxrfsfyjrdbn.supabase.co/realtime/v1/websocket?apikey=eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImZsZWlleGJjZ3hyZnNmeWpyZGJuIiwicm9sZS"
+  ]
+ },
+ {
+  "page": "admin-audit",
+  "viewport": "desktop",
+  "plan": "admin",
+  "url": "/admin",
+  "screenshot": "admin-audit--desktop.jpg",
+  "checks": {
+   "title": "189PREP | SAT, IELTS, Milliy Sertifikat va Mock Testlar",
+   "lang": "uz",
+   "h1": [],
+   "overflowX": 0,
+   "smallTargets": 0,
+   "unnamedButtons": 0,
+   "pointerNonButtons": 0,
+   "inputsWithoutLabel": 1,
+   "imagesWithoutAlt": 0,
+   "landmarks": {
+    "main": 1,
+    "nav": 1,
+    "header": 0,
+    "footer": 0
+   },
+   "fontsUsed": [
+    "Outfit",
+    "Arial"
+   ]
+  },
+  "consoleErrors": [
+   "PAGEERROR cannot add `presence` callbacks for realtime:global_online after `subscribe()`.",
+   "WebSocket connection to 'wss://fleiexbcgxrfsfyjrdbn.supabase.co/realtime/v1/websocket?apikey=eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImZsZWlleGJjZ3hyZnNmeWpyZGJuIiwicm9sZS"
+  ]
+ },
+ {
+  "page": "admin-xavfsizlik",
+  "viewport": "desktop",
+  "plan": "admin",
+  "url": "/admin",
+  "screenshot": "admin-xavfsizlik--desktop.jpg",
+  "checks": {
+   "title": "189PREP | SAT, IELTS, Milliy Sertifikat va Mock Testlar",
+   "lang": "uz",
+   "h1": [],
+   "overflowX": 0,
+   "smallTargets": 0,
+   "unnamedButtons": 0,
+   "pointerNonButtons": 0,
+   "inputsWithoutLabel": 2,
+   "imagesWithoutAlt": 0,
+   "landmarks": {
+    "main": 1,
+    "nav": 1,
+    "header": 0,
+    "footer": 0
+   },
+   "fontsUsed": [
+    "Outfit",
+    "Arial"
+   ]
+  },
+  "consoleErrors": [
+   "PAGEERROR cannot add `presence` callbacks for realtime:global_online after `subscribe()`.",
+   "WebSocket connection to 'wss://fleiexbcgxrfsfyjrdbn.supabase.co/realtime/v1/websocket?apikey=eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImZsZWlleGJjZ3hyZnNmeWpyZGJuIiwicm9sZS"
+  ]
+ },
+ {
+  "page": "admin-sozlamalar",
+  "viewport": "desktop",
+  "plan": "admin",
+  "url": "/admin",
+  "screenshot": "admin-sozlamalar--desktop.jpg",
+  "checks": {
+   "title": "189PREP | SAT, IELTS, Milliy Sertifikat va Mock Testlar",
+   "lang": "uz",
+   "h1": [
+    "Sozlamalar"
+   ],
+   "overflowX": 0,
+   "smallTargets": 0,
+   "unnamedButtons": 0,
+   "pointerNonButtons": 0,
+   "inputsWithoutLabel": 3,
+   "imagesWithoutAlt": 0,
+   "landmarks": {
+    "main": 1,
+    "nav": 1,
+    "header": 1,
+    "footer": 0
+   },
+   "fontsUsed": [
+    "Outfit",
+    "Arial"
+   ]
+  },
+  "consoleErrors": [
+   "PAGEERROR cannot add `presence` callbacks for realtime:global_online after `subscribe()`.",
+   "WebSocket connection to 'wss://fleiexbcgxrfsfyjrdbn.supabase.co/realtime/v1/websocket?apikey=eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImZsZWlleGJjZ3hyZnNmeWpyZGJuIiwicm9sZS"
+  ]
+ },
+ {
+  "page": "exam-review-modal",
+  "viewport": "desktop",
+  "plan": "free",
+  "url": "/exam",
+  "screenshot": "exam-review-modal--desktop.jpg",
+  "checks": {
+   "title": "189PREP | SAT, IELTS, Milliy Sertifikat va Mock Testlar",
+   "lang": "uz",
+   "h1": [],
+   "overflowX": 0,
+   "smallTargets": 2,
+   "unnamedButtons": 0,
+   "pointerNonButtons": 30,
+   "inputsWithoutLabel": 0,
+   "imagesWithoutAlt": 0,
+   "landmarks": {
+    "main": 1,
+    "nav": 1,
+    "header": 1,
+    "footer": 1
+   },
+   "fontsUsed": [
+    "Inter",
+    "Arial"
+   ]
+  },
+  "consoleErrors": [
+   "PAGEERROR cannot add `presence` callbacks for realtime:global_online after `subscribe()`.",
+   "WebSocket connection to 'wss://fleiexbcgxrfsfyjrdbn.supabase.co/realtime/v1/websocket?apikey=eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImZsZWlleGJjZ3hyZnNmeWpyZGJuIiwicm9sZS"
+  ]
+ },
+ {
+  "page": "exam-results",
+  "viewport": "desktop",
+  "plan": "free",
+  "url": "/exam/results",
+  "screenshot": "exam-results--desktop.jpg",
+  "checks": {
+   "title": "189PREP | SAT, IELTS, Milliy Sertifikat va Mock Testlar",
+   "lang": "uz",
+   "h1": [
+    "Imtihon natijasi"
+   ],
+   "overflowX": 0,
+   "smallTargets": 0,
+   "unnamedButtons": 0,
+   "pointerNonButtons": 0,
+   "inputsWithoutLabel": 0,
+   "imagesWithoutAlt": 0,
+   "landmarks": {
+    "main": 0,
+    "nav": 0,
+    "header": 0,
+    "footer": 0
+   },
+   "fontsUsed": [
+    "Inter",
+    "Arial",
+    "KaTeX_Main",
+    "KaTeX_Math"
+   ]
+  },
+  "consoleErrors": [
+   "PAGEERROR cannot add `presence` callbacks for realtime:global_online after `subscribe()`.",
+   "WebSocket connection to 'wss://fleiexbcgxrfsfyjrdbn.supabase.co/realtime/v1/websocket?apikey=eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImZsZWlleGJjZ3hyZnNmeWpyZGJuIiwicm9sZS"
+  ]
+ }
+]
