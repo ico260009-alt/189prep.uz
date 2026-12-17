@@ -267,3 +267,34 @@ describe('Telegram widget configuration', () => {
     assert.match(read('src/pages/AuthPage/AuthPage.jsx'), /fetch\('\/api\/auth\/telegram'/);
   });
 });
+
+describe('Milliy results are labelled as estimates (stored raw scores untouched)', () => {
+  const report = read('src/components/exam/ScoreReportModal.jsx');
+  const cert = read('src/components/exam/CertificateModal.jsx');
+  const mocks = read('src/pages/Workspace/views/MocksView.jsx');
+
+  test('the results page marks Milliy levels and the 75-point value as estimates', () => {
+    assert.doesNotMatch(report, /title: '[A-C]\+? DARAJA — MILLIY/, 'every Milliy level title is prefixed TAXMINIY');
+    assert.match(report, /TAXMINIY BALL/);
+    assert.match(report, /rasmiy UZBMB/);
+    assert.match(report, /Rasch/);
+  });
+
+  test('the certificate shows an estimate and no fabricated percentile', () => {
+    assert.doesNotMatch(cert, /PERCENTILE|TOP 1%/);
+    assert.match(cert, /ESTIMATED SCORE/);
+    assert.match(cert, /official scores are calculated by UZBMB using the Rasch model/);
+  });
+
+  test('the mocks list does not present raw Milliy points as x / 75', () => {
+    assert.doesNotMatch(mocks, /maxBall = 75/);
+    assert.match(mocks, /rawOnly/);
+    assert.match(mocks, /xom ball/);
+  });
+
+  test('no client code rewrites a stored session score', () => {
+    for (const f of ['src/components/exam/ScoreReportModal.jsx', 'src/components/exam/CertificateModal.jsx', 'src/pages/Workspace/views/MocksView.jsx']) {
+      assert.doesNotMatch(read(f), /from\('test_sessions'\)\s*\.update/);
+    }
+  });
+});

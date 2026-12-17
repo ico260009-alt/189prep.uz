@@ -25,12 +25,12 @@ export default function ScoreReportModal({ result, onRestart, onExit, user }) {
   const getLevelBadge = (ball) => {
     const ballPercent = Math.round((ball / maxBall) * 100) || 0;
     if (isMilliySertifikat) {
-      if (ballPercent >= 93) return { title: 'A+ DARAJA — MILLIY SERTIFIKAT', color: '#2563EB', grade: 'A+' };
-      if (ballPercent >= 86) return { title: 'A DARAJA — MILLIY SERTIFIKAT', color: '#2563EB', grade: 'A' };
-      if (ballPercent >= 80) return { title: 'B+ DARAJA — MILLIY SERTIFIKAT', color: '#2563EB', grade: 'B+' };
-      if (ballPercent >= 73) return { title: 'B DARAJA — MILLIY SERTIFIKAT', color: '#2563EB', grade: 'B' };
-      if (ballPercent >= 66) return { title: 'C+ DARAJA — MILLIY SERTIFIKAT', color: '#2563EB', grade: 'C+' };
-      if (ballPercent >= 61) return { title: 'C DARAJA — MILLIY SERTIFIKAT', color: '#2563EB', grade: 'C' };
+      if (ballPercent >= 93) return { title: 'TAXMINIY A+ DARAJA — MILLIY SERTIFIKAT', color: '#2563EB', grade: 'A+' };
+      if (ballPercent >= 86) return { title: 'TAXMINIY A DARAJA — MILLIY SERTIFIKAT', color: '#2563EB', grade: 'A' };
+      if (ballPercent >= 80) return { title: 'TAXMINIY B+ DARAJA — MILLIY SERTIFIKAT', color: '#2563EB', grade: 'B+' };
+      if (ballPercent >= 73) return { title: 'TAXMINIY B DARAJA — MILLIY SERTIFIKAT', color: '#2563EB', grade: 'B' };
+      if (ballPercent >= 66) return { title: 'TAXMINIY C+ DARAJA — MILLIY SERTIFIKAT', color: '#2563EB', grade: 'C+' };
+      if (ballPercent >= 61) return { title: 'TAXMINIY C DARAJA — MILLIY SERTIFIKAT', color: '#2563EB', grade: 'C' };
       return { title: 'TAYYORGARLIK DARAJASI', color: 'rgba(15, 23, 42, 0.4)', grade: 'Fail' };
     } else {
       if (ball >= (maxBall * 0.85)) return { title: 'C1 DARAJA — OLTIN SERTIFIKAT', color: '#2563EB' };
@@ -125,9 +125,15 @@ export default function ScoreReportModal({ result, onRestart, onExit, user }) {
                 {earnedBall}
               </span>
               <span style={{ fontSize: '14px', color: 'rgba(15, 23, 42, 0.5)', fontWeight: '600', marginTop: '4px' }}>
-                / {maxBall} BALL
+                / {maxBall} {isMilliySertifikat ? 'TAXMINIY BALL' : 'BALL'}
               </span>
             </div>
+
+            {isMilliySertifikat && (
+              <p data-testid="milliy-estimate-note" style={{ maxWidth: '560px', fontSize: '13px', lineHeight: '1.5', color: 'rgba(15, 23, 42, 0.6)', margin: 0 }}>
+                Taxminiy natija: bu rasmiy UZBMB (Bilim va malakalarni baholash agentligi) bali emas. Ball to'g'ri javoblar ulushidan 75 ballik shkalaga chiziqli hisoblangan; rasmiy ball Rasch modeli asosida, barcha ishtirokchilar natijalari bilan birga hisoblanadi va farq qilishi mumkin.
+              </p>
+            )}
 
             {essayScore !== undefined && essayScore !== null && (
               <div style={{ display: 'flex', gap: '24px', flexWrap: 'wrap', justifyContent: 'center' }}>

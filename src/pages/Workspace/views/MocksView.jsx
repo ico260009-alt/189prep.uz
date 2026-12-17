@@ -32,19 +32,22 @@ export default function MocksView({ lang, user, onStartExam, onNavigate }) {
     setIsCertLoading(true);
     try {
       let maxBall = exam.question_count;
+      // Stored Milliy scores are raw points (test_sessions.score), not the 75-point
+      // estimate, and the paper's maximum points are not known here. Show them as raw
+      // points with no grade rather than presenting them as "x / 75".
+      const rawOnly = exam.exam_system === 'milliy_sertifikat';
       if (exam.exam_system === 'dtm') {
         maxBall = 189;
-      } else if (exam.exam_system === 'milliy_sertifikat') {
-        maxBall = 75;
       }
 
-      const grade = calculateGrade(score, maxBall);
+      const grade = rawOnly ? '-' : calculateGrade(score, maxBall);
 
       setCertData({
         result: {
           subject: { name: exam.subject, system: exam.exam_system },
           earnedBall: score,
-          maxBall: maxBall
+          maxBall: rawOnly ? null : maxBall,
+          rawOnly
         },
         user,
         grade
@@ -196,7 +199,7 @@ export default function MocksView({ lang, user, onStartExam, onNavigate }) {
                   </span>
                   {solvedTests.has(exam.id) ? (
                     <span style={{ background: 'rgba(16, 185, 129, 0.1)', color: '#10B981', padding: '4px 12px', borderRadius: '6px', fontSize: '12px', fontWeight: '600' }}>
-                      {isUz ? 'Yechilgan' : 'Решено'} • {solvedTests.get(exam.id)} ball
+                      {isUz ? 'Yechilgan' : 'Решено'} • {solvedTests.get(exam.id)} {exam.exam_system === 'milliy_sertifikat' ? (isUz ? 'xom ball' : 'первичных баллов') : 'ball'}
                     </span>
                   ) : (!isLocked && (
                     <span style={{ background: 'rgba(37, 99, 235, 0.1)', color: '#2563EB', padding: '4px 12px', borderRadius: '6px', fontSize: '12px', fontWeight: '600' }}>

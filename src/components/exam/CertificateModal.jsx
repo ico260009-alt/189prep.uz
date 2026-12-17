@@ -62,14 +62,6 @@ export default function CertificateModal({ isOpen, onClose, result, user, grade 
   const userName = user?.full_name?.toUpperCase() || 'O\'QUVCHI';
   const subjectName = result?.subject?.name || 'Subject';
   
-  let percentile = 'TOP 50%';
-  if (grade === 'A+') percentile = 'TOP 1%';
-  else if (grade === 'A') percentile = 'TOP 5%';
-  else if (grade === 'B+') percentile = 'TOP 15%';
-  else if (grade === 'B') percentile = 'TOP 25%';
-  else if (grade === 'C+') percentile = 'TOP 40%';
-  else if (grade === 'C') percentile = 'TOP 50%';
-  else percentile = '-';
 
   const displayGrade = grade === 'Fail' ? 'Tavsiya etilmadi' : grade;
 
@@ -169,9 +161,11 @@ export default function CertificateModal({ isOpen, onClose, result, user, grade 
                 {/* Stats Row */}
                 <div style={{ display: 'flex', justifyContent: 'space-between', width: '85%', marginBottom: '20px' }}>
                   {[
-                    { icon: Trophy, label: 'OVERALL SCORE', value: `${result.earnedBall} / ${result.maxBall}` },
-                    { icon: Star, label: 'GRADE', value: displayGrade },
-                    { icon: BarChart, label: 'PERCENTILE', value: percentile },
+                    result.rawOnly
+                      ? { icon: Trophy, label: 'RAW POINTS', value: `${result.earnedBall}` }
+                      : { icon: Trophy, label: 'ESTIMATED SCORE', value: `${result.earnedBall} / ${result.maxBall}` },
+                    { icon: Star, label: 'GRADE', value: result.rawOnly ? '—' : displayGrade },
+                    { icon: BarChart, label: 'SCORE TYPE', value: result.rawOnly ? 'RAW' : 'ESTIMATE' },
                     { icon: FileCheck, label: 'CERTIFICATE ID', value: certId },
                     { icon: Calendar, label: 'ISSUE DATE', value: today },
                   ].map((stat, idx) => (
@@ -192,7 +186,7 @@ export default function CertificateModal({ isOpen, onClose, result, user, grade 
                 <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '20px', width: '85%', padding: '16px', background: 'white', border: '1px solid rgba(197, 160, 89, 0.3)', borderRadius: '12px', marginTop: 'auto' }}>
                   <ShieldCheck size={40} color="#C5A059" style={{ flexShrink: 0 }} />
                   <p style={{ fontSize: '13px', color: '#475569', textAlign: 'left', margin: 0, lineHeight: '1.4' }}>
-                    This certificate represents the results of the <strong>189 PREP</strong> mock examination and is intended for practice purposes only. It is not an official National Certification issued by government authorities.
+                    This certificate represents the results of the <strong>189 PREP</strong> mock examination and is intended for practice purposes only. It is not an official National Certification issued by government authorities. The score is a linear estimate on the 75-point scale; official scores are calculated by UZBMB using the Rasch model and may differ.
                   </p>
                 </div>
 
