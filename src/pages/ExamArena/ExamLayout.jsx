@@ -604,11 +604,10 @@ export default function ExamLayout({ user, testId, customConfig, onExamComplete,
         finalTestScore = finalCalculatedScore;
       }
 
-      let essayScoreVal = null;
-      if (essayScore !== null) {
-        finalCalculatedScore = Number(((finalCalculatedScore + essayScore) / 2).toFixed(1));
-        essayScoreVal = essayScore;
-      }
+      // The essay is reported separately on its own scale (Ona tili: out of 24, IELTS: band).
+      // It is NOT averaged into the test score: the official weighting is not documented, and
+      // averaging a 75-point value with a 24-point one produced a meaningless number.
+      const essayScoreVal = essayScore !== null ? essayScore : null;
 
       setShowReviewModal(false);
 
@@ -648,6 +647,7 @@ export default function ExamLayout({ user, testId, customConfig, onExamComplete,
         timeSpent: formatTime(timeSpentSecs),
         testScore: Number(finalTestScore.toFixed(1)),
         essayScore: essayScoreVal,
+        essayMax: essayScoreVal === null ? null : (testInfo?.exam_system === 'ielts' ? 9 : 24),
         essayFeedback: essayFeedbackData
       };
 
