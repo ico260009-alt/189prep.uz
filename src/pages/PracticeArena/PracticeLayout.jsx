@@ -76,8 +76,6 @@ export default function PracticeLayout({ user, config, retryIds, onExit }) {
         }
 
         if (user && qData.length > 0) {
-          const qIds = qData.map(q => q.id);
-
           // Fetch user's bookmarks
           const { data: bData } = await supabase
             .from('bookmarks')
@@ -87,30 +85,9 @@ export default function PracticeLayout({ user, config, retryIds, onExit }) {
             setBookmarks(new Set(bData.map(b => b.question_id)));
           }
 
-          // Fetch user's past attempts
-          const { data: aData } = await supabase
-            .from('attempts')
-            .select('question_id, selected_option, is_correct, created_at')
-            .eq('user_id', user.id)
-            .eq('mode', 'practice')
-            .in('question_id', qIds)
-            .order('created_at', { ascending: false });
-
-          if (aData && aData.length > 0) {
-            const initialAnswers = {};
-            const initialChecked = {};
-
-            aData.forEach(attempt => {
-              // Since it's ordered by created_at desc, the first one we see is the latest attempt
-              if (initialAnswers[attempt.question_id] === undefined) {
-                initialAnswers[attempt.question_id] = attempt.selected_option;
-                initialChecked[attempt.question_id] = attempt.is_correct;
-              }
-            });
-
-            setAnswers(initialAnswers);
-            setCheckedAnswers(initialChecked);
-          }
+          // Each practice run starts unanswered. (An earlier read of past attempts used
+          // columns the attempts table does not have and never returned rows; restoring
+          // them would also mark a retried mistake as already answered.)
         }
 
         setQuestions(qData);

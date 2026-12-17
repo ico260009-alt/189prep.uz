@@ -1,5 +1,7 @@
 import React, { useState, useEffect } from 'react';
-import { Bell, Send, Users, AlertCircle, Clock, CreditCard, UserPlus } from 'lucide-react';
+import { Send } from 'lucide-react';
+import { PageHead, LoadingState, EmptyState } from '../../../components/ui/States';
+import { useAdminFeedback } from '../useAdminFeedback';
 import { supabase } from '../../../lib/supabase';
 
 export default function AdminNotifications() {
@@ -16,6 +18,8 @@ export default function AdminNotifications() {
   // System tab state
   const [systemEvents, setSystemEvents] = useState([]);
   const [loadingEvents, setLoadingEvents] = useState(true);
+  const [eventsError, setEventsError] = useState('');
+  const { confirm, feedbackUi } = useAdminFeedback();
 
   useEffect(() => {
     if (activeTab === 'system') {
@@ -25,6 +29,7 @@ export default function AdminNotifications() {
 
   const fetchSystemEvents = async () => {
     setLoadingEvents(true);
+    setEventsError('');
     try {
       // 1. Fetch recent user registrations
       const { data: recentUsers, error: usersErr } = await supabase
@@ -32,6 +37,7 @@ export default function AdminNotifications() {
         .select('id, full_name, created_at')
         .order('created_at', { ascending: false })
         .limit(20);
+      if (usersErr) throw usersErr;
 
       // 2. Fetch recent paid transactions
       // Handle case where transactions table might not exist yet gracefully
@@ -71,8 +77,6 @@ export default function AdminNotifications() {
             title: "Yangi foydalanuvchi",
             description: `${u.full_name || 'Noma\'lum'} ro'yxatdan o'tdi.`,
             date: u.created_at ? new Date(u.created_at) : new Date(),
-            icon: <UserPlus size={18} className="text-blue" />,
-            bgColor: '#DBEAFE'
           });
         });
       }
@@ -84,8 +88,6 @@ export default function AdminNotifications() {
           title: "Yangi xarid",
           description: `${tx.profiles?.full_name || 'Foydalanuvchi'} ${tx.amount} UZS to'ladi (${tx.plan_months} oylik).`,
           date: new Date(tx.created_at),
-          icon: <CreditCard size={18} className="text-green" />,
-          bgColor: '#D1FAE5'
         });
       });
 
@@ -102,8 +104,6 @@ export default function AdminNotifications() {
           title: `Xatolik: ${r.mock_tests?.title || 'Test'}${qInfo}`,
           description: `Foydalanuvchi (${r.profiles?.full_name || 'Noma\'lum'}): "${r.message}"`,
           date: new Date(r.created_at),
-          icon: <AlertCircle size={18} className="text-red" />,
-          bgColor: '#FEE2E2'
         });
       });
 
@@ -113,6 +113,7 @@ export default function AdminNotifications() {
       setSystemEvents(events);
     } catch (err) {
       console.error("Error fetching system events", err);
+      setEventsError(err?.message || "Hodisalarni yuklab bo'lmadi");
     } finally {
       setLoadingEvents(false);
     }
@@ -150,6 +151,11 @@ export default function AdminNotifications() {
         targetUserIds = [user.id];
       }
 
+      if (targetType === 'all') {
+        const ok = await confirm(`Xabar ${targetUserIds.length} ta foydalanuvchiga yuboriladi. Yuborilgan xabarni qaytarib bo'lmaydi.`, { title: 'Hammaga yuborilsinmi?', confirmLabel: 'Yuborish' });
+        if (!ok) { setIsSending(false); return; }
+      }
+
       if (targetUserIds.length === 0) {
         setStatusMsg({ text: 'Yuborish uchun foydalanuvchilar topilmadi.', type: 'error' });
         setIsSending(false);
@@ -174,184 +180,111 @@ export default function AdminNotifications() {
       
     } catch (err) {
       console.error('Error sending notifications:', err);
-      setStatusMsg({ text: `Xatolik yuz berdi: ${err.message || "Noma'lum xato"} (Supabase jadvali mavjudligini tekshiring)`, type: 'error' });
+      setStatusMsg({ text: `Xatolik yuz berdi: ${err.message || "Noma'lum xato"}`, type: 'error' });
     } finally {
       setIsSending(false);
     }
   };
 
   const timeAgo = (date) => {
-    const seconds = Math.floor((new Date() - date) / 1000);
-    let interval = seconds / 31536000;
-    if (interval > 1) return Math.floor(interval) + " yil oldin";
-    interval = seconds / 2592000;
-    if (interval > 1) return Math.floor(interval) + " oy oldin";
-    interval = seconds / 86400;
-    if (interval > 1) return Math.floor(interval) + " kun oldin";
-    interval = seconds / 3600;
-    if (interval > 1) return Math.floor(interval) + " soat oldin";
-    interval = seconds / 60;
-    if (interval > 1) return Math.floor(interval) + " daqiqa oldin";
-    return Math.floor(seconds) + " soniya oldin";
+    const seconds = Math.max(0, Math.floor((Date.now() - date.getTime()) / 1000));
+    const steps = [[31536000, 'yil'], [2592000, 'oy'], [86400, 'kun'], [3600, 'soat'], [60, 'daqiqa']];
+    for (const [size, unit] of steps) {
+      if (seconds >= size) return `${Math.floor(seconds / size)} ${unit} oldin`;
+    }
+    return 'hozirgina';
+  };
+
+  const KIND = {
+    new_user: { label: 'Ro‘yxatdan o‘tish', tag: '' },
+    new_payment: { label: 'To‘lov', tag: 'tag--success' },
+    error_report: { label: 'Xato xabari', tag: 'tag--error' },
   };
 
   return (
-    <div className="admin-view fade-in">
-      <div className="admin-view-header">
-        <div>
-          <h2>Xabarnomalar va Faollik</h2>
-          <p>Tizimdagi so'nggi hodisalar va foydalanuvchilarga xabar yuborish</p>
-        </div>
-        <Bell size={24} className="text-muted" />
-      </div>
-
-      <div style={{ display: 'flex', gap: '16px', marginBottom: '24px', borderBottom: '1px solid rgba(15,23,42,0.1)', paddingBottom: '12px' }}>
-        <button 
-          onClick={() => setActiveTab('system')}
-          style={{ 
-            background: activeTab === 'system' ? '#2563EB' : 'transparent', 
-            color: activeTab === 'system' ? 'white' : '#64748B', 
-            border: 'none', 
-            padding: '8px 16px', 
-            borderRadius: '8px', 
-            cursor: 'pointer',
-            fontWeight: '600',
-            transition: 'all 0.2s'
-          }}
-        >
-          Tizim Hodisalari
-        </button>
-        <button 
-          onClick={() => setActiveTab('send')}
-          style={{ 
-            background: activeTab === 'send' ? '#2563EB' : 'transparent', 
-            color: activeTab === 'send' ? 'white' : '#64748B', 
-            border: 'none', 
-            padding: '8px 16px', 
-            borderRadius: '8px', 
-            cursor: 'pointer',
-            fontWeight: '600',
-            transition: 'all 0.2s'
-          }}
-        >
-          Xabar Yuborish
-        </button>
-      </div>
+    <div className="page fade-in">
+      <PageHead
+        title="Xabarnomalar"
+        lead="So‘nggi hodisalar va o‘quvchilarga xabar yuborish."
+        actions={
+          <div className="groove" role="group" aria-label="Bo‘lim">
+            <button type="button" aria-pressed={activeTab === 'system'} onClick={() => setActiveTab('system')}>Hodisalar</button>
+            <button type="button" aria-pressed={activeTab === 'send'} onClick={() => setActiveTab('send')}>Xabar yuborish</button>
+          </div>
+        }
+      />
+      {feedbackUi}
 
       {activeTab === 'system' && (
-        <div className="admin-panel fade-in-up" style={{ padding: '24px', maxWidth: '800px' }}>
-          <h3 style={{ marginBottom: '20px', display: 'flex', alignItems: 'center', gap: '8px' }}>
-            <Clock size={18} className="text-muted" />
-            So'nggi 24 soatdagi faollik
-          </h3>
-          
-          {loadingEvents ? (
-            <p className="text-muted">Yuklanmoqda...</p>
-          ) : systemEvents.length === 0 ? (
-            <p className="text-muted">Hozircha hech qanday hodisa yo'q.</p>
-          ) : (
-            <div style={{ display: 'flex', flexDirection: 'column', gap: '16px', position: 'relative' }}>
-              {/* Timeline line */}
-              <div style={{ position: 'absolute', left: '20px', top: '10px', bottom: '10px', width: '2px', background: '#E2E8F0' }}></div>
-              
-              {systemEvents.map((event, idx) => (
-                <div key={event.id} style={{ display: 'flex', gap: '16px', position: 'relative', zIndex: 1 }}>
-                  <div style={{ width: '40px', height: '40px', borderRadius: '50%', background: event.bgColor, display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0, border: '4px solid white' }}>
-                    {event.icon}
-                  </div>
-                  <div style={{ background: '#F8FAFC', padding: '16px', borderRadius: '12px', flex: 1, border: '1px solid #E2E8F0' }}>
-                    <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '4px' }}>
-                      <h4 style={{ margin: 0, fontSize: '15px', color: '#0F172A' }}>{event.title}</h4>
-                      <span style={{ fontSize: '12px', color: '#94A3B8' }}>{timeAgo(event.date)}</span>
-                    </div>
-                    <p style={{ margin: 0, fontSize: '14px', color: '#475569' }}>{event.description}</p>
-                  </div>
-                </div>
-              ))}
-            </div>
+        <section className="panel admin-narrow" aria-labelledby="ev-title">
+          <div className="cluster-between panel__head">
+            <h2 id="ev-title" className="t-section">So‘nggi hodisalar</h2>
+            <span className="t-small t-muted">Har turdan oxirgi 20 tasi</span>
+          </div>
+          {loadingEvents && <LoadingState />}
+          {!loadingEvents && eventsError && <p className="notice notice--error" role="alert">{eventsError}</p>}
+          {!loadingEvents && !eventsError && systemEvents.length === 0 && (
+            <EmptyState title="Hodisa yo‘q" body="Ro‘yxatdan o‘tishlar, to‘lovlar va xato xabarlari shu yerda chiqadi." />
           )}
-        </div>
+          {!loadingEvents && !eventsError && systemEvents.length > 0 && (
+            <ol className="list-plain divided">
+              {systemEvents.map((event) => (
+                <li key={event.id} className="admin-event">
+                  <div className="cluster-between">
+                    <span className={`tag ${KIND[event.type]?.tag || ''}`}>{KIND[event.type]?.label || event.type}</span>
+                    <time className="t-xs t-muted" dateTime={event.date.toISOString()}>{timeAgo(event.date)}</time>
+                  </div>
+                  <p className="t-strong">{event.title}</p>
+                  <p className="t-small t-muted">{event.description}</p>
+                </li>
+              ))}
+            </ol>
+          )}
+        </section>
       )}
 
       {activeTab === 'send' && (
-        <div className="fade-in-up" style={{ background: 'var(--bg-surface, white)', borderRadius: '12px', padding: '24px', border: '1px solid var(--border-subtle, rgba(15, 23, 42, 0.1))', maxWidth: '600px' }}>
+        <section className="panel admin-narrow" aria-labelledby="send-title">
+          <h2 id="send-title" className="t-section panel__head">Yangi xabar</h2>
           {statusMsg.text && (
-            <div style={{ padding: '12px 16px', borderRadius: '8px', marginBottom: '20px', background: statusMsg.type === 'error' ? 'rgba(15, 23, 42, 0.04)' : '#F0FDF4', color: statusMsg.type === 'error' ? '#991B1B' : '#166534', display: 'flex', alignItems: 'center', gap: '8px', fontSize: '14px', fontWeight: '500' }}>
-              <AlertCircle size={18} />
+            <p className={`notice ${statusMsg.type === 'error' ? 'notice--error' : 'notice--success'}`} role={statusMsg.type === 'error' ? 'alert' : 'status'}>
               {statusMsg.text}
-            </div>
+            </p>
           )}
-
-          <form onSubmit={handleSend} style={{ display: 'flex', flexDirection: 'column', gap: '20px' }}>
-            
-            <div className="form-group" style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
-              <label style={{ fontSize: '14px', fontWeight: '600', color: 'var(--text-secondary, rgba(15, 23, 42, 0.6))' }}>Kimga yuboriladi?</label>
-              <div style={{ display: 'flex', gap: '16px' }}>
-                <label style={{ display: 'flex', alignItems: 'center', gap: '8px', cursor: 'pointer', fontSize: '15px', color: 'var(--text-primary, #0F172A)' }}>
-                  <input 
-                    type="radio" 
-                    checked={targetType === 'all'} 
-                    onChange={() => setTargetType('all')} 
-                  />
-                  Barcha foydalanuvchilarga
-                </label>
-                <label style={{ display: 'flex', alignItems: 'center', gap: '8px', cursor: 'pointer', fontSize: '15px', color: 'var(--text-primary, #0F172A)' }}>
-                  <input 
-                    type="radio" 
-                    checked={targetType === 'specific'} 
-                    onChange={() => setTargetType('specific')} 
-                  />
-                  Bitta foydalanuvchiga
-                </label>
+          <form onSubmit={handleSend} className="stack">
+            <fieldset className="field">
+              <legend className="label">Kimga</legend>
+              <div className="groove" role="radiogroup">
+                <button type="button" role="radio" aria-checked={targetType === 'all'} onClick={() => setTargetType('all')}>Hamma foydalanuvchiga</button>
+                <button type="button" role="radio" aria-checked={targetType === 'specific'} onClick={() => setTargetType('specific')}>Bitta foydalanuvchiga</button>
               </div>
-            </div>
+            </fieldset>
 
             {targetType === 'specific' && (
-              <div className="form-group" style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
-                <label style={{ fontSize: '14px', fontWeight: '600', color: 'var(--text-secondary, rgba(15, 23, 42, 0.6))' }}>Foydalanuvchi IDsi (UUID)</label>
-                <input 
-                  type="text" 
-                  value={targetEmail}
-                  onChange={(e) => setTargetEmail(e.target.value)}
-                  placeholder="550e8400-e29b-41d4-a716-446655440000"
-                  style={{ padding: '12px 16px', borderRadius: '8px', border: '1px solid var(--border-subtle, rgba(15, 23, 42, 0.1))', background: 'transparent', color: 'var(--text-primary, #0F172A)', outline: 'none', fontSize: '15px' }}
-                  required={targetType === 'specific'}
-                />
-              </div>
+              <label className="field">
+                <span className="label">Foydalanuvchi ID (UUID)</span>
+                <input type="text" className="input fig" value={targetEmail} onChange={(e) => setTargetEmail(e.target.value)} placeholder="550e8400-e29b-41d4-a716-446655440000" required />
+                <span className="help">Foydalanuvchilar bo‘limidagi kartada ko‘rinadi.</span>
+              </label>
             )}
 
-            <div className="form-group" style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
-              <label style={{ fontSize: '14px', fontWeight: '600', color: 'var(--text-secondary, rgba(15, 23, 42, 0.6))' }}>Sarlavha</label>
-              <input 
-                type="text" 
-                value={title}
-                onChange={(e) => setTitle(e.target.value)}
-                placeholder="Yangi Mock Test qo'shildi!"
-                style={{ padding: '12px 16px', borderRadius: '8px', border: '1px solid var(--border-subtle, rgba(15, 23, 42, 0.1))', background: 'transparent', color: 'var(--text-primary, #0F172A)', outline: 'none', fontSize: '15px' }}
-                required
-              />
-            </div>
+            <label className="field">
+              <span className="label">Sarlavha</span>
+              <input type="text" className="input" value={title} onChange={(e) => setTitle(e.target.value)} placeholder="Yangi mock test qo‘shildi" required maxLength={120} />
+            </label>
 
-            <div className="form-group" style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
-              <label style={{ fontSize: '14px', fontWeight: '600', color: 'var(--text-secondary, rgba(15, 23, 42, 0.6))' }}>Xabar matni</label>
-              <textarea 
-                value={message}
-                onChange={(e) => setMessage(e.target.value)}
-                placeholder="Assalomu alaykum! Siz uchun maxsus tayyorlangan yangi variantni ishlashingiz mumkin."
-                style={{ padding: '12px 16px', borderRadius: '8px', border: '1px solid var(--border-subtle, rgba(15, 23, 42, 0.1))', background: 'transparent', color: 'var(--text-primary, #0F172A)', outline: 'none', fontSize: '15px', minHeight: '120px', resize: 'vertical' }}
-                required
-              />
-            </div>
+            <label className="field">
+              <span className="label">Xabar</span>
+              <textarea className="textarea" value={message} onChange={(e) => setMessage(e.target.value)} placeholder="Yangi variantni bugundan ishlashingiz mumkin." required rows={5} />
+            </label>
 
-            <button 
-              type="submit" 
-              disabled={isSending}
-              style={{ padding: '14px 24px', background: '#0F172A', color: 'white', border: 'none', borderRadius: '8px', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '8px', fontSize: '15px', fontWeight: '600', cursor: isSending ? 'not-allowed' : 'pointer', opacity: isSending ? 0.7 : 1, marginTop: '8px' }}
-            >
-              {isSending ? 'Yuborilmoqda...' : <><Send size={18} /> Yuborish</>}
-            </button>
+            <div className="cluster" style={{ justifyContent: 'flex-end' }}>
+              <button type="submit" className="btn btn--primary" disabled={isSending}>
+                <Send size={16} aria-hidden="true" /> {isSending ? 'Yuborilmoqda…' : 'Yuborish'}
+              </button>
+            </div>
           </form>
-        </div>
+        </section>
       )}
     </div>
   );

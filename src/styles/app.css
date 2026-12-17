@@ -128,7 +128,7 @@ body { font-feature-settings: "ss01" off; }
 .groove { display: inline-flex; gap: var(--space-3xs); padding: var(--space-3xs); border-radius: 12px; background: var(--color-paper-2); box-shadow: var(--press-groove); flex-wrap: wrap; }
 .groove button { min-height: 32px; padding: 0 var(--space-sm); border: 0; border-radius: 10px; background: transparent; font: inherit; font-size: var(--text-sm); font-weight: 500; color: var(--color-muted); cursor: pointer; transition: background-color var(--dur-micro) var(--ease-out), color var(--dur-micro) var(--ease-out); }
 .groove button:hover { color: var(--color-ink); }
-.groove button[aria-pressed="true"], .groove button[aria-selected="true"] { background: var(--color-cotton); color: var(--color-ink); box-shadow: var(--edge-stock), var(--cast-stock); }
+.groove button[aria-pressed="true"], .groove button[aria-selected="true"], .groove button[aria-checked="true"] { background: var(--color-cotton); color: var(--color-ink); box-shadow: var(--edge-stock), var(--cast-stock); }
 
 /* ── Meter (progress) ───────────────────────────────────────────────────── */
 .meter { height: 6px; border-radius: var(--radius-pill); background: var(--color-paper-3); overflow: hidden; }

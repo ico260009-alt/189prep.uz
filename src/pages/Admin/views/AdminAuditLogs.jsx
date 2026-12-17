@@ -1,135 +1,103 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import { supabase } from '../../../lib/supabase';
-import { Shield, Clock, Database, FileJson, Server } from 'lucide-react';
+import { PageHead, LoadingState, ErrorState, EmptyState } from '../../../components/ui/States';
+import { formatDayTime } from '../../../lib/format';
+
+function Json({ value }) {
+  if (!value) return <span className="t-muted">—</span>;
+  const text = JSON.stringify(value, null, 2);
+  return (
+    <details className="admin-json">
+      <summary className="truncate fig">{JSON.stringify(value).slice(0, 48)}</summary>
+      <pre className="fig">{text}</pre>
+    </details>
+  );
+}
 
 export default function AdminAuditLogs() {
   const [logs, setLogs] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
   const [searchTerm, setSearchTerm] = useState('');
 
-  useEffect(() => {
-    async function loadLogs() {
-      // Mock data if table doesn't have rows or to prevent crash if not perfectly migrated
-      try {
-        const { data, error } = await supabase
-          .from('admin_audit_logs')
-          .select(`
-            id, action_type, table_name, record_id, old_data, new_data, created_at, ip_address,
-            profiles(full_name, email)
-          `)
-          .order('created_at', { ascending: false })
-          .limit(100);
-        
-        if (data) setLogs(data);
-      } catch (err) {
-        console.error("Audit log error:", err);
-      }
+  const loadLogs = useCallback(async () => {
+    try {
+      const { data, error: err } = await supabase
+        .from('admin_audit_logs')
+        .select('id, action_type, table_name, record_id, old_data, new_data, created_at, ip_address, profiles(full_name, email)')
+        .order('created_at', { ascending: false })
+        .limit(100);
+      if (err) throw err;
+      setLogs(data || []);
+      setError('');
+    } catch (err) {
+      console.error('Audit log error:', err);
+      setError(err?.message || "Jurnalni yuklab bo'lmadi");
+    } finally {
       setLoading(false);
     }
-    loadLogs();
-
-    const channel = supabase
-      .channel('admin-audit-logs')
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'admin_audit_logs' }, () => {
-         loadLogs();
-      })
-      .subscribe();
-
-    return () => {
-      supabase.removeChannel(channel);
-    };
   }, []);
 
-  const filteredLogs = logs.filter(log => {
-    const term = searchTerm.toLowerCase();
-    return (log.action_type || '').toLowerCase().includes(term) ||
-           (log.table_name || '').toLowerCase().includes(term) ||
-           (log.profiles?.full_name || '').toLowerCase().includes(term);
-  });
+  useEffect(() => {
+    loadLogs();
+    const channel = supabase
+      .channel('admin-audit-logs')
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'admin_audit_logs' }, () => loadLogs())
+      .subscribe();
+    return () => { supabase.removeChannel(channel); };
+  }, [loadLogs]);
+
+  const term = searchTerm.trim().toLowerCase();
+  const filteredLogs = logs.filter((log) => !term
+    || (log.action_type || '').toLowerCase().includes(term)
+    || (log.table_name || '').toLowerCase().includes(term)
+    || (log.profiles?.full_name || '').toLowerCase().includes(term));
 
   return (
-    <div className="admin-section">
-      <div className="admin-header">
-        <h2>Audit Jurnali</h2>
-        <p>Adminlarning tizimdagi barcha xatti-harakatlari tarixi.</p>
-      </div>
+    <div className="page fade-in">
+      <PageHead title="Audit jurnali" lead="Adminlarning har bir o‘zgarishi: kim, qachon, nimani va qaysi IP’dan. Oxirgi 100 ta yozuv." />
 
-      <div className="admin-card">
-        <div style={{ marginBottom: '16px' }}>
-          <input 
-            type="text" 
-            placeholder="Qidirish (ism, amal, jadval)..." 
-            value={searchTerm}
-            onChange={(e) => setSearchTerm(e.target.value)}
-            style={{ width: '100%', padding: '10px', borderRadius: '6px', border: '1px solid #e2e8f0' }}
-          />
-        </div>
+      <div className="panel stack">
+        <label className="field admin-search">
+          <span className="visually-hidden">Qidirish</span>
+          <input type="search" className="input" placeholder="Ism, amal yoki jadval bo‘yicha qidirish" value={searchTerm} onChange={(e) => setSearchTerm(e.target.value)} />
+        </label>
 
-        {loading ? <p>Yuklanmoqda...</p> : (
-          <div style={{ overflowX: 'auto' }}>
-            <table className="admin-table">
+        {loading && <LoadingState />}
+        {!loading && error && <ErrorState title="Yuklab bo'lmadi" body={error} onRetry={loadLogs} />}
+        {!loading && !error && filteredLogs.length === 0 && (
+          <EmptyState title={term ? 'Mos yozuv topilmadi' : 'Jurnal bo‘sh'} body={term ? 'Boshqa so‘z bilan qidirib ko‘ring.' : 'Adminlar biror narsani o‘zgartirganda shu yerda paydo bo‘ladi.'} />
+        )}
+        {!loading && !error && filteredLogs.length > 0 && (
+          <div className="table-wrap">
+            <table className="table">
               <thead>
                 <tr>
-                  <th>Kim</th>
-                  <th>Qachon</th>
-                  <th>Nima o'zgartirdi</th>
-                  <th>Eski qiymat</th>
-                  <th>Yangi qiymat</th>
-                  <th>IP</th>
+                  <th scope="col">Kim</th>
+                  <th scope="col">Qachon</th>
+                  <th scope="col">Amal</th>
+                  <th scope="col">Eski qiymat</th>
+                  <th scope="col">Yangi qiymat</th>
+                  <th scope="col">IP</th>
                 </tr>
               </thead>
               <tbody>
-                {filteredLogs.map(log => (
+                {filteredLogs.map((log) => (
                   <tr key={log.id}>
                     <td>
-                      <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                        <Shield size={16} color="#6366f1" />
-                        <div>
-                          <div style={{ fontWeight: 500 }}>{log.profiles?.full_name || 'Noma\'lum'}</div>
-                          <div style={{ fontSize: '12px', color: '#64748b' }}>{log.profiles?.email}</div>
-                        </div>
-                      </div>
+                      <div className="t-strong">{log.profiles?.full_name || 'Noma’lum'}</div>
+                      <div className="t-xs t-muted">{log.profiles?.email}</div>
                     </td>
+                    <td className="t-small" style={{ whiteSpace: 'nowrap' }}>{formatDayTime(log.created_at, 'uz')}</td>
                     <td>
-                      <div style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
-                        <Clock size={14} />
-                        {new Date(log.created_at).toLocaleString('uz-UZ')}
-                      </div>
+                      <span className="tag">{(log.action_type || '').toLowerCase()}</span> <span className="t-small">{log.table_name}</span>
+                      <div className="t-xs t-muted fig truncate" style={{ maxWidth: '22ch' }} title={log.record_id}>{log.record_id}</div>
                     </td>
-                    <td>
-                      <div style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
-                        <Database size={14} />
-                        <strong>{(log.action_type || '').toUpperCase()}</strong> - {log.table_name}
-                      </div>
-                      <div style={{ fontSize: '11px', color: '#64748b', marginTop: '4px' }}>ID: {log.record_id}</div>
-                    </td>
-                    <td>
-                      {log.old_data && (
-                        <div style={{ fontSize: '11px', background: '#f8717120', padding: '4px', borderRadius: '4px', maxWidth: '150px', overflowX: 'auto', whiteSpace: 'nowrap' }}>
-                          <FileJson size={12} style={{ display: 'inline', marginRight: '4px' }}/>
-                          {JSON.stringify(log.old_data).substring(0, 50)}...
-                        </div>
-                      )}
-                    </td>
-                    <td>
-                      {log.new_data && (
-                        <div style={{ fontSize: '11px', background: '#4ade8020', padding: '4px', borderRadius: '4px', maxWidth: '150px', overflowX: 'auto', whiteSpace: 'nowrap' }}>
-                          <FileJson size={12} style={{ display: 'inline', marginRight: '4px' }}/>
-                          {JSON.stringify(log.new_data).substring(0, 50)}...
-                        </div>
-                      )}
-                    </td>
-                    <td>
-                      <div style={{ display: 'flex', alignItems: 'center', gap: '4px', color: '#64748b' }}>
-                        <Server size={14} />
-                        {log.ip_address || 'Noma\'lum'}
-                      </div>
-                    </td>
+                    <td><Json value={log.old_data} /></td>
+                    <td><Json value={log.new_data} /></td>
+                    <td className="fig t-small">{log.ip_address || '—'}</td>
                   </tr>
                 ))}
-                {filteredLogs.length === 0 && (
-                  <tr><td colSpan="6" style={{ textAlign: 'center', padding: '24px' }}>Ma'lumot topilmadi</td></tr>
-                )}
               </tbody>
             </table>
           </div>

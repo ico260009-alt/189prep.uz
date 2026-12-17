@@ -1,90 +1,57 @@
-import React, { useState } from 'react';
-import { Save, Globe, Mail, Bell, Shield, Database } from 'lucide-react';
+import React from 'react';
+import { PLANS, formatPrice } from '../../../data/plans';
+import { PageHead } from '../../../components/ui/States';
 
+// Read-only: the platform has no settings table, so nothing here pretends to save.
+// Each row says where the value really lives and how it is changed.
 export default function AdminSettings() {
-  const [loading, setLoading] = useState(false);
-  const [success, setSuccess] = useState(false);
-
-  const handleSave = (e) => {
-    e.preventDefault();
-    setLoading(true);
-    // Mock save
-    setTimeout(() => {
-      setLoading(false);
-      setSuccess(true);
-      setTimeout(() => setSuccess(false), 3000);
-    }, 800);
-  };
-
+  const paid = PLANS.filter((p) => p.tier !== 'free');
   return (
-    <div className="admin-view fade-in">
-      <header className="admin-header">
-        <h1>Sozlamalar</h1>
-        <p>Platformaning umumiy sozlamalarini boshqarish</p>
-      </header>
+    <div className="page fade-in">
+      <PageHead
+        title="Sozlamalar"
+        lead="Platforma sozlamalari kodda va Supabase’da saqlanadi. Bu sahifa ularning qayerda ekanini ko‘rsatadi, o‘zgartirish shu joylarda qilinadi."
+      />
 
-      <div style={{ display: 'grid', gridTemplateColumns: '2fr 1fr', gap: '24px' }}>
-        
-        <div className="admin-panel">
-          <h2 style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-            <Globe size={20} className="text-blue" />
-            Umumiy Sozlamalar
-          </h2>
-          
-          <form onSubmit={handleSave} style={{ display: 'flex', flexDirection: 'column', gap: '20px' }}>
-            <div className="form-group">
-              <label style={{ display: 'block', marginBottom: '8px', fontSize: '14px', color: 'rgba(15, 23, 42, 0.4)' }}>Platforma Nomi</label>
-              <input type="text" defaultValue="189PREP" style={{ width: '100%', padding: '12px', borderRadius: '8px', border: '1px solid rgba(255,255,255,0.1)', background: '#0F172A', color: 'white' }} />
-            </div>
-
-            <div className="form-group">
-              <label style={{ display: 'block', marginBottom: '8px', fontSize: '14px', color: 'rgba(15, 23, 42, 0.4)' }}>Asosiy E'lon (Barcha uchun)</label>
-              <textarea defaultValue="Diqqat! Yangi DTM blok testlari bazaga qo'shildi." rows={3} style={{ width: '100%', padding: '12px', borderRadius: '8px', border: '1px solid rgba(255,255,255,0.1)', background: '#0F172A', color: 'white', resize: 'vertical' }} />
-            </div>
-
-            <div className="form-group">
-              <label style={{ display: 'block', marginBottom: '8px', fontSize: '14px', color: 'rgba(15, 23, 42, 0.4)' }}>Aloqa Email Manzili</label>
-              <input type="email" defaultValue="support@189prep.uz" style={{ width: '100%', padding: '12px', borderRadius: '8px', border: '1px solid rgba(255,255,255,0.1)', background: '#0F172A', color: 'white' }} />
-            </div>
-
-            <div style={{ display: 'flex', justifyContent: 'flex-end', marginTop: '16px' }}>
-              <button type="submit" disabled={loading} style={{ display: 'flex', alignItems: 'center', gap: '8px', padding: '12px 24px', borderRadius: '8px', border: 'none', background: '#2563EB', color: 'white', fontWeight: 'bold', cursor: 'pointer', opacity: loading ? 0.7 : 1 }}>
-                <Save size={18} />
-                {loading ? 'Saqlanmoqda...' : 'Saqlash'}
-              </button>
-            </div>
-            
-            {success && <p style={{ color: '#2563EB', textAlign: 'right', marginTop: '-12px', fontSize: '14px' }}>Muvaffaqiyatli saqlandi!</p>}
-          </form>
-        </div>
-
-        <div style={{ display: 'flex', flexDirection: 'column', gap: '24px' }}>
-          <div className="admin-panel" style={{ padding: '24px' }}>
-            <h3 style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '16px', fontSize: '16px' }}>
-              <Shield size={18} className="text-orange" />
-              Xavfsizlik
-            </h3>
-            <p style={{ fontSize: '13px', color: 'rgba(15, 23, 42, 0.4)', lineHeight: '1.5', marginBottom: '16px' }}>
-              Platforma xavfsizligi Supabase RLS orqali ta'minlanadi. Parol va sessiyalarni boshqarish Supabase panelida amalga oshiriladi.
-            </p>
-            <button style={{ width: '100%', padding: '10px', borderRadius: '8px', border: '1px solid rgba(255,255,255,0.1)', background: 'transparent', color: 'rgba(15, 23, 42, 0.03)', cursor: 'pointer' }}>
-              Sessiyalarni tozalash
-            </button>
+      <div className="grid-2">
+        <section className="panel" aria-labelledby="set-plans">
+          <h2 id="set-plans" className="t-section panel__head">Ta’riflar va narxlar</h2>
+          <div className="table-wrap">
+            <table className="table">
+              <thead><tr><th scope="col">Ta’rif</th><th scope="col" className="num">Muddat</th><th scope="col" className="num">Narx</th></tr></thead>
+              <tbody>
+                {paid.map((p) => (
+                  <tr key={p.id}>
+                    <td>Pro</td>
+                    <td className="num fig">{p.months} oy</td>
+                    <td className="num fig">{formatPrice(p.price, 'uz')} UZS</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
           </div>
+          <p className="t-small t-muted section-tight">
+            Manba: <code>src/data/plans.js</code>. Narx o‘zgarsa, oferta matni ham yangilanishi kerak.
+          </p>
+        </section>
 
-          <div className="admin-panel" style={{ padding: '24px' }}>
-            <h3 style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '16px', fontSize: '16px' }}>
-              <Database size={18} className="text-green" />
-              Tizim Ma'lumotlari
-            </h3>
-            <div style={{ display: 'flex', flexDirection: 'column', gap: '12px', fontSize: '13px', color: 'rgba(15, 23, 42, 0.4)' }}>
-              <div style={{ display: 'flex', justifyContent: 'space-between' }}><span>Versiya:</span> <span style={{ color: 'rgba(15, 23, 42, 0.03)' }}>v1.2.4</span></div>
-              <div style={{ display: 'flex', justifyContent: 'space-between' }}><span>MB hajmi:</span> <span style={{ color: 'rgba(15, 23, 42, 0.03)' }}>42 MB / 500 MB</span></div>
-              <div style={{ display: 'flex', justifyContent: 'space-between' }}><span>Holati:</span> <span style={{ color: '#2563EB' }}>Onlayn</span></div>
-            </div>
-          </div>
-        </div>
-
+        <section className="panel" aria-labelledby="set-where">
+          <h2 id="set-where" className="t-section panel__head">Qayerda boshqariladi</h2>
+          <dl className="kv">
+            <dt>Obuna berish va uzaytirish</dt>
+            <dd>Foydalanuvchilar bo‘limi, foydalanuvchi kartasi</dd>
+            <dt>Admin huquqi</dt>
+            <dd>Foydalanuvchilar bo‘limi; har o‘zgarish audit jurnaliga yoziladi</dd>
+            <dt>Kirish va parollar</dt>
+            <dd>Supabase Auth paneli</dd>
+            <dt>Ma’lumotlarga ruxsat</dt>
+            <dd>Supabase RLS siyosatlari, <code>supabase/migrations</code></dd>
+            <dt>To‘lov bo‘yicha aloqa</dt>
+            <dd>Telegram @maxmuraliyev</dd>
+            <dt>Muhit</dt>
+            <dd className="fig">{import.meta.env.MODE}</dd>
+          </dl>
+        </section>
       </div>
     </div>
   );

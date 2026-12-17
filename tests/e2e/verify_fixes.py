@@ -194,13 +194,13 @@ def admin_online_checks(browser):
     ctx.add_init_script("localStorage.setItem('admin_activeView', JSON.stringify('security'));")
     page = ctx.new_page()
     page.goto(BASE + "/admin")
-    page.wait_for_selector("text=Xavfsizlik (Security)", timeout=20000)
+    page.get_by_role("heading", name="Xavfsizlik").wait_for(timeout=20000)
     page.locator("button.admin-tab").nth(1).click()   # second tab: active sessions
     page.wait_for_timeout(1500)
     text = page.inner_text("body")
     check("admin online list is loaded from user_presence", bool(seen) and "last_seen_at=gte." in seen[0], seen[:1])
     check("admin online list shows the user's details from admin-only tables",
-          "Hozirgi faol foydalanuvchilar (1)" in text and "Aziza Karimova" in text and "203.0.113.7" in text)
+          "Hozir saytda 1" in text and "Aziza Karimova" in text and "203.0.113.7" in text)
     ctx.close()
 
 
@@ -251,11 +251,17 @@ def admin_renewal_checks(browser):
 
     page.locator("form select").select_option("pro_quarterly")
     submit.click()
+    # The confirmation is an in-page dialog now, not window.confirm().
+    asked = page.get_by_role("dialog", name="Qayta uzaytirish")
+    asked.wait_for(timeout=10000)
+    asked_text = asked.inner_text()
+    asked.locator("[data-confirm]").click()
     page.wait_for_timeout(1500)
     check("admin renewal: a renewal within 10 minutes asks for confirmation, then retries with the same id",
           len(calls) == 3 and calls[2].get("p_allow_recent") is True
           and calls[1]["p_request_id"] == calls[2]["p_request_id"] != calls[0]["p_request_id"]
-          and any("10 daqiqa" in m for m in dialogs), str(calls))
+          and "10 daqiqa" in asked_text, str(calls))
+    check("admin renewal: no native browser dialogs", not dialogs, str(dialogs))
     ctx.close()
 
 

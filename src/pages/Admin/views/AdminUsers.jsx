@@ -1,6 +1,9 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { createPortal } from 'react-dom';
-import { Search, ShieldAlert, Trash2, Ban, RefreshCcw, UserCircle, CreditCard, X, BarChart2, Filter, Key, Mail, Activity, Monitor, MapPin, Database } from 'lucide-react';
+import { Search, Ban, BarChart2 } from 'lucide-react';
+import Modal from '../../../components/ui/Modal';
+import { PageHead, LoadingState, ErrorState } from '../../../components/ui/States';
+import { formatDay, formatDayTime } from '../../../lib/format';
+import { useAdminFeedback } from '../useAdminFeedback';
 import { supabase } from '../../../lib/supabase';
 import { tierLabel } from '../../../data/plans';
 import { renewalExpiry, tashkentDate, endOfTashkentDay } from '../../../../shared/subscriptionRenewal.js';
@@ -43,6 +46,8 @@ export default function AdminUsers() {
     stats: { totalAttempts: 0, correctAttempts: 0, examsTaken: 0 }
   });
   const [detailsLoading, setDetailsLoading] = useState(false);
+  const [loadError, setLoadError] = useState('');
+  const { confirm, notify, feedbackUi } = useAdminFeedback();
 
   const fetchUsers = async () => {
     try {
@@ -53,8 +58,10 @@ export default function AdminUsers() {
 
       if (error) throw error;
       setUsers(data || []);
+      setLoadError('');
     } catch (err) {
       console.error('Error fetching users:', err);
+      setLoadError(err?.message || "Foydalanuvchilarni yuklab bo'lmadi");
     } finally {
       setLoading(false);
     }
@@ -77,41 +84,42 @@ export default function AdminUsers() {
 
   const toggleRole = async (userId, currentRole) => {
     const newRole = currentRole === 'admin' ? 'user' : 'admin';
-    if (newRole === 'admin' && !window.confirm("Bu foydalanuvchiga ADMIN huquqini bermoqchimisiz?")) return;
+    const ok = await confirm(
+      newRole === 'admin'
+        ? "Bu foydalanuvchi admin paneliga to'liq kira oladi: obunalar, testlar va boshqa foydalanuvchilar. Admin qilinsinmi?"
+        : "Foydalanuvchi admin huquqini yo'qotadi. Davom etilsinmi?",
+      { title: newRole === 'admin' ? 'Admin huquqini berish' : 'Admin huquqini olish', confirmLabel: newRole === 'admin' ? 'Admin qilish' : 'Huquqni olish', danger: newRole !== 'admin' },
+    );
+    if (!ok) return;
     try {
       const { error } = await supabase.from('profiles').update({ role: newRole }).eq('id', userId);
       if (error) throw error;
+      notify(newRole === 'admin' ? 'Admin huquqi berildi' : 'Admin huquqi olindi');
+      if (selectedUser?.id === userId) setSelectedUser({ ...selectedUser, role: newRole });
       fetchUsers();
     } catch (err) {
-      alert("Xatolik: " + err.message);
+      notify('Xatolik: ' + err.message, 'error');
     }
   };
 
   const toggleSuspend = async (userId, isSuspended) => {
-    const action = isSuspended ? "blokdan chiqarish" : "bloklash";
-    if (!window.confirm(`Foydalanuvchini ${action}ga ishonchingiz komilmi?`)) return;
+    const ok = await confirm(
+      isSuspended ? 'Foydalanuvchi yana tizimdan foydalana oladi.' : "Foydalanuvchi tizimga kira olmaydi va obunasi ishlamaydi. Natijalari saqlanib qoladi.",
+      { title: isSuspended ? 'Blokdan chiqarish' : 'Bloklash', confirmLabel: isSuspended ? 'Blokdan chiqarish' : 'Bloklash', danger: !isSuspended },
+    );
+    if (!ok) return;
     try {
       const { error } = await supabase.from('profiles').update({ is_suspended: !isSuspended }).eq('id', userId);
       if (error) throw error;
+      notify(isSuspended ? 'Blokdan chiqarildi' : 'Bloklandi');
+      if (selectedUser?.id === userId) setSelectedUser({ ...selectedUser, is_suspended: !isSuspended });
       fetchUsers();
     } catch (err) {
-      alert("Xatolik: " + err.message);
+      notify('Xatolik: ' + err.message, 'error');
     }
   };
 
-  const resetProgress = async (userId) => {
-    if (!window.confirm("DIQQAT: Foydalanuvchining barcha test natijalari o'chiriladi. Davom etasizmi?")) return;
-    try {
-      await supabase.from('attempts').delete().eq('user_id', userId);
-      await supabase.from('test_sessions').delete().eq('user_id', userId);
-      alert("Natijalar muvaffaqiyatli tozalandi!");
-      if (selectedUser && selectedUser.id === userId) {
-         openUserDetails(selectedUser);
-      }
-    } catch (err) {
-      alert("Xatolik: " + err.message);
-    }
-  };
+  // There is deliberately no "reset results" action: students' exam history is kept.
 
   const handleChangePlan = async (e) => {
     e.preventDefault();
@@ -132,53 +140,51 @@ export default function AdminUsers() {
         });
         let { data, error } = await renew(false);
         if (error && /recent_renewal/.test(error.message || '')) {
-          if (!window.confirm("Bu foydalanuvchi obunasi 10 daqiqa ichida allaqachon uzaytirilgan. Yana uzaytirilsinmi?")) return;
+          const again = await confirm("Bu foydalanuvchi obunasi 10 daqiqa ichida allaqachon uzaytirilgan. Yana uzaytirilsinmi?", { title: 'Qayta uzaytirish', confirmLabel: 'Yana uzaytirish' });
+          if (!again) return;
           ({ data, error } = await renew(true));
         }
         if (error) throw error;
         const row = Array.isArray(data) ? data[0] : data;
         updated = { subscription_tier: 'pro', subscription_until: row.new_until };
         renewalRequestId.current = newRequestId();
-        alert(`Obuna uzaytirildi: ${tashkentDate(row.new_until)} gacha.`);
+        notify(`Obuna uzaytirildi: ${tashkentDate(row.new_until)} gacha.`);
       } else if (action.kind === 'cancel') {
-        if (!window.confirm("Obuna bekor qilinib, foydalanuvchi Bepul ta'rifga o'tkazilsinmi?")) return;
+        const ok = await confirm("Obuna bekor qilinib, foydalanuvchi Bepul ta'rifga o'tkaziladi. Qolgan muddat yo'qoladi.", { title: 'Obunani bekor qilish', confirmLabel: 'Bekor qilish', danger: true });
+        if (!ok) return;
         updated = { subscription_tier: 'free', subscription_until: null };
         const { error } = await supabase.from('profiles').update(updated).eq('id', selectedUser.id);
         if (error) throw error;
-        alert("Foydalanuvchi Bepul ta'rifga o'tkazildi.");
+        notify("Foydalanuvchi Bepul ta'rifga o'tkazildi.");
       } else {
         // Manual correction of the expiry date (mistakes, compensation). Valid through the
         // end of the chosen day, Tashkent time.
-        if (!newPlanExpiry) return alert('Sanani tanlang.');
+        if (!newPlanExpiry) { notify('Sanani tanlang.', 'error'); return; }
         updated = { subscription_tier: 'pro', subscription_until: endOfTashkentDay(newPlanExpiry).toISOString() };
         const { error } = await supabase.from('profiles').update(updated).eq('id', selectedUser.id);
         if (error) throw error;
-        alert('Muddat tuzatildi.');
+        notify('Muddat tuzatildi.');
       }
 
       fetchUsers();
       setSelectedUser({ ...selectedUser, ...updated });
       setNewPlan('');
     } catch (err) {
-      alert("Xatolik: " + err.message);
+      notify('Xatolik: ' + err.message, 'error');
     } finally {
       savingRef.current = false;
       setIsSavingPlan(false);
     }
   };
 
-  const handleManualVerification = async () => {
-    alert("Kechirasiz, userni qo'lda tasdiqlash uchun Supabase Service Role (Backend) kerak.");
-  };
-
   const handlePasswordReset = async () => {
-    if (!selectedUser?.email) return alert("Foydalanuvchida email yo'q");
+    if (!selectedUser?.email) { notify("Foydalanuvchida email yo'q", 'error'); return; }
     try {
       const { error } = await supabase.auth.resetPasswordForEmail(selectedUser.email);
       if (error) throw error;
-      alert(`Parolni tiklash havolasi ${selectedUser.email} ga yuborildi!`);
+      notify(`Parolni tiklash havolasi ${selectedUser.email} ga yuborildi`);
     } catch (err) {
-      alert("Xatolik: " + err.message);
+      notify('Xatolik: ' + err.message, 'error');
     }
   };
 
@@ -233,274 +239,224 @@ export default function AdminUsers() {
 
   useEffect(() => { setCurrentPage(1); }, [searchTerm, filterRole, filterStatus]);
 
-  const getPlanBadgeColor = (plan) => {
-    switch (plan) {
-      case 'pro': return { bg: '#FEF3C7', color: '#D97706' };
-      case 'plus': return { bg: '#FEF3C7', color: '#D97706' }; // legacy name of Pro
-      default: return { bg: '#F1F5F9', color: '#64748B' };
-    }
-  };
+  const renewalPreview = PLAN_ACTIONS[newPlan]?.kind === 'renew' && selectedUser
+    ? renewalExpiry(selectedUser, PLAN_ACTIONS[newPlan].months)
+    : null;
+  const accuracy = userDetails.stats.totalAttempts
+    ? Math.round((userDetails.stats.correctAttempts / userDetails.stats.totalAttempts) * 100)
+    : null;
 
   return (
-    <div className="admin-view fade-in">
-      <header className="admin-header" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-end', flexWrap: 'wrap', gap: '16px' }}>
-        <div>
-          <h1>Foydalanuvchilar</h1>
-          <p>Barcha ro'yxatdan o'tgan abituriyentlarni boshqarish</p>
-        </div>
-        
-        <div style={{ display: 'flex', gap: '12px', flexWrap: 'wrap' }}>
-          <div className="admin-search">
-            <Search size={18} />
-            <input 
-              type="text" 
-              placeholder="Ism, Email yoki ID..." 
-              value={searchTerm}
-              onChange={(e) => setSearchTerm(e.target.value)}
-            />
-          </div>
-          <select value={filterRole} onChange={e => setFilterRole(e.target.value)} style={{ padding: '8px 12px', borderRadius: '8px', border: '1px solid #e2e8f0', outline: 'none' }}>
+    <div className="page fade-in">
+      <PageHead title="Foydalanuvchilar" lead="Ro‘yxatdan o‘tganlar, obunalar, rollar va bloklash." />
+      {feedbackUi}
+
+      <div className="admin-filters" style={{ marginBottom: 'var(--space-md)' }}>
+        <label className="input-affix admin-search" style={{ flex: '1 1 260px' }}>
+          <Search size={16} aria-hidden="true" />
+          <span className="visually-hidden">Qidirish</span>
+          <input type="search" className="input" placeholder="Ism, email yoki ID" value={searchTerm} onChange={(e) => setSearchTerm(e.target.value)} />
+        </label>
+        <label>
+          <span className="visually-hidden">Rol</span>
+          <select className="select" value={filterRole} onChange={(e) => setFilterRole(e.target.value)}>
             <option value="all">Barcha rollar</option>
             <option value="admin">Admin</option>
-            <option value="user">Foydalanuvchi</option>
+            <option value="user">O‘quvchi</option>
           </select>
-          <select value={filterStatus} onChange={e => setFilterStatus(e.target.value)} style={{ padding: '8px 12px', borderRadius: '8px', border: '1px solid #e2e8f0', outline: 'none' }}>
+        </label>
+        <label>
+          <span className="visually-hidden">Holat</span>
+          <select className="select" value={filterStatus} onChange={(e) => setFilterStatus(e.target.value)}>
             <option value="all">Barcha holatlar</option>
             <option value="active">Faol</option>
             <option value="suspended">Bloklangan</option>
           </select>
-        </div>
-      </header>
+        </label>
+        {!loading && <span className="t-small t-muted fig">{filteredUsers.length} ta</span>}
+      </div>
 
-      <div className="admin-panel" style={{ padding: 0, overflow: 'hidden' }}>
-        {loading ? (
-          <div style={{ padding: '40px', textAlign: 'center', color: '#64748b' }}>Yuklanmoqda...</div>
-        ) : (
-          <div style={{ overflowX: 'auto' }}>
-            <table className="admin-table">
+      {loading && <LoadingState />}
+      {!loading && loadError && <ErrorState title="Yuklab bo'lmadi" body={loadError} onRetry={fetchUsers} />}
+      {!loading && !loadError && (
+        <section className="panel panel--flush">
+          <div className="table-wrap">
+            <table className="table">
               <thead>
                 <tr>
-                  <th>ID</th>
-                  <th>To'liq ism / Email</th>
-                  <th>Sana</th>
-                  <th>Holati</th>
-                  <th>Ta'rif</th>
-                  <th>Rol</th>
-                  <th>Amallar</th>
+                  <th scope="col">Foydalanuvchi</th>
+                  <th scope="col">Ro‘yxatdan o‘tgan</th>
+                  <th scope="col">Holat</th>
+                  <th scope="col">Ta’rif</th>
+                  <th scope="col">Rol</th>
+                  <th scope="col"><span className="visually-hidden">Amallar</span></th>
                 </tr>
               </thead>
               <tbody>
-                {paginatedUsers.map(u => {
-                  const planStyle = getPlanBadgeColor(u.subscription_tier || 'free');
-                  return (
-                  <tr key={u.id}>
-                    <td className="uuid-cell" title={u.id}>{u.id.substring(0,8)}...</td>
-                    <td style={{ fontWeight: 600, color: u.is_suspended ? 'rgba(15, 23, 42, 0.5)' : '#0F172A', textDecoration: u.is_suspended ? 'line-through' : 'none' }}>
-                      {u.full_name || 'Kiritilmagan'}
-                      <div style={{ fontSize: '12px', fontWeight: 'normal', color: '#64748B', marginTop: '4px' }}>
-                        {u.email || 'Email mavjud emas'}
-                      </div>
-                    </td>
-                    <td style={{ fontSize: '14px', color: '#475569' }}>
-                      {u.created_at ? new Date(u.created_at).toLocaleDateString('uz-UZ') : '-'}
-                    </td>
+                {paginatedUsers.map((u) => (
+                  <tr key={u.id} data-hidden={u.is_suspended || undefined}>
                     <td>
-                      {u.is_suspended ? (
-                        <span style={{ color: '#0F172A', fontSize: '12px', fontWeight: 'bold', display: 'flex', alignItems: 'center', gap: '4px' }}><Ban size={12} /> Bloklangan</span>
-                      ) : (
-                        <span style={{ color: '#2563EB', fontSize: '12px', fontWeight: 'bold' }}>Faol</span>
-                      )}
+                      <div className="t-strong">{u.full_name || 'Ism kiritilmagan'}</div>
+                      <div className="t-xs t-muted">{u.email || 'Email yo‘q'}</div>
                     </td>
+                    <td className="t-small">{u.created_at ? formatDay(u.created_at, 'uz', { year: true }) : '—'}</td>
+                    <td>{u.is_suspended ? <span className="tag tag--error">Bloklangan</span> : <span className="tag">Faol</span>}</td>
                     <td>
-                      <span style={{ background: planStyle.bg, color: planStyle.color, padding: '4px 8px', borderRadius: '12px', fontSize: '12px', fontWeight: 'bold', textTransform: 'uppercase' }}>
-                        {tierLabel(u.subscription_tier || 'free')}
-                      </span>
+                      <span className={`tag ${u.subscription_tier && u.subscription_tier !== 'free' ? 'tag--ink' : ''}`}>{tierLabel(u.subscription_tier || 'free')}</span>
+                      {u.subscription_until && u.subscription_tier !== 'free' && <div className="t-xs t-muted">{tashkentDate(u.subscription_until)} gacha</div>}
                     </td>
+                    <td>{u.role === 'admin' ? <span className="tag tag--ink">Admin</span> : <span className="t-small t-muted">O‘quvchi</span>}</td>
                     <td>
-                      <span className={`role-badge ${u.role === 'admin' ? 'role-admin' : 'role-user'}`} style={{ cursor: 'pointer' }} onClick={() => toggleRole(u.id, u.role)} title="Rolni o'zgartirish">
-                        {u.role === 'admin' ? <ShieldAlert size={14} /> : <UserCircle size={14} />} {u.role?.toUpperCase()}
-                      </span>
-                    </td>
-                    <td>
-                      <div style={{ display: 'flex', gap: '8px' }}>
-                        <button className="icon-btn text-blue" title="Batafsil ma'lumot" onClick={() => openUserDetails(u)} style={{ color: '#3B82F6' }}><BarChart2 size={16} /></button>
+                      <div className="admin-actions" style={{ justifyContent: 'flex-end', flexWrap: 'nowrap' }}>
+                        <button type="button" className="btn btn--ghost btn--icon btn--sm" title="Batafsil ma'lumot" aria-label={`${u.full_name || u.email}: batafsil`} onClick={() => openUserDetails(u)}><BarChart2 size={16} /></button>
                         {u.role !== 'admin' && (
-                          <button className={`icon-btn ${u.is_suspended ? 'text-blue' : 'text-red'}`} title={u.is_suspended ? "Blokdan chiqarish" : "Bloklash"} onClick={() => toggleSuspend(u.id, u.is_suspended)}>
-                            <Ban size={16} />
-                          </button>
+                          <button type="button" className="btn btn--ghost btn--icon btn--sm" title={u.is_suspended ? 'Blokdan chiqarish' : 'Bloklash'} aria-label={`${u.full_name || u.email}: ${u.is_suspended ? 'blokdan chiqarish' : 'bloklash'}`} onClick={() => toggleSuspend(u.id, u.is_suspended)}><Ban size={16} /></button>
                         )}
                       </div>
                     </td>
                   </tr>
-                )})}
-                {filteredUsers.length === 0 && <tr><td colSpan="7" style={{ textAlign: 'center', padding: '32px', color: 'rgba(15, 23, 42, 0.5)' }}>Topilmadi</td></tr>}
+                ))}
+                {filteredUsers.length === 0 && <tr><td colSpan="6" className="t-muted">Mos foydalanuvchi topilmadi.</td></tr>}
               </tbody>
             </table>
           </div>
-        )}
-        {!loading && totalPages > 1 && (
-          <div style={{ padding: '16px', display: 'flex', justifyContent: 'flex-end', gap: '8px', borderTop: '1px solid #e2e8f0' }}>
-            <button disabled={currentPage === 1} onClick={() => setCurrentPage(prev => prev - 1)} style={{ padding: '6px 12px', background: '#0F172A', color: 'white', border: 'none', borderRadius: '4px', cursor: currentPage === 1 ? 'not-allowed' : 'pointer', opacity: currentPage === 1 ? 0.5 : 1 }}>Oldingi</button>
-            <span style={{ padding: '6px 12px', color: '#64748b' }}>{currentPage} / {totalPages}</span>
-            <button disabled={currentPage === totalPages} onClick={() => setCurrentPage(prev => prev + 1)} style={{ padding: '6px 12px', background: '#0F172A', color: 'white', border: 'none', borderRadius: '4px', cursor: currentPage === totalPages ? 'not-allowed' : 'pointer', opacity: currentPage === totalPages ? 0.5 : 1 }}>Keyingi</button>
-          </div>
-        )}
-      </div>
-
-      {/* User Details Modal */}
-      {selectedUser && createPortal(
-        <div style={{ position: 'fixed', top: 0, left: 0, right: 0, bottom: 0, background: 'rgba(15, 23, 42, 0.6)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 9999, backdropFilter: 'blur(4px)' }}>
-          <div className="fade-in-up" style={{ background: 'white', borderRadius: '16px', width: '90%', maxWidth: '800px', maxHeight: '90vh', overflowY: 'auto', boxShadow: '0 20px 25px -5px rgba(0, 0, 0, 0.1)' }}>
-            <div style={{ position: 'sticky', top: 0, background: 'white', padding: '24px', borderBottom: '1px solid #e2e8f0', zIndex: 10, display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
-              <div>
-                <h2 style={{ margin: '0 0 8px 0', fontSize: '24px', color: '#0F172A' }}>{selectedUser.full_name || 'Ismsiz Foydalanuvchi'}</h2>
-                <div style={{ color: '#64748b', fontSize: '14px', display: 'flex', gap: '16px', flexWrap: 'wrap' }}>
-                  <span><Mail size={14} style={{ display: 'inline', marginRight: '4px' }}/> {selectedUser.email}</span>
-                  <span><strong>ID:</strong> {selectedUser.id}</span>
-                </div>
-              </div>
-              <button onClick={() => setSelectedUser(null)} style={{ background: 'transparent', border: 'none', cursor: 'pointer', color: '#64748B' }}><X size={24} /></button>
+          {totalPages > 1 && (
+            <div className="cluster admin-pager">
+              <button type="button" className="btn btn--sm" disabled={currentPage === 1} onClick={() => setCurrentPage((p) => p - 1)}>Oldingi</button>
+              <span className="t-small t-muted fig">{currentPage} / {totalPages}</span>
+              <button type="button" className="btn btn--sm" disabled={currentPage === totalPages} onClick={() => setCurrentPage((p) => p + 1)}>Keyingi</button>
             </div>
-            
-            <div style={{ padding: '0 24px', borderBottom: '1px solid #e2e8f0', display: 'flex', gap: '24px', background: '#f8fafc' }}>
-              <button className={`admin-tab ${activeTab === 'overview' ? 'active' : ''}`} onClick={() => setActiveTab('overview')} style={{ border: 'none', borderBottom: activeTab==='overview'?'2px solid #2563EB':'2px solid transparent', borderRadius: 0, padding: '16px 0', background:'transparent', color: activeTab==='overview'?'#2563EB':'#64748b', fontWeight:600, cursor: 'pointer', outline: 'none' }}>Umumiy Sozlamalar</button>
-              <button className={`admin-tab ${activeTab === 'analytics' ? 'active' : ''}`} onClick={() => setActiveTab('analytics')} style={{ border: 'none', borderBottom: activeTab==='analytics'?'2px solid #2563EB':'2px solid transparent', borderRadius: 0, padding: '16px 0', background:'transparent', color: activeTab==='analytics'?'#2563EB':'#64748b', fontWeight:600, cursor: 'pointer', outline: 'none' }}>Analitika va Natijalar</button>
-              <button className={`admin-tab ${activeTab === 'security' ? 'active' : ''}`} onClick={() => setActiveTab('security')} style={{ border: 'none', borderBottom: activeTab==='security'?'2px solid #2563EB':'2px solid transparent', borderRadius: 0, padding: '16px 0', background:'transparent', color: activeTab==='security'?'#2563EB':'#64748b', fontWeight:600, cursor: 'pointer', outline: 'none' }}>Xavfsizlik va Loglar</button>
-            </div>
-
-            <div style={{ padding: '24px' }}>
-              {detailsLoading ? <p>Ma'lumotlar yuklanmoqda...</p> : (
-                <>
-                  {activeTab === 'overview' && (
-                    <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '24px' }}>
-                      <div className="admin-card">
-                        <h3>Obunani Boshqarish</h3>
-                        <form onSubmit={handleChangePlan}>
-                          <p style={{ fontSize: '13px', color: '#475569', margin: '0 0 12px' }}>
-                            Hozirgi: <strong>{tierLabel(selectedUser.subscription_tier)}</strong>
-                            {selectedUser.subscription_until ? `, ${tashkentDate(selectedUser.subscription_until)} gacha` : ''}
-                          </p>
-                          <div style={{ marginBottom: '16px' }}>
-                            <label style={{ display: 'block', marginBottom: '8px', fontSize: '14px', fontWeight: '500' }}>Amal</label>
-                            <select value={newPlan} onChange={(e) => setNewPlan(e.target.value)} style={{ width: '100%', padding: '10px', borderRadius: '8px', border: '1px solid #CBD5E1', outline: 'none' }}>
-                              <option value="">— Tanlang —</option>
-                              <option value="pro_monthly">Pro — 1 oy (to'lov)</option>
-                              <option value="pro_quarterly">Pro — 3 oy (to'lov)</option>
-                              <option value="free">Bepul ta'rifga o'tkazish</option>
-                              <option value="manual">Muddatni qo'lda tuzatish</option>
-                            </select>
-                          </div>
-                          {PLAN_ACTIONS[newPlan]?.kind === 'renew' && (() => {
-                            const preview = renewalExpiry(selectedUser, PLAN_ACTIONS[newPlan].months);
-                            return (
-                              <p data-testid="renewal-preview" style={{ fontSize: '13px', color: '#334155', background: '#F1F5F9', padding: '10px', borderRadius: '8px', margin: '0 0 16px' }}>
-                                {preview.basis === 'extend_active'
-                                  ? `Obuna faol: yangi muddat joriy muddat tugashidan (${tashkentDate(preview.startsAt)}) qo'shiladi.`
-                                  : 'Faol obuna yo\'q: yangi muddat bugundan boshlanadi.'}
-                                <br />Yangi tugash sanasi: <strong>{tashkentDate(preview.newUntil)}</strong> (saqlash paytida qayta hisoblanadi)
-                              </p>
-                            );
-                          })()}
-                          {newPlan === 'manual' && (
-                            <div style={{ marginBottom: '24px' }}>
-                              <label style={{ display: 'block', marginBottom: '8px', fontSize: '14px', fontWeight: '500' }}>Amal qilish muddati (shu kun oxirigacha, Toshkent vaqti)</label>
-                              <input type="date" value={newPlanExpiry} onChange={(e) => setNewPlanExpiry(e.target.value)} style={{ width: '100%', padding: '10px', borderRadius: '8px', border: '1px solid #CBD5E1', outline: 'none' }} />
-                            </div>
-                          )}
-                          <button type="submit" disabled={!newPlan || isSavingPlan} style={{ width: '100%', padding: '10px', background: '#2563EB', border: 'none', borderRadius: '8px', color: 'white', fontWeight: '600', cursor: !newPlan || isSavingPlan ? 'not-allowed' : 'pointer', opacity: !newPlan || isSavingPlan ? 0.6 : 1 }}>{isSavingPlan ? 'Saqlanmoqda...' : 'Saqlash'}</button>
-                        </form>
-                      </div>
-
-                      <div className="admin-card">
-                        <h3>Tezkor Amallar</h3>
-                        <div style={{ display: 'flex', flexDirection: 'column', gap: '12px', marginTop: '16px' }}>
-                          <button onClick={handleManualVerification} style={{ padding: '10px', background: 'rgba(16,185,129,0.1)', color: '#10b981', border: 'none', borderRadius: '8px', cursor: 'pointer', textAlign: 'left', fontWeight: 600 }}>Emailni qo'lda tasdiqlash (Override)</button>
-                          <button onClick={handlePasswordReset} style={{ padding: '10px', background: 'rgba(245,158,11,0.1)', color: '#f59e0b', border: 'none', borderRadius: '8px', cursor: 'pointer', textAlign: 'left', fontWeight: 600 }}>Parolni tiklash havolasini yuborish</button>
-                          <button onClick={() => toggleSuspend(selectedUser.id, selectedUser.is_suspended)} style={{ padding: '10px', background: 'rgba(239,68,68,0.1)', color: '#ef4444', border: 'none', borderRadius: '8px', cursor: 'pointer', textAlign: 'left', fontWeight: 600 }}>{selectedUser.is_suspended ? 'Foydalanuvchini blokdan chiqarish' : 'Foydalanuvchini bloklash'}</button>
-                          <button onClick={() => resetProgress(selectedUser.id)} style={{ padding: '10px', background: 'transparent', color: '#64748b', border: '1px solid #e2e8f0', borderRadius: '8px', cursor: 'pointer', textAlign: 'left', fontWeight: 600 }}>Barcha natijalarni tozalash</button>
-                        </div>
-                      </div>
-                    </div>
-                  )}
-
-                  {activeTab === 'analytics' && (
-                    <div>
-                      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: '16px', marginBottom: '24px' }}>
-                         <div style={{ padding: '16px', background: '#F1F5F9', borderRadius: '8px' }}>
-                           <div style={{ color: '#64748b', fontSize: '12px', fontWeight: 600, textTransform: 'uppercase' }}>Mocklar Soni</div>
-                           <div style={{ fontSize: '24px', fontWeight: 'bold', color: '#0F172A' }}>{userDetails.stats.examsTaken}</div>
-                         </div>
-                         <div style={{ padding: '16px', background: '#EFF6FF', borderRadius: '8px' }}>
-                           <div style={{ color: '#1E40AF', fontSize: '12px', fontWeight: 600, textTransform: 'uppercase' }}>Jami Savollar</div>
-                           <div style={{ fontSize: '24px', fontWeight: 'bold', color: '#2563EB' }}>{userDetails.stats.totalAttempts}</div>
-                         </div>
-                         <div style={{ padding: '16px', background: '#ECFDF5', borderRadius: '8px' }}>
-                           <div style={{ color: '#065F46', fontSize: '12px', fontWeight: 600, textTransform: 'uppercase' }}>To'g'ri Javoblar</div>
-                           <div style={{ fontSize: '24px', fontWeight: 'bold', color: '#10B981' }}>{userDetails.stats.correctAttempts}</div>
-                         </div>
-                         <div style={{ padding: '16px', background: '#FEF2F2', borderRadius: '8px' }}>
-                           <div style={{ color: '#991B1B', fontSize: '12px', fontWeight: 600, textTransform: 'uppercase' }}>AI So'rovlar (Taxminiy)</div>
-                           <div style={{ fontSize: '24px', fontWeight: 'bold', color: '#EF4444' }}>0</div>
-                         </div>
-                      </div>
-                      
-                      <h3>Yechilgan Mocklar Tarixi</h3>
-                      {userDetails.sessions.length > 0 ? (
-                        <table className="admin-table">
-                           <thead><tr><th>Sana</th><th>Mock Nomi</th><th>Natija (Ball)</th></tr></thead>
-                           <tbody>
-                             {userDetails.sessions.map((s, i) => (
-                               <tr key={i}>
-                                 <td>{new Date(s.completed_at).toLocaleString('uz-UZ')}</td>
-                                 <td>{s.mock_tests?.title || 'Noma\'lum'}</td>
-                                 <td><strong>{s.score}</strong></td>
-                               </tr>
-                             ))}
-                           </tbody>
-                        </table>
-                      ) : (
-                        <p style={{ color: '#64748b' }}>Foydalanuvchi hali mock test yechmagan.</p>
-                      )}
-                    </div>
-                  )}
-
-                  {activeTab === 'security' && (
-                    <div style={{ display: 'grid', gridTemplateColumns: '1fr', gap: '24px' }}>
-                      <div className="admin-card">
-                         <h3>Login Tarixi va Qurilmalar (Sessiyalar)</h3>
-                         {userDetails.loginLogs.length > 0 ? (
-                           <table className="admin-table">
-                             <thead><tr><th>Sana</th><th>IP Manzil</th><th>Davlat (Taxminiy)</th><th>Qurilma / Brauzer</th><th>Holati</th></tr></thead>
-                             <tbody>
-                               {userDetails.loginLogs.map(log => (
-                                 <tr key={log.id}>
-                                   <td>{new Date(log.created_at).toLocaleString('uz-UZ')}</td>
-                                   <td><Monitor size={14} style={{ display:'inline', marginRight:'4px' }}/>{log.ip_address}</td>
-                                   <td><MapPin size={14} style={{ display:'inline', marginRight:'4px' }}/>{log.country || 'Noma\'lum'}</td>
-                                   <td>{log.user_agent || 'Noma\'lum'}</td>
-                                   <td>
-                                     {log.success ? <span style={{ color: '#10b981', fontWeight: 600 }}>Muvaffaqiyatli</span> : <span style={{ color: '#ef4444', fontWeight: 600 }}>Failed: {log.reason}</span>}
-                                   </td>
-                                 </tr>
-                               ))}
-                             </tbody>
-                           </table>
-                         ) : (
-                           <div style={{ padding: '24px', textAlign: 'center', background: '#f8fafc', borderRadius: '8px' }}>
-                             <Activity size={32} color="#94a3b8" style={{ marginBottom: '12px' }}/>
-                             <p style={{ color: '#64748b', margin: 0 }}>Hozircha tizimga kirish loglari yo'q.</p>
-                             <p style={{ color: '#94a3b8', fontSize: '12px', marginTop: '8px' }}>* Login loglar bazaga endi yozilishni boshlaydi.</p>
-                           </div>
-                         )}
-                      </div>
-                    </div>
-                  )}
-                </>
-              )}
-            </div>
-          </div>
-        </div>, document.body
+          )}
+        </section>
       )}
+
+      <Modal open={!!selectedUser} onClose={() => setSelectedUser(null)} title={selectedUser?.full_name || 'Ismsiz foydalanuvchi'} width="860px">
+        {selectedUser && (
+          <div className="admin-detail">
+            <dl className="kv">
+              <dt>Email</dt><dd>{selectedUser.email || '—'}</dd>
+              <dt>ID</dt><dd className="fig t-small" style={{ overflowWrap: 'anywhere' }}>{selectedUser.id}</dd>
+            </dl>
+
+            <div className="groove" role="tablist" aria-label="Foydalanuvchi bo‘limlari">
+              {[['overview', 'Obuna va amallar'], ['analytics', 'Natijalar'], ['security', 'Kirishlar']].map(([id, label]) => (
+                <button key={id} type="button" role="tab" className="admin-tab" aria-selected={activeTab === id} onClick={() => setActiveTab(id)}>{label}</button>
+              ))}
+            </div>
+
+            {detailsLoading && <LoadingState />}
+
+            {!detailsLoading && activeTab === 'overview' && (
+              <div className="grid-2">
+                <section className="well stack" aria-labelledby="sub-manage">
+                  <h3 id="sub-manage">Obunani boshqarish</h3>
+                  <form onSubmit={handleChangePlan} className="stack">
+                    <p className="t-small">
+                      Hozirgi: <strong>{tierLabel(selectedUser.subscription_tier)}</strong>
+                      {selectedUser.subscription_until ? `, ${tashkentDate(selectedUser.subscription_until)} gacha` : ''}
+                    </p>
+                    <label className="field">
+                      <span className="label">Amal</span>
+                      <select className="select" value={newPlan} onChange={(e) => setNewPlan(e.target.value)}>
+                        <option value="">Tanlang</option>
+                        <option value="pro_monthly">Pro, 1 oy (to‘lov)</option>
+                        <option value="pro_quarterly">Pro, 3 oy (to‘lov)</option>
+                        <option value="free">Bepul ta’rifga o‘tkazish</option>
+                        <option value="manual">Muddatni qo‘lda tuzatish</option>
+                      </select>
+                    </label>
+                    {renewalPreview && (
+                      <p data-testid="renewal-preview" className="notice">
+                        <span>
+                          {renewalPreview.basis === 'extend_active'
+                            ? `Obuna faol: yangi muddat joriy muddat tugashidan (${tashkentDate(renewalPreview.startsAt)}) qo'shiladi.`
+                            : "Faol obuna yo'q: yangi muddat bugundan boshlanadi."}
+                          <br />Yangi tugash sanasi: <strong>{tashkentDate(renewalPreview.newUntil)}</strong> (saqlash paytida qayta hisoblanadi)
+                        </span>
+                      </p>
+                    )}
+                    {newPlan === 'manual' && (
+                      <label className="field">
+                        <span className="label">Amal qilish muddati</span>
+                        <input type="date" className="input" value={newPlanExpiry} onChange={(e) => setNewPlanExpiry(e.target.value)} />
+                        <span className="help">Shu kun oxirigacha, Toshkent vaqti.</span>
+                      </label>
+                    )}
+                    <button type="submit" className="btn btn--primary" disabled={!newPlan || isSavingPlan}>{isSavingPlan ? 'Saqlanmoqda…' : 'Saqlash'}</button>
+                  </form>
+                </section>
+
+                <section className="well stack" aria-labelledby="quick-actions">
+                  <h3 id="quick-actions">Amallar</h3>
+                  <div className="stack stack-sm">
+                    <button type="button" className="btn" onClick={handlePasswordReset} disabled={!selectedUser.email}>Parolni tiklash havolasini yuborish</button>
+                    <button type="button" className="btn" onClick={() => toggleRole(selectedUser.id, selectedUser.role)}>
+                      {selectedUser.role === 'admin' ? 'Admin huquqini olish' : 'Admin qilish'}
+                    </button>
+                    {selectedUser.role !== 'admin' && (
+                      <button type="button" className={`btn ${selectedUser.is_suspended ? '' : 'btn--danger'}`} onClick={() => toggleSuspend(selectedUser.id, selectedUser.is_suspended)}>
+                        {selectedUser.is_suspended ? 'Blokdan chiqarish' : 'Bloklash'}
+                      </button>
+                    )}
+                  </div>
+                  <p className="t-xs t-muted">O‘quvchi natijalari o‘chirilmaydi: imtihon tarixi saqlanadi.</p>
+                </section>
+              </div>
+            )}
+
+            {!detailsLoading && activeTab === 'analytics' && (
+              <div className="stack">
+                <dl className="stats">
+                  <div className="stat"><dt className="stat__label">Topshirilgan testlar</dt><dd className="stat__value">{userDetails.stats.examsTaken}</dd></div>
+                  <div className="stat"><dt className="stat__label">Javob berilgan savollar</dt><dd className="stat__value">{userDetails.stats.totalAttempts}</dd></div>
+                  <div className="stat"><dt className="stat__label">To‘g‘ri</dt><dd className="stat__value">{userDetails.stats.correctAttempts}</dd></div>
+                  <div className="stat"><dt className="stat__label">Aniqlik</dt><dd className="stat__value">{accuracy === null ? '—' : `${accuracy}%`}</dd></div>
+                </dl>
+                <h3>Testlar tarixi</h3>
+                {userDetails.sessions.length > 0 ? (
+                  <div className="table-wrap">
+                    <table className="table">
+                      <thead><tr><th scope="col">Sana</th><th scope="col">Test</th><th scope="col" className="num">Ball</th></tr></thead>
+                      <tbody>
+                        {userDetails.sessions.map((s, i) => (
+                          <tr key={i}>
+                            <td className="t-small">{formatDayTime(s.completed_at, 'uz')}</td>
+                            <td>{s.mock_tests?.title || 'Noma’lum'}</td>
+                            <td className="num fig">{s.score}</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                ) : <p className="t-muted">Hali test topshirmagan.</p>}
+              </div>
+            )}
+
+            {!detailsLoading && activeTab === 'security' && (
+              <div className="stack">
+                <h3>Oxirgi 20 ta kirish</h3>
+                {userDetails.loginLogs.length > 0 ? (
+                  <div className="table-wrap">
+                    <table className="table">
+                      <thead><tr><th scope="col">Sana</th><th scope="col">IP</th><th scope="col">Qurilma</th><th scope="col">Holat</th></tr></thead>
+                      <tbody>
+                        {userDetails.loginLogs.map((log) => (
+                          <tr key={log.id}>
+                            <td className="t-small" style={{ whiteSpace: 'nowrap' }}>{formatDayTime(log.created_at, 'uz')}</td>
+                            <td className="fig t-small">{log.ip_address}</td>
+                            <td className="t-small truncate" style={{ maxWidth: '30ch' }} title={log.user_agent}>{log.user_agent || '—'}</td>
+                            <td>{log.success ? <span className="tag tag--success">Kirdi</span> : <span className="tag tag--error" title={log.reason || ''}>Rad etildi</span>}</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                ) : <p className="t-muted">Kirish yozuvlari yo‘q.</p>}
+              </div>
+            )}
+          </div>
+        )}
+      </Modal>
     </div>
   );
 }

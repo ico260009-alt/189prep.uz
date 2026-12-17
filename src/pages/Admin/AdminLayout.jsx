@@ -1,84 +1,101 @@
-import React, { useState, useEffect } from 'react';
-import { LayoutDashboard, Users, BookOpen, Settings, LogOut, ArrowLeft } from 'lucide-react';
-import AdminDashboard from './views/AdminDashboard';
-import AdminUsers from './views/AdminUsers';
-import AdminTests from './views/AdminTests';
-import AdminSettings from './views/AdminSettings';
-import AdminAnalytics from './views/AdminAnalytics';
-import AdminNotifications from './views/AdminNotifications';
-import AdminAuditLogs from './views/AdminAuditLogs';
-import AdminReports from './views/AdminReports';
-import AdminSecurity from './views/AdminSecurity';
-import { BarChart2, Bell, Shield, FileText, List } from 'lucide-react';
+import React, { useState, useEffect, lazy, Suspense } from 'react';
+import {
+  LayoutDashboard, Users, BookOpen, Settings, LogOut, ArrowLeft, BarChart2, Bell, Shield, FileText, List, Menu, X,
+} from 'lucide-react';
+import Wordmark from '../../components/ui/Wordmark';
+import { LoadingState } from '../../components/ui/States';
 import './Admin.css';
 
-export default function AdminLayout({ user, onLogout, onExitAdmin }) {
-  const [activeView, setActiveView] = useState(() => {
-    const saved = localStorage.getItem('admin_activeView');
-    return saved ? JSON.parse(saved) : 'dashboard';
-  });
+const VIEWS = {
+  dashboard: lazy(() => import('./views/AdminDashboard')),
+  users: lazy(() => import('./views/AdminUsers')),
+  tests: lazy(() => import('./views/AdminTests')),
+  analytics: lazy(() => import('./views/AdminAnalytics')),
+  reports: lazy(() => import('./views/AdminReports')),
+  notifications: lazy(() => import('./views/AdminNotifications')),
+  audit: lazy(() => import('./views/AdminAuditLogs')),
+  security: lazy(() => import('./views/AdminSecurity')),
+  settings: lazy(() => import('./views/AdminSettings')),
+};
 
-  useEffect(() => localStorage.setItem('admin_activeView', JSON.stringify(activeView)), [activeView]);
-
-  const navItems = [
-    { id: 'dashboard', label: 'Boshqaruv Paneli', icon: LayoutDashboard },
+const NAV = [
+  { group: 'Boshqaruv', items: [
+    { id: 'dashboard', label: 'Umumiy holat', icon: LayoutDashboard },
     { id: 'users', label: 'Foydalanuvchilar', icon: Users },
     { id: 'tests', label: 'Testlar', icon: BookOpen },
-    { id: 'analytics', label: 'Analitika (QA)', icon: BarChart2 },
+  ] },
+  { group: 'Sifat', items: [
+    { id: 'analytics', label: 'Savollar tahlili', icon: BarChart2 },
     { id: 'reports', label: 'Hisobotlar', icon: FileText },
+  ] },
+  { group: 'Tizim', items: [
     { id: 'notifications', label: 'Xabarnomalar', icon: Bell },
-    { id: 'audit', label: 'Audit Jurnali', icon: List },
+    { id: 'audit', label: 'Audit jurnali', icon: List },
     { id: 'security', label: 'Xavfsizlik', icon: Shield },
     { id: 'settings', label: 'Sozlamalar', icon: Settings },
-  ];
+  ] },
+];
+
+export default function AdminLayout({ onLogout, onExitAdmin }) {
+  const [activeView, setActiveView] = useState(() => {
+    try {
+      const saved = JSON.parse(localStorage.getItem('admin_activeView'));
+      return VIEWS[saved] ? saved : 'dashboard';
+    } catch { return 'dashboard'; }
+  });
+  const [menuOpen, setMenuOpen] = useState(false);
+
+  useEffect(() => localStorage.setItem('admin_activeView', JSON.stringify(activeView)), [activeView]);
+  useEffect(() => {
+    if (!menuOpen) return undefined;
+    const onKey = (e) => { if (e.key === 'Escape') setMenuOpen(false); };
+    document.addEventListener('keydown', onKey);
+    return () => document.removeEventListener('keydown', onKey);
+  }, [menuOpen]);
+
+  const go = (id) => { setActiveView(id); setMenuOpen(false); };
+  const View = VIEWS[activeView];
 
   return (
-    <div className="admin-container">
-      {/* Sidebar */}
-      <aside className="admin-sidebar">
-        <div className="admin-sidebar-top">
-          <div className="admin-brand">
-            <span className="admin-logo-text">189PREP <span className="admin-badge">ADMIN</span></span>
-          </div>
+    <div className="shell admin">
+      <div className="shell__topbar">
+        <span className="cluster"><Wordmark onClick={() => go('dashboard')} /><span className="tag tag--ink">Admin</span></span>
+        <button type="button" className="btn btn--icon btn--ghost" aria-expanded={menuOpen} aria-controls="admin-nav" aria-label="Menyu" onClick={() => setMenuOpen((v) => !v)}>
+          {menuOpen ? <X size={20} /> : <Menu size={20} />}
+        </button>
+      </div>
 
-          <nav className="admin-nav">
-            {navItems.map((item) => (
-              <button
-                key={item.id}
-                onClick={() => setActiveView(item.id)}
-                className={`admin-nav-item ${activeView === item.id ? 'active' : ''}`}
-              >
-                <item.icon size={20} />
-                <span>{item.label}</span>
-              </button>
-            ))}
-          </nav>
-        </div>
-
-        <div className="admin-sidebar-bottom">
-          <button onClick={onExitAdmin} className="admin-nav-item">
-            <ArrowLeft size={20} />
-            <span>Workspace'ga qaytish</span>
+      <aside id="admin-nav" className="shell__sidebar" data-open={menuOpen}>
+        <span className="cluster"><Wordmark onClick={() => go('dashboard')} /><span className="tag tag--ink">Admin</span></span>
+        <nav className="shell__nav" aria-label="Admin bo'limlari">
+          {NAV.map((g) => (
+            <React.Fragment key={g.group}>
+              <span className="shell__nav-label">{g.group}</span>
+              {g.items.map((it) => (
+                <button key={it.id} type="button" className="nav-item" aria-current={activeView === it.id ? 'page' : undefined} onClick={() => go(it.id)}>
+                  <it.icon size={18} aria-hidden="true" /> <span>{it.label}</span>
+                </button>
+              ))}
+            </React.Fragment>
+          ))}
+        </nav>
+        <div className="shell__foot stack">
+          <button type="button" className="nav-item" onClick={onExitAdmin}>
+            <ArrowLeft size={18} aria-hidden="true" /> <span>O'quvchi paneliga</span>
           </button>
-          
-          <button onClick={onLogout} className="admin-nav-item text-red">
-            <LogOut size={20} />
-            <span>Tizimdan chiqish</span>
+          <button type="button" className="nav-item" onClick={onLogout}>
+            <LogOut size={18} aria-hidden="true" /> <span>Chiqish</span>
           </button>
         </div>
       </aside>
+      {menuOpen && <div className="shell__scrim" onClick={() => setMenuOpen(false)} aria-hidden="true" />}
 
-      {/* Main Content */}
-      <main className="admin-main">
-        {activeView === 'dashboard' && <AdminDashboard />}
-        {activeView === 'users' && <AdminUsers />}
-        { activeView === 'tests' && <AdminTests /> }
-        { activeView === 'analytics' && <AdminAnalytics /> }
-        { activeView === 'reports' && <AdminReports /> }
-        { activeView === 'notifications' && <AdminNotifications /> }
-        { activeView === 'audit' && <AdminAuditLogs /> }
-        { activeView === 'security' && <AdminSecurity /> }
-        { activeView === 'settings' && <AdminSettings /> }
+      <main className="shell__main">
+        <div className="shell__content admin__content">
+          <Suspense fallback={<LoadingState />}>
+            <View />
+          </Suspense>
+        </div>
       </main>
     </div>
   );

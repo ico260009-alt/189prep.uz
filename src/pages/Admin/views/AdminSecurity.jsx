@@ -1,7 +1,11 @@
 import React, { useState, useEffect } from 'react';
 import { supabase } from '../../../lib/supabase';
 import { PRESENCE_ONLINE_WINDOW_MS } from '../../../lib/presence';
-import { Shield, Key, AlertOctagon, Lock, Activity, Users, Settings } from 'lucide-react';
+import { PageHead, LoadingState } from '../../../components/ui/States';
+import { formatDayTime } from '../../../lib/format';
+import { useAdminFeedback } from '../useAdminFeedback';
+import { isValidIp } from '../validate';
+
 
 export default function AdminSecurity() {
   const [activeTab, setActiveTab] = useState('ip_blacklist');
@@ -11,6 +15,8 @@ export default function AdminSecurity() {
   const [loading, setLoading] = useState(true);
   const [newIp, setNewIp] = useState('');
   const [newReason, setNewReason] = useState('');
+  const [loadError, setLoadError] = useState('');
+  const { confirm, notify, feedbackUi } = useAdminFeedback();
 
   useEffect(() => {
     loadData();
@@ -52,7 +58,8 @@ export default function AdminSecurity() {
 
   async function loadData() {
     try {
-      const { data: blacklist } = await supabase.from('ip_blacklist').select('*').order('created_at', { ascending: false });
+      const { data: blacklist, error: bErr } = await supabase.from('ip_blacklist').select('*').order('created_at', { ascending: false });
+      if (bErr) throw bErr;
       if (blacklist) setBlacklistedIps(blacklist);
 
       const { data: logs } = await supabase.from('login_logs').select('*').order('created_at', { ascending: false });
@@ -75,8 +82,10 @@ export default function AdminSecurity() {
         merged.sort((a, b) => new Date(b.created_at) - new Date(a.created_at));
         setLoginLogs(merged);
       }
-    } catch(e) {
-        console.error(e);
+      setLoadError('');
+    } catch (e) {
+      console.error(e);
+      setLoadError(e?.message || "Ma'lumotlarni yuklab bo'lmadi");
     }
     setLoading(false);
   }
@@ -86,226 +95,149 @@ export default function AdminSecurity() {
     const ip = newIp.trim();
     if (!ip) return;
     // IPv4 or IPv6 literal only - the blacklist is matched against the request IP.
-    if (!/^(\d{1,3}\.){3}\d{1,3}$|^[0-9a-fA-F:]+$/.test(ip)) {
-      alert("IP manzil noto'g'ri formatda");
+    if (!isValidIp(ip)) {
+      notify("IP manzil noto'g'ri formatda", 'error');
       return;
     }
     const { error } = await supabase.from('ip_blacklist').insert({ ip_address: ip, reason: newReason.trim() || null });
     if (error) {
-      alert(error.code === '23505' ? 'Bu IP allaqachon bloklangan' : 'Xatolik: ' + error.message);
+      notify(error.code === '23505' ? 'Bu IP allaqachon bloklangan' : 'Xatolik: ' + error.message, 'error');
       return;
     }
+    notify(`${ip} bloklandi`);
     setNewIp('');
     setNewReason('');
     loadData();
   }
 
-  async function handleRemoveIp(id) {
-    const { error } = await supabase.from('ip_blacklist').delete().eq('id', id);
+  async function handleRemoveIp(item) {
+    const ok = await confirm(`${item.ip_address} qora ro'yxatdan olib tashlansinmi? Bu manzildan yana kirish mumkin bo'ladi.`, { confirmLabel: 'Olib tashlash' });
+    if (!ok) return;
+    const { error } = await supabase.from('ip_blacklist').delete().eq('id', item.id);
     if (error) {
-      alert('Xatolik: ' + error.message);
+      notify('Xatolik: ' + error.message, 'error');
       return;
     }
+    notify(`${item.ip_address} olib tashlandi`);
     loadData();
   }
 
   return (
-    <div className="admin-section">
-      <div className="admin-header">
-        <h2>Xavfsizlik (Security)</h2>
-        <p>Tizim xavfsizligini ta'minlash, bloklangan IPlar va sessiyalarni boshqarish.</p>
-      </div>
-
-      <div style={{ display: 'flex', gap: '16px', marginBottom: '24px', flexWrap: 'wrap' }}>
-        <button className={`admin-tab ${activeTab === 'ip_blacklist' ? 'active' : ''}`} onClick={() => setActiveTab('ip_blacklist')} style={{ padding: '8px 16px', background: activeTab === 'ip_blacklist' ? '#3b82f6' : 'white', color: activeTab === 'ip_blacklist' ? 'white' : '#64748b', border: '1px solid #e2e8f0', borderRadius: '6px', cursor: 'pointer', display: 'flex', alignItems: 'center', gap: '8px' }}>
-          <AlertOctagon size={18} /> IP Qora ro'yxat
-        </button>
-        <button className={`admin-tab ${activeTab === 'sessions' ? 'active' : ''}`} onClick={() => setActiveTab('sessions')} style={{ padding: '8px 16px', background: activeTab === 'sessions' ? '#3b82f6' : 'white', color: activeTab === 'sessions' ? 'white' : '#64748b', border: '1px solid #e2e8f0', borderRadius: '6px', cursor: 'pointer', display: 'flex', alignItems: 'center', gap: '8px' }}>
-          <Activity size={18} /> Sessiyalar & Loglar
-        </button>
-        <button className={`admin-tab ${activeTab === 'api_keys' ? 'active' : ''}`} onClick={() => setActiveTab('api_keys')} style={{ padding: '8px 16px', background: activeTab === 'api_keys' ? '#3b82f6' : 'white', color: activeTab === 'api_keys' ? 'white' : '#64748b', border: '1px solid #e2e8f0', borderRadius: '6px', cursor: 'pointer', display: 'flex', alignItems: 'center', gap: '8px' }}>
-          <Key size={18} /> API Kalitlar
-        </button>
-        <button className={`admin-tab ${activeTab === '2fa' ? 'active' : ''}`} onClick={() => setActiveTab('2fa')} style={{ padding: '8px 16px', background: activeTab === '2fa' ? '#3b82f6' : 'white', color: activeTab === '2fa' ? 'white' : '#64748b', border: '1px solid #e2e8f0', borderRadius: '6px', cursor: 'pointer', display: 'flex', alignItems: 'center', gap: '8px' }}>
-          <Lock size={18} /> 2FA Sozlamalari
-        </button>
-      </div>
-
-      <div className="admin-card">
-        {activeTab === 'ip_blacklist' && (
-          <div>
-            <h3>Bloklangan IP manzillar</h3>
-            <p style={{ color: '#64748b', fontSize: '14px', marginBottom: '16px' }}>
-              Qora ro'yxatga kiritilgan IP manzillar tizimga kirolmaydi (API Rate limit yoki DDoS xavfi).
-            </p>
-            
-            <form onSubmit={handleAddIp} style={{ display: 'flex', gap: '12px', marginBottom: '24px' }}>
-              <input 
-                type="text" 
-                placeholder="IP manzil (masalan, 192.168.1.1)" 
-                value={newIp}
-                onChange={e => setNewIp(e.target.value)}
-                style={{ padding: '8px 12px', border: '1px solid #e2e8f0', borderRadius: '6px', flex: 1 }}
-                required
-              />
-              <input 
-                type="text" 
-                placeholder="Bloklash sababi" 
-                value={newReason}
-                onChange={e => setNewReason(e.target.value)}
-                style={{ padding: '8px 12px', border: '1px solid #e2e8f0', borderRadius: '6px', flex: 2 }}
-              />
-              <button type="submit" style={{ padding: '8px 16px', background: '#ef4444', color: 'white', border: 'none', borderRadius: '6px', cursor: 'pointer' }}>
-                Bloklash
-              </button>
-            </form>
-
-            <table className="admin-table">
-              <thead>
-                <tr>
-                  <th>IP Manzil</th>
-                  <th>Sabab</th>
-                  <th>Sana</th>
-                  <th>Amal</th>
-                </tr>
-              </thead>
-              <tbody>
-                {blacklistedIps.map(item => (
-                  <tr key={item.id}>
-                    <td><strong>{item.ip_address}</strong></td>
-                    <td>{item.reason}</td>
-                    <td>{new Date(item.created_at).toLocaleString('uz-UZ')}</td>
-                    <td>
-                      <button onClick={() => handleRemoveIp(item.id)} style={{ padding: '6px 12px', background: 'rgba(239,68,68,0.1)', color: '#ef4444', border: 'none', borderRadius: '4px', cursor: 'pointer' }}>
-                        Olib tashlash
-                      </button>
-                    </td>
-                  </tr>
-                ))}
-                {blacklistedIps.length === 0 && (
-                  <tr><td colSpan="4" style={{ textAlign: 'center', padding: '16px' }}>Qora ro'yxat bo'sh</td></tr>
-                )}
-              </tbody>
-            </table>
+    <div className="page fade-in">
+      <PageHead
+        title="Xavfsizlik"
+        lead="Bloklangan IP manzillar, hozir saytdagilar va har bir foydalanuvchining oxirgi kirishi."
+        actions={
+          <div className="groove" role="group" aria-label="Bo‘lim">
+            <button type="button" className="admin-tab" aria-pressed={activeTab === 'ip_blacklist'} onClick={() => setActiveTab('ip_blacklist')}>IP qora ro‘yxat</button>
+            <button type="button" className="admin-tab" aria-pressed={activeTab === 'sessions'} onClick={() => setActiveTab('sessions')}>Sessiyalar</button>
           </div>
-        )}
+        }
+      />
+      {feedbackUi}
+      {loading && <LoadingState />}
+      {!loading && loadError && <p className="notice notice--error" role="alert">{loadError}</p>}
 
-        {activeTab === 'sessions' && (
-           <div style={{ display: 'flex', flexDirection: 'column', gap: '32px' }}>
-             
-             {/* Hozirgi faol sessiyalar (Online users) */}
-             <div>
-               <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '16px' }}>
-                 <div style={{ width: '8px', height: '8px', borderRadius: '50%', background: '#22c55e', boxShadow: '0 0 8px #22c55e' }}></div>
-                 <h3 style={{ margin: 0 }}>Hozirgi faol foydalanuvchilar ({onlineUsers.length})</h3>
-               </div>
-               
-               <div style={{ overflowX: 'auto', background: 'white', borderRadius: '8px', border: '1px solid #e2e8f0' }}>
-                 <table className="admin-table" style={{ margin: 0 }}>
-                   <thead>
-                     <tr>
-                       <th>Foydalanuvchi</th>
-                       <th>IP Manzil</th>
-                       <th>Qurilma / Browser</th>
-                       <th>Faol vaqti</th>
-                     </tr>
-                   </thead>
-                   <tbody>
-                     {onlineUsers.map((presence, i) => {
-                       // Rows come from user_presence; details from profiles + login_logs,
-                       // which only admins can read.
-                       const info = presence.user_id ? loginLogs.find(l => l.id === presence.user_id) : null;
-                       const u = {
-                         ...presence,
-                         full_name: presence.user_id ? (info?.profiles?.full_name || 'Noma\'lum') : 'Mehmon',
-                         email: info?.email || '',
-                         ip_address: info ? `${info.ip_address} (oxirgi kirish)` : null,
-                         device_info: info?.device_info,
-                       };
-                       return (
-                       <tr key={`${u.user_id}-${i}`}>
-                         <td>
-                           <strong>{u.full_name || 'Noma\'lum'}</strong><br/>
-                           <span style={{ fontSize: '12px', color: '#64748b' }}>{u.email}</span>
-                         </td>
-                         <td>{u.ip_address || 'Noma\'lum'}</td>
-                         <td style={{ maxWidth: '250px', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }} title={u.device_info}>
-                           {u.device_info || 'Noma\'lum'}
-                         </td>
-                         <td>{u.online_at ? new Date(u.online_at).toLocaleTimeString('uz-UZ') : ''}</td>
-                       </tr>
-                       );
-                     })}
-                     {onlineUsers.length === 0 && (
-                       <tr><td colSpan="4" style={{ textAlign: 'center', padding: '16px' }}>Hozircha hech kim tizimda yo'q</td></tr>
-                     )}
-                   </tbody>
-                 </table>
-               </div>
-             </div>
+      {!loading && activeTab === 'ip_blacklist' && (
+        <section className="panel stack" aria-labelledby="ip-title">
+          <div>
+            <h2 id="ip-title" className="t-section">Bloklangan IP manzillar</h2>
+            <p className="t-small t-muted">Bu manzillardan kelgan API so‘rovlari rad etiladi.</p>
+          </div>
+          <form onSubmit={handleAddIp} className="admin-filters">
+            <label className="field" style={{ flex: '1 1 200px' }}>
+              <span className="label">IP manzil</span>
+              <input type="text" className="input fig" placeholder="203.0.113.7" value={newIp} onChange={(e) => setNewIp(e.target.value)} required />
+            </label>
+            <label className="field" style={{ flex: '2 1 260px' }}>
+              <span className="label">Sabab</span>
+              <input type="text" className="input" placeholder="Ixtiyoriy" value={newReason} onChange={(e) => setNewReason(e.target.value)} />
+            </label>
+            <button type="submit" className="btn btn--danger" style={{ alignSelf: 'flex-end' }}>Bloklash</button>
+          </form>
+          {blacklistedIps.length === 0 ? <p className="t-muted">Qora ro‘yxat bo‘sh.</p> : (
+            <div className="table-wrap">
+              <table className="table">
+                <thead><tr><th scope="col">IP</th><th scope="col">Sabab</th><th scope="col">Sana</th><th scope="col"><span className="visually-hidden">Amal</span></th></tr></thead>
+                <tbody>
+                  {blacklistedIps.map((item) => (
+                    <tr key={item.id}>
+                      <td className="fig t-strong">{item.ip_address}</td>
+                      <td>{item.reason || <span className="t-muted">—</span>}</td>
+                      <td className="t-small">{formatDayTime(item.created_at, 'uz')}</td>
+                      <td className="num"><button type="button" className="btn btn--ghost btn--sm" onClick={() => handleRemoveIp(item)}>Olib tashlash</button></td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </section>
+      )}
 
-             {/* Login Loglari */}
-              <div>
-                <h3>Barcha foydalanuvchilar (Oxirgi sessiya)</h3>
-                <p style={{ color: '#64748b', marginBottom: '16px' }}>Barcha ro'yxatdan o'tgan foydalanuvchilar va ularning oxirgi kirish ma'lumotlari.</p>
-               
-               <div style={{ overflowX: 'auto' }}>
-                 <table className="admin-table">
-                   <thead>
-                   <tr>
-                     <th>Foydalanuvchi / Email</th>
-                     <th>Holat</th>
-                     <th>Sana</th>
-                     <th>IP Manzil</th>
-                     <th>Qurilma / User-Agent</th>
-                   </tr>
-                 </thead>
-                 <tbody>
-                   {loginLogs.map(log => (
-                     <tr key={log.id}>
-                       <td>
-                         <strong>{log.profiles?.full_name || 'Noma\'lum'}</strong><br/>
-                         <span style={{ fontSize: '12px', color: '#64748b' }}>{log.email}</span>
-                       </td>
+      {!loading && activeTab === 'sessions' && (
+        <div className="stack" style={{ '--stack-gap': 'var(--space-xl)' }}>
+          <section className="panel stack" aria-labelledby="online-title">
+            <h2 id="online-title" className="t-section">Hozir saytda <span className="fig t-muted">{onlineUsers.length}</span></h2>
+            {onlineUsers.length === 0 ? <p className="t-muted">Hozircha hech kim saytda emas.</p> : (
+              <div className="table-wrap">
+                <table className="table">
+                  <thead><tr><th scope="col">Foydalanuvchi</th><th scope="col">Oxirgi kirish IP</th><th scope="col">Qurilma</th><th scope="col">Oxirgi faollik</th></tr></thead>
+                  <tbody>
+                    {onlineUsers.map((presence, i) => {
+                      // Rows come from user_presence; details from profiles + login_logs, admin-only tables.
+                      const info = presence.user_id ? loginLogs.find((l) => l.id === presence.user_id) : null;
+                      return (
+                        <tr key={`${presence.user_id}-${i}`}>
+                          <td>
+                            <div className="t-strong">{presence.user_id ? (info?.profiles?.full_name || 'Noma’lum') : 'Mehmon'}</div>
+                            <div className="t-xs t-muted">{info?.email || ''}</div>
+                          </td>
+                          <td className="fig t-small">{info?.ip_address || '—'}</td>
+                          <td className="t-small truncate" style={{ maxWidth: '28ch' }} title={info?.device_info}>{info?.device_info || '—'}</td>
+                          <td className="t-small">{presence.online_at ? formatDayTime(presence.online_at, 'uz') : ''}</td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </section>
+
+          <section className="panel stack" aria-labelledby="logins-title">
+            <div>
+              <h2 id="logins-title" className="t-section">Oxirgi kirishlar</h2>
+              <p className="t-small t-muted">Har bir foydalanuvchining eng so‘nggi kirish urinishi.</p>
+            </div>
+            {loginLogs.length === 0 ? <p className="t-muted">Yozuv yo‘q.</p> : (
+              <div className="table-wrap">
+                <table className="table">
+                  <thead><tr><th scope="col">Foydalanuvchi</th><th scope="col">Holat</th><th scope="col">Sana</th><th scope="col">IP</th><th scope="col">Qurilma</th></tr></thead>
+                  <tbody>
+                    {loginLogs.map((log) => (
+                      <tr key={log.id}>
                         <td>
-                          {log.status === 'success' 
-                            ? <span style={{ padding: '4px 8px', background: '#dcfce7', color: '#166534', borderRadius: '4px', fontSize: '12px' }}>Muvaffaqiyatli</span>
-                            : log.status === 'never'
-                            ? <span style={{ padding: '4px 8px', background: '#f1f5f9', color: '#64748b', borderRadius: '4px', fontSize: '12px' }}>Hali kirmagan</span>
-                            : <span style={{ padding: '4px 8px', background: '#fee2e2', color: '#991b1b', borderRadius: '4px', fontSize: '12px' }}>Muvaffaqiyatsiz<br/><small>{log.failed_reason}</small></span>
-                          }
+                          <div className="t-strong">{log.profiles?.full_name || 'Noma’lum'}</div>
+                          <div className="t-xs t-muted">{log.email}</div>
                         </td>
-                       <td>{new Date(log.created_at).toLocaleString('uz-UZ')}</td>
-                       <td>{log.ip_address}</td>
-                       <td style={{ maxWidth: '200px', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }} title={log.device_info}>
-                         {log.device_info}
-                       </td>
-                     </tr>
-                   ))}
-                   {loginLogs.length === 0 && (
-                     <tr><td colSpan="5" style={{ textAlign: 'center', padding: '16px' }}>Loglar yo'q</td></tr>
-                   )}
-                 </tbody>
-               </table>
-             </div>
-           </div>
-         </div>
-        )}
-
-        {activeTab === 'api_keys' && (
-           <div>
-             <h3>API Kalitlar va Rate Limitlar</h3>
-             <p style={{ color: '#64748b' }}>Tashqi tizimlar bilan integratsiya uchun API kalitlarini boshqarish (Tez orada).</p>
-           </div>
-        )}
-
-        {activeTab === '2fa' && (
-           <div>
-             <h3>2FA (Ikki bosqichli autentifikatsiya) Sozlamalari</h3>
-             <p style={{ color: '#64748b' }}>Adminlar uchun 2FA majburiy qilish yoki foydalanuvchilar uchun yoqish/o'chirish (Tez orada).</p>
-           </div>
-        )}
-      </div>
+                        <td>
+                          {log.status === 'success' && <span className="tag tag--success">Kirdi</span>}
+                          {log.status === 'never' && <span className="tag">Hali kirmagan</span>}
+                          {log.status === 'failed' && <span className="tag tag--error" title={log.failed_reason || ''}>Rad etildi</span>}
+                        </td>
+                        <td className="t-small">{formatDayTime(log.created_at, 'uz')}</td>
+                        <td className="fig t-small">{log.ip_address}</td>
+                        <td className="t-small truncate" style={{ maxWidth: '28ch' }} title={log.device_info}>{log.device_info}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </section>
+        </div>
+      )}
     </div>
   );
 }

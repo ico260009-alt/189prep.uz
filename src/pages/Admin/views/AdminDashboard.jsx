@@ -1,182 +1,129 @@
 import React, { useState, useEffect } from 'react';
-import { Users, BookOpen, CreditCard, TrendingUp, ShieldAlert } from 'lucide-react';
 import { supabase } from '../../../lib/supabase';
+import { PageHead, LoadingState, ErrorState } from '../../../components/ui/States';
+import { formatDay } from '../../../lib/format';
+
+const DAY = 24 * 60 * 60 * 1000;
+
+function lastSevenDays() {
+  const today = new Date();
+  today.setHours(0, 0, 0, 0);
+  return Array.from({ length: 7 }, (_, i) => new Date(today.getTime() - (6 - i) * DAY));
+}
 
 export default function AdminDashboard() {
   const [recentUsers, setRecentUsers] = useState([]);
-  const [stats, setStats] = useState({ users: 0, tests: 0, subs: 0 });
-  const [chartData, setChartData] = useState([0,0,0,0,0,0,0]);
+  const [stats, setStats] = useState(null);
+  const [days, setDays] = useState([]);
   const [loading, setLoading] = useState(true);
-
+  const [error, setError] = useState('');
+  const [reload, setReload] = useState(0);
   const [onlineUsers, setOnlineUsers] = useState(window.currentOnlineUsers || 0);
 
   useEffect(() => {
-    // Listen to global event dispatched from App.jsx
+    // App.jsx publishes the live presence count on this event.
     const handleOnlineChange = (e) => setOnlineUsers(e.detail);
     window.addEventListener('onlineUsersChanged', handleOnlineChange);
 
-    async function fetchRecent() {
+    async function load() {
+      setLoading(true);
+      setError('');
       try {
-        // 1. Recent Users (ordered by created_at)
-        const usersPromise = supabase.from('profiles').select('*').order('created_at', { ascending: false }).limit(5);
-        
-        // 2. Total Users Count
-        const countUsersPromise = supabase.from('profiles').select('*', { count: 'exact', head: true });
-        
-        // 3. Subscriptions Count
-        const countSubsPromise = supabase.from('profiles').select('*', { count: 'exact', head: true }).neq('subscription_tier', 'free');
-        
-        // 4. Total Tests Taken
-        const countTestsPromise = supabase.from('test_sessions').select('*', { count: 'exact', head: true });
-        
-        // 5. Chart Data (Last 7 days)
-        const d = new Date();
-        d.setDate(d.getDate() - 7);
-        const chartPromise = supabase.from('test_sessions').select('completed_at').gte('completed_at', d.toISOString());
+        const range = lastSevenDays();
+        const startOfToday = range[6];
+        const nowIso = new Date().toISOString();
+        const results = await Promise.all([
+          supabase.from('profiles').select('id, full_name, role, created_at').order('created_at', { ascending: false }).limit(6),
+          supabase.from('profiles').select('*', { count: 'exact', head: true }),
+          supabase.from('profiles').select('*', { count: 'exact', head: true }).neq('subscription_tier', 'free').gt('subscription_until', nowIso),
+          supabase.from('test_sessions').select('*', { count: 'exact', head: true }),
+          supabase.from('test_sessions').select('completed_at').gte('completed_at', range[0].toISOString()),
+          supabase.from('profiles').select('*', { count: 'exact', head: true }).gte('created_at', startOfToday.toISOString()),
+        ]);
+        const failed = results.find((r) => r.error);
+        if (failed) throw failed.error;
+        const [recent, users, subs, tests, sessions, today] = results;
 
-        // 6. Registered Today
-        const todayStr = new Date();
-        todayStr.setHours(0,0,0,0);
-        const todayUsersPromise = supabase.from('profiles').select('*', { count: 'exact', head: true }).gte('created_at', todayStr.toISOString());
+        setRecentUsers(recent.data || []);
+        setStats({ users: users.count || 0, subs: subs.count || 0, tests: tests.count || 0, today: today.count || 0 });
 
-        const [
-          { data: recent }, 
-          { count: totalUsers }, 
-          { count: totalSubs }, 
-          { count: totalTests },
-          { data: sessions },
-          { count: todayUsers }
-        ] = await Promise.all([usersPromise, countUsersPromise, countSubsPromise, countTestsPromise, chartPromise, todayUsersPromise]);
-
-        if (recent) setRecentUsers(recent);
-        
-        setStats({
-          users: totalUsers || 0,
-          tests: totalTests || 0,
-          subs: totalSubs || 0,
-          today: todayUsers || 0
+        const counts = range.map((d) => ({ day: d, count: 0 }));
+        (sessions.data || []).forEach((s) => {
+          const t = new Date(s.completed_at).getTime();
+          const idx = Math.floor((t - range[0].getTime()) / DAY);
+          if (idx >= 0 && idx < 7) counts[idx].count += 1;
         });
-
-        // Calculate chart data (last 7 days counts)
-        if (sessions) {
-          const counts = [0,0,0,0,0,0,0];
-          const today = new Date();
-          sessions.forEach(s => {
-            const date = new Date(s.completed_at);
-            const diffTime = Math.abs(today - date);
-            const diffDays = Math.floor(diffTime / (1000 * 60 * 60 * 24));
-            if (diffDays < 7) {
-              counts[6 - diffDays]++;
-            }
-          });
-          
-          // Normalize for chart height (max 100%)
-          const max = Math.max(...counts, 1);
-          const normalized = counts.map(c => (c / max) * 100);
-          setChartData(normalized);
-        }
+        setDays(counts);
       } catch (err) {
-        console.error('Error fetching recent users', err);
+        console.error('Admin dashboard load failed', err);
+        setError(err?.message || "Ma'lumotlarni yuklab bo'lmadi");
       } finally {
         setLoading(false);
       }
     }
-    fetchRecent();
+    load();
 
-    return () => {
-      window.removeEventListener('onlineUsersChanged', handleOnlineChange);
-    };
-  }, []);
+    return () => window.removeEventListener('onlineUsersChanged', handleOnlineChange);
+  }, [reload]);
+
+  const max = Math.max(1, ...days.map((d) => d.count));
+  const weekTotal = days.reduce((a, d) => a + d.count, 0);
+
   return (
-    <div className="admin-view fade-in">
-      <header className="admin-header">
-        <h1>Umumiy Statistika</h1>
-        <p>Platformaning joriy holati va asosiy ko'rsatkichlari</p>
-      </header>
+    <div className="page fade-in">
+      <PageHead title="Umumiy holat" lead="Platformaning joriy ko‘rsatkichlari, to‘g‘ridan-to‘g‘ri bazadan." />
 
-      <div className="admin-stats-grid">
-        <div className="admin-stat-card">
-          <div className="stat-icon-wrapper bg-blue">
-            <Users size={24} className="text-blue" />
-          </div>
-          <div className="stat-content">
-            <h3>Jami Foydalanuvchilar</h3>
-            <p className="stat-val">{loading ? '...' : stats.users}</p>
-            <span className="stat-trend positive"><TrendingUp size={14} /> O'smoqda</span>
-          </div>
-        </div>
+      {loading && <LoadingState />}
+      {!loading && error && <ErrorState title="Yuklab bo'lmadi" body={error} onRetry={() => setReload((n) => n + 1)} />}
 
-        <div className="admin-stat-card">
-          <div className="stat-icon-wrapper" style={{ background: 'rgba(16, 185, 129, 0.1)' }}>
-            <Users size={24} color="#10B981" />
-          </div>
-          <div className="stat-content">
-            <h3>Bugun Qo'shilganlar</h3>
-            <p className="stat-val">{loading ? '...' : stats.today}</p>
-            <span className="stat-trend positive" style={{ color: '#10B981' }}><TrendingUp size={14} /> Yangi</span>
-          </div>
-        </div>
+      {!loading && !error && stats && (
+        <div className="stack" style={{ '--stack-gap': 'var(--space-xl)' }}>
+          <dl className="stats panel">
+            <div className="stat"><dt className="stat__label">Foydalanuvchilar</dt><dd className="stat__value">{stats.users}</dd></div>
+            <div className="stat"><dt className="stat__label">Bugun ro‘yxatdan o‘tgan</dt><dd className="stat__value">{stats.today}</dd></div>
+            <div className="stat"><dt className="stat__label">Faol Pro obunalar</dt><dd className="stat__value">{stats.subs}</dd></div>
+            <div className="stat"><dt className="stat__label">Topshirilgan testlar</dt><dd className="stat__value">{stats.tests}</dd></div>
+            <div className="stat"><dt className="stat__label">Hozir saytda</dt><dd className="stat__value">{onlineUsers}</dd></div>
+          </dl>
 
-        <div className="admin-stat-card">
-          <div className="stat-icon-wrapper bg-orange">
-            <BookOpen size={24} className="text-orange" />
-          </div>
-          <div className="stat-content">
-            <h3>Ishlangan Testlar</h3>
-            <p className="stat-val">{loading ? '...' : stats.tests}</p>
-            <span className="stat-trend positive"><TrendingUp size={14} /> Jami</span>
-          </div>
-        </div>
-
-        <div className="admin-stat-card" style={{ border: '2px solid rgba(16, 185, 129, 0.2)' }}>
-          <div className="stat-icon-wrapper" style={{ background: '#10B981' }}>
-            <div style={{ width: '12px', height: '12px', background: 'white', borderRadius: '50%', animation: 'pulse 2s infinite' }}></div>
-          </div>
-          <div className="stat-content">
-            <h3>Saytda Onlayn</h3>
-            <p className="stat-val">{onlineUsers}</p>
-            <span className="stat-trend positive" style={{ color: '#10B981' }}>Real vaqtda</span>
-          </div>
-        </div>
-      </div>
-
-      <div className="admin-dashboard-layout" style={{ display: 'grid', gridTemplateColumns: '2fr 1fr', gap: '24px' }}>
-        {/* Chart Panel */}
-        <div className="admin-panel" style={{ display: 'flex', flexDirection: 'column' }}>
-          <h2>Test Ishlash Faolligi (7 kun)</h2>
-          <div style={{ flex: 1, display: 'flex', alignItems: 'flex-end', gap: '12px', height: '250px', position: 'relative', paddingTop: '40px' }}>
-            {/* Real bars */}
-            {chartData.map((h, i) => (
-              <div key={i} style={{ flex: 1, background: 'linear-gradient(180deg, #2563EB 0%, rgba(59, 130, 246, 0.2) 100%)', height: `${Math.max(h, 5)}%`, borderRadius: '6px 6px 0 0', position: 'relative', transition: 'all 0.3s' }} className="admin-chart-bar" title="Testlar soni">
-                <span style={{ position: 'absolute', top: '-25px', left: '50%', transform: 'translateX(-50%)', fontSize: '12px', color: 'rgba(15, 23, 42, 0.4)' }}>{Math.round(h)}%</span>
+          <div className="admin-split">
+            <section className="panel" aria-labelledby="dash-week">
+              <div className="cluster-between panel__head">
+                <h2 id="dash-week" className="t-section">Topshirilgan testlar, 7 kun</h2>
+                <span className="t-small t-muted">Jami <span className="fig">{weekTotal}</span></span>
               </div>
-            ))}
-          </div>
-        </div>
+              <ol className="list-plain admin-bars" aria-label="Kunlar bo‘yicha testlar soni">
+                {days.map((d) => (
+                  <li key={d.day.toISOString()} className="admin-bars__day">
+                    <span className="fig t-small admin-bars__n">{d.count}</span>
+                    <span className="admin-bars__bar" style={{ '--v': d.count / max }} aria-hidden="true" />
+                    <span className="t-xs t-muted">{formatDay(d.day, 'uz')}</span>
+                  </li>
+                ))}
+              </ol>
+            </section>
 
-        {/* Recent Users */}
-        <div className="admin-panel" style={{ padding: '24px' }}>
-          <h2 style={{ marginBottom: '16px' }}>So'nggi Ro'yxatdan O'tganlar</h2>
-          <div className="admin-recent-users" style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
-            {loading ? <p className="text-muted">Yuklanmoqda...</p> : null}
-            {!loading && recentUsers.length === 0 ? <p className="text-muted">Foydalanuvchilar topilmadi.</p> : null}
-            
-            {recentUsers.map(u => (
-              <div key={u.id} style={{ display: 'flex', alignItems: 'center', gap: '12px', padding: '12px', background: 'rgba(15, 23, 42, 0.03)', borderRadius: '12px' }}>
-                <div style={{ width: '36px', height: '36px', borderRadius: '50%', background: '#2563EB', display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'white', fontWeight: 'bold' }}>
-                  {(u.full_name || 'A').charAt(0).toUpperCase()}
-                </div>
-                <div style={{ flex: 1, overflow: 'hidden' }}>
-                  <h4 style={{ margin: 0, fontSize: '14px', color: '#0F172A', whiteSpace: 'nowrap', textOverflow: 'ellipsis', overflow: 'hidden' }}>
-                    {u.full_name || 'Kiritilmagan'}
-                  </h4>
-                  <p style={{ margin: 0, fontSize: '12px', color: 'rgba(15, 23, 42, 0.6)' }}>{u.role}</p>
-                </div>
-              </div>
-            ))}
+            <section className="panel" aria-labelledby="dash-recent">
+              <h2 id="dash-recent" className="t-section panel__head">So‘nggi ro‘yxatdan o‘tganlar</h2>
+              {recentUsers.length === 0 ? (
+                <p className="t-muted">Hali foydalanuvchi yo‘q.</p>
+              ) : (
+                <ul className="list-plain divided">
+                  {recentUsers.map((u) => (
+                    <li key={u.id} className="cluster-between admin-row">
+                      <span className="truncate t-strong">{u.full_name || 'Ism kiritilmagan'}</span>
+                      <span className="cluster t-small t-muted">
+                        {u.role === 'admin' && <span className="tag tag--ink">admin</span>}
+                        {u.created_at ? formatDay(u.created_at, 'uz') : ''}
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </section>
           </div>
         </div>
-      </div>
+      )}
     </div>
   );
 }
