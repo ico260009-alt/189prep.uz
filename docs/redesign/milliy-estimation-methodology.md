@@ -1,6 +1,6 @@
 # Milliy sertifikat: proposed score estimation methodology
 
-**Status:** proposal for your approval. Only the labelling (section 5) is implemented. The migration in [proposals/006_session_score_scale.proposed.sql](./proposals/006_session_score_scale.proposed.sql) is **not applied**, and no historical record has been changed or backfilled.
+**Status:** proposal for your approval. Only the labelling (section 5) is implemented. The migration in [proposals/007_session_score_scale.proposed.sql](./proposals/007_session_score_scale.proposed.sql) is **not applied**, and no historical record has been changed or backfilled.
 
 ## 1. What the official score is
 
@@ -53,7 +53,7 @@ You need to choose the weight `w`. Two possible bases:
 
 ### Step 5. Storage, once you approve
 
-New sessions store `max_score`, `scaled_score` and `score_scale = 'milliy75_linear'` next to the unchanged raw `score`, as in proposal 006. Historical sessions get those fields only if you approve the backfill. Backfilled rows are marked `score_source = 'backfill_current_questions'`.
+New sessions store `max_score`, `scaled_score` and `score_scale = 'milliy75_linear'` next to the unchanged raw `score`, as in proposal 007. Historical sessions get those fields only if you approve the backfill. Backfilled rows are marked `score_source = 'backfill_current_questions'`.
 
 ## 3. Defect found while writing this: essay blend mixes scales
 
@@ -84,7 +84,7 @@ Here `test_estimate` is out of 75 and `essay` is out of 24. A student with a per
 |---|---|
 | Results page (`ScoreReportModal.jsx`) | Milliy level titles read "TAXMINIY … DARAJA". The score reads "/ 75 TAXMINIY BALL". A note says it is not an official UZBMB score, that it is a linear calculation, and that the official score uses the Rasch model. |
 | Certificate (`CertificateModal.jsx`) | "OVERALL SCORE" is now "ESTIMATED SCORE". The fabricated "PERCENTILE" (TOP 1 % … TOP 50 %, derived only from the grade) is replaced by "SCORE TYPE: ESTIMATE". The footer explains the linear estimate and the Rasch model. |
-| Mocks list (`MocksView.jsx`) | Stored Milliy scores are labelled "xom ball" / "первичных баллов" (raw points). The certificate opened from the list no longer shows raw points as "x / 75" with a grade computed from that. It shows "RAW POINTS" and no grade, because the paper's maximum isn't known there until proposal 006 is applied. |
+| Mocks list (`MocksView.jsx`) | Stored Milliy scores are labelled "xom ball" / "первичных баллов" (raw points). The certificate opened from the list no longer shows raw points as "x / 75" with a grade computed from that. It shows "RAW POINTS" and no grade, because the paper's maximum isn't known there until proposal 007 is applied. |
 
 **Regression tests:** `tests/unit/client-fixes.test.js` ("Milliy results are labelled as estimates"). Three of these tests fail against the previous code and all pass now.
 
@@ -92,5 +92,5 @@ Here `test_estimate` is out of 75 and `essay` is out of 24. A student with a per
 
 1. **Approve the linear estimate** (section 2) as the platform's Milliy estimate, with the limitations in section 4 shown to users.
 2. **Choose the essay weight `w`**, so the scale-mixing defect in section 3 can be fixed.
-3. **Approve proposal 006** for new sessions, then separately decide whether to **backfill** historical sessions as marked reconstructions.
+3. **Approve proposal 007** for new sessions, then separately decide whether to **backfill** historical sessions as marked reconstructions.
 4. **The certificate itself:** keep the downloadable "MOCK NATIONAL CERTIFICATE" with its random certificate ID, or simplify it to a result summary. Even with the disclaimers, a certificate-styled image can be mistaken for an official document.

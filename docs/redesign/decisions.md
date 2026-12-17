@@ -110,7 +110,7 @@ The proposal never modifies `test_sessions.score`; it keeps meaning "raw points 
 - **New sessions** would get the fields at submission (server change: `finalize_exam_submission` takes `max_score` and `scaled_score`).
 - **Readers** use a `test_session_display_scores` view (`coalesce(scaled_score, score)`). Old rows, other exam systems and old clients keep working unchanged.
 
-The proposed SQL is in [proposals/006_session_score_scale.proposed.sql](./proposals/006_session_score_scale.proposed.sql), deliberately outside `supabase/migrations/`. It was run on a local copy of the schema (migrations 001–005) with sample sessions:
+The proposed SQL is in [proposals/007_session_score_scale.proposed.sql](./proposals/007_session_score_scale.proposed.sql), deliberately outside `supabase/migrations/`. It was run on a local copy of the schema (migrations 001–005) with sample sessions:
 
 | Check | Result |
 |---|---|
@@ -375,13 +375,54 @@ Each variable should exist for the **Production** environment only, or have sepa
 
 ---
 
+## Renewal policy (approved December 2026)
+
+**Status:** implemented and tested. Migration `006_subscription_renewals.sql` is **not applied**. Nothing deployed.
+
+### Rules
+
+| Situation when the admin processes the payment | New term starts | Example (1 month) |
+|---|---|---|
+| Active Pro (or legacy Plus): expiry later than now | At the current expiry | Active until 31 Jan 15:00 → until 28 Feb 15:00 |
+| Expired | Now (when the admin processes it) | Expired 1 Nov, renewed 17 Dec 14:00 → until 17 Jan 14:00 |
+| Never subscribed | Now (activation) | Same as expired |
+
+- **Calendar months, not 30 or 90 days.** The day of the month is kept. It is clamped to the last day of a shorter month: 31 January + 1 month = 28 or 29 February. 30 November + 3 months = 28 February.
+- **Tashkent time.** Month arithmetic runs in Asia/Tashkent (UTC+5, no daylight saving). A renewal processed at 01:00 on 1 May in Tashkent counts from 1 May, not from 30 April UTC. The result does not depend on the database session's time zone.
+- **Boundary.** An expiry exactly equal to "now" counts as expired, the same rule as access checks (`expiry > now`).
+- **Suspension** does not shorten a paid term. A suspended user with time left is extended from their expiry; suspension still blocks access separately.
+- **Legacy Plus** is extended the same way and stored as `pro` from then on.
+
+### Implementation
+
+| Part | What it does |
+|---|---|
+| `supabase/migrations/006_subscription_renewals.sql` | `admin_renew_subscription(user, months, request_id, allow_recent)`: admin-only, `SECURITY DEFINER`. It locks the profile row, applies the rules, writes the `subscription_renewals` ledger (previous tier and expiry, basis, start, new expiry, admin, time) and updates the profile in one transaction. The ledger is readable by admins only. Nobody can write it directly. |
+| Duplicate protection | Each renewal carries a request id generated when the admin opens the user. A double click or a network retry re-sends the same id, and the database returns the first result without extending again. A **different** renewal of the same user within 10 minutes is refused until the admin confirms. Two admins renewing at once are serialised by the row lock. The button also ignores clicks while a save is in flight. |
+| `shared/subscriptionRenewal.js` | The same rule in JavaScript. It is used for the admin preview and the plan expiry, and is tested to match the SQL to the millisecond. |
+| Admin → Users → user → "Obunani Boshqarish" | No action is preselected, so saving never renews by accident. The choices are "Pro — 1 oy", "Pro — 3 oy", "Bepul ta'rifga o'tkazish" and "Muddatni qo'lda tuzatish". Renewals show the computed new expiry before saving. A manual correction sets "valid through the end of that day, Tashkent time". Dates are shown in Tashkent time. |
+
+Manual correction and downgrade to Free still write the profile directly, as before, and are not recorded in the ledger. They are for fixing mistakes and compensation, not for payments.
+
+### Tests
+
+- Unit (`tests/unit/subscription-renewal.test.js`, 15 tests): active, legacy Plus, suspended, expired and new subscriptions; the expiry boundary; month lengths, leap year, year end, end-of-month clamping and Tashkent day boundaries; the admin screen wiring. Four of these fail against the previous code: it used JavaScript `setMonth`, which turns 31 January + 1 month into 3 March.
+- Database (`tests/db/renewal.test.js`, 11 tests), against migrations 001–006: the same three cases plus legacy Plus; the same request id applied once; a request id can't be reused for another user or term; the 10-minute confirmation; only 1 or 3 months accepted; students and anonymous users cannot renew, read or write the ledger; SQL and JS agree on the boundary dates; independence from the session time zone.
+- Browser (`tests/e2e/verify_fixes.py`, 5 checks): nothing preselected; the preview extends from the expiry with clamping; a double click sends one request; the request carries a request id; the 10-minute confirmation retries with the same id.
+
+### Before deploying
+
+Apply migration 006 together with 003–005. Without it, the admin renewal button returns "function not found". Existing subscriptions are not changed by the migration.
+
+---
+
 ## Approved decisions: outcome (December 2026)
 
 You approved five decisions. Nothing has been deployed. No migration has been applied, no legal document published and no stored exam result changed.
 
 | # | Decision | Done | Evidence |
 |---|---|---|---|
-| 1 | Legal documents reflect manual Telegram payment; privacy policy discloses processors | Drafts for review in [legal/](./legal/README.md): uz and ru public offer, uz and ru privacy policy, plus a change table and 14 placeholders. `LegalPage.jsx` is unchanged. | Every disclosure checked against the code (AI request payloads, auth providers, tables, localStorage keys) |
+| 1 | Legal documents reflect manual Telegram payment; privacy policy discloses processors | Drafts for review in [legal/](./legal/README.md): uz and ru public offer, uz and ru privacy policy, plus a change table and 13 placeholders. `LegalPage.jsx` is unchanged. | Every disclosure checked against the code (AI request payloads, auth providers, tables, localStorage keys) |
 | 2 | Milliy shown as estimates; raw scores preserved; no migration or backfill | Results page, certificate and mocks list relabelled. The fabricated percentile is removed. List certificate no longer shows raw points as "x / 75". Methodology and limitations in [milliy-estimation-methodology.md](./milliy-estimation-methodology.md). | 4 new unit tests (3 fail on the old code); stored data untouched |
 | 3 | Remove the misleading claims | 24/7 mentor, personal mentor, weekly report, leaderboard, guarantee / "100% imtiyoz" and "1 free simulation" wording removed. The unrendered Leaderboard and Analytics pages and the unused fake leaderboard and testimonial data were deleted. | Unit test scans `src` (admin excluded) for each claim |
 | 4 | Option A: Free, Pro 1 month, Pro 3 months, identical features | Single source `src/data/plans.js`, used by the landing page, the in-app pricing page and the admin plan picker. Legacy `plus` users keep access and are shown as "Pro (eski Plus)". No DB change: both durations store tier `pro`. | 6 unit tests; prices 99,000 UZS (1 month) and 199,000 UZS (3 months), confirmed by you |
@@ -415,29 +456,29 @@ Regression: `npm test` 154/154 (unit, API, local Postgres), `vite build` OK, bro
 | 1, 3, 4, 7 | Investigation and documentation complete | This document |
 | 3, 4, 6 | Approved decisions implemented: claims removed, Free / Pro 1 month / Pro 3 months, unused packages removed | [Approved decisions: outcome](#approved-decisions-outcome-december-2026) |
 | 1, 2 | Legal drafts and Milliy methodology ready for review; Milliy labelled as estimates | Same |
+| — | Renewal policy: active subscriptions extend from expiry, calendar months, duplicate-safe (migration 006, not applied) | [Renewal policy](#renewal-policy-approved-december-2026); 15 unit, 11 DB and 5 browser tests |
 
 ### Requires your approval (nothing changed)
 
-Prices were confirmed: 99,000 UZS for 1 month and 199,000 UZS for 3 months.
+Prices were confirmed: 99,000 UZS for 1 month and 199,000 UZS for 3 months. The renewal policy was approved and implemented: see [Renewal policy](#renewal-policy-approved-december-2026).
 
-1. **Renewal:** the admin plan picker counts a new term from today. Decide whether a renewal should extend from the current expiry. The offer drafts leave this as a placeholder.
-2. **Legal drafts:** review with counsel and fill the 14 placeholders in [legal/README.md](./legal/README.md). These include the seller's identity, refunds, retention periods and the data-localisation check. Then approve publishing, which replaces the strings in `LegalPage.jsx`.
-3. **Milliy:**
+1. **Legal drafts:** review with counsel and fill the 13 placeholders in [legal/README.md](./legal/README.md). These include the seller's identity, refunds, retention periods and the data-localisation check. Then approve publishing, which replaces the strings in `LegalPage.jsx`.
+2. **Milliy:**
    - approve the linear estimate;
    - choose the essay weight, which fixes the scale-mixing defect;
-   - approve proposal 006 for new sessions;
+   - approve proposal 007 for new sessions;
    - separately, decide whether to backfill history;
    - keep or simplify the certificate image.
-4. **Remaining marketing claims** listed under "Found while doing this" above.
-5. **Optional:** normalise legacy `plus` rows to `pro` in the database. This is not needed for access.
-6. **Realtime Authorization** (item 5): optional.
-7. **KaTeX 0.19 upgrade** (last low advisory) and `vite-plugin-pwa` 1.x: at the start of the redesign, with visual checks.
+3. **Remaining marketing claims** listed under "Found while doing this" above.
+4. **Optional:** normalise legacy `plus` rows to `pro` in the database. This is not needed for access.
+5. **Realtime Authorization** (item 5): optional.
+6. **KaTeX 0.19 upgrade** (last low advisory) and `vite-plugin-pwa` 1.x: at the start of the redesign, with visual checks.
 
 ### Blocked by external configuration
 
 | What | Where | Who |
 |---|---|---|
-| Apply migrations **003, 004, 005** (staging first; production may differ from `001`) | Supabase SQL editor or CLI | You or the DB owner |
+| Apply migrations **003, 004, 005, 006** (staging first; production may differ from `001`) | Supabase SQL editor or CLI | You or the DB owner |
 | `TELEGRAM_BOT_TOKEN`, `VITE_TELEGRAM_BOT_USERNAME`, `SUPABASE_SECRET_KEY`, `ALLOWED_ORIGIN` set for Production | Vercel → Project → Settings → Environment Variables | You |
 | Bot domain `/setdomain` → `189prep.uz`; username matches | BotFather | Bot owner |
 | Email provider enabled | Supabase → Authentication → Providers | You |

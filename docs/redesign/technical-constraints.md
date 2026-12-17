@@ -62,7 +62,7 @@ Cross-cutting server behaviour:
 
 ## 4. Database (Supabase Postgres)
 
-Schema: `supabase/migrations/001_full_schema.sql` (+ `002`, `003_security_entitlements.sql`, `004_exam_submission.sql`, `005_presence_heartbeat.sql`). **003–005 must be applied before the matching server and client are deployed.** A proposed, not applied, score-scale migration is in `docs/redesign/proposals/`.
+Schema: `supabase/migrations/001_full_schema.sql` (+ `002`, `003_security_entitlements.sql`, `004_exam_submission.sql`, `005_presence_heartbeat.sql`, `006_subscription_renewals.sql`). **003–006 must be applied before the matching server and client are deployed.** The admin renewal button calls `admin_renew_subscription()` from 006. A proposed, not applied, score-scale migration is in `docs/redesign/proposals/`.
 
 **Tables:**
 - **profiles:**

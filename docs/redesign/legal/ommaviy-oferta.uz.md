@@ -47,9 +47,16 @@ Ikkala muddatdagi imkoniyatlar bir xil, faqat muddati va narxi farq qiladi. Pro 
 
 4.3. Ijrochi to'lovni tekshirib, Foydalanuvchi akkauntida Pro obunasini qo'lda faollashtiradi. Faollashtirish muddati: to'lov tasdiqlangandan keyin [muddat, masalan, ish vaqtida N soat ichida].
 
-4.4. Obuna muddati **faollashtirilgan kundan boshlab** kalendar oylar bilan hisoblanadi: 1 yoki 3 oy. Muddat tugagach, pullik imkoniyatlar avtomatik ravishda yopiladi. Obuna avtomatik uzaytirilmaydi va hech qanday to'lov avtomatik yechilmaydi.
+4.4. Obuna muddati kalendar oylar bilan hisoblanadi: 1 yoki 3 oy. Muddat 30 yoki 90 kun emas. Oyning kuni saqlanadi. Keyingi oyda bunday kun bo'lmasa, muddat o'sha oyning oxirgi kunida tugaydi (masalan, 31-yanvardan 1 oy — 28 yoki 29-fevralgacha). Sana va vaqt Toshkent vaqti bo'yicha hisoblanadi.
 
-4.5. Amaldagi obuna tugashidan oldin uzaytirilsa, yangi muddat qanday hisoblanishi: [aniqlashtiring: faollashtirish kunidan yoki joriy muddat tugagan kundan].
+4.5. Yangi muddat qachondan boshlanadi:
+- **Obuna faol bo'lsa** (muddati hali tugamagan): yangi muddat joriy muddat tugagan paytdan qo'shiladi. Qolgan kunlar yo'qolmaydi.
+- **Obuna muddati tugagan bo'lsa:** yangi muddat Ijrochi to'lovni qayta ishlab, obunani faollashtirgan paytdan boshlanadi.
+- **Avval obuna bo'lmagan bo'lsa:** muddat faollashtirilgan paytdan boshlanadi.
+
+4.6. Muddat tugagach, pullik imkoniyatlar avtomatik ravishda yopiladi. Obuna avtomatik uzaytirilmaydi va hech qanday to'lov avtomatik yechilmaydi.
+
+4.7. Bitta to'lov bitta muddat uchun bir marta hisobga olinadi. Ijrochi takroriy faollashtirishning oldini oladi.
 
 ## 5. Qaytarish shartlari
 
