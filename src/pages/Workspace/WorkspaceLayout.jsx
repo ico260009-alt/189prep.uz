@@ -8,7 +8,6 @@ import { supabase } from '../../lib/supabase';
 import Wordmark from '../../components/ui/Wordmark';
 import LangSwitch from '../../components/ui/LangSwitch';
 import { LoadingState } from '../../components/ui/States';
-import './Workspace.css';
 
 // Each view loads on first visit: the dashboard does not pay for the charts of Progress.
 const DashboardView = lazy(() => import('./views/DashboardView'));

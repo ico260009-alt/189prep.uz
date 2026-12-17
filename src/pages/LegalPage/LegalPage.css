@@ -1,125 +1,13 @@
-.legal-page-container {
-  min-height: 100vh;
-  background-color: #F8FAFC;
-  display: flex;
-  flex-direction: column;
-}
+/* Hallmark · shape: long document · theme: Coral · legal: one measure of text on paper, the wordmark and a way back · v2.0.0
+ * critique: P4 H4 E4 S4 R4 V4 · weakest: H, the documents' own headings are uppercase in the source text */
 
-.legal-header {
-  background-color: #FFFFFF;
-  border-bottom: 1px solid #E2E8F0;
-  padding: 16px 0;
-  position: sticky;
-  top: 0;
-  z-index: 50;
-}
-
-.legal-back-btn {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  background: transparent;
-  border: none;
-  color: #334155;
-  font-weight: 600;
-  font-size: 16px;
-  cursor: pointer;
-  padding: 8px 16px;
-  border-radius: 8px;
-  transition: all 0.2s;
-  margin-left: -16px;
-}
-
-.legal-back-btn:hover {
-  background: #F1F5F9;
-  color: #0F172A;
-}
-
-.legal-content {
-  flex: 1;
-  padding: 48px 0 64px;
-}
-
-.legal-text-wrapper {
-  background: #FFFFFF;
-  border: 1px solid #E2E8F0;
-  border-radius: 16px;
-  padding: 48px;
-  box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.05);
-}
-
-.legal-text-wrapper h1 {
-  font-size: 32px;
-  color: #0F172A;
-  margin-top: 0;
-  margin-bottom: 32px;
-  font-weight: 800;
-  letter-spacing: -0.5px;
-  border-bottom: 2px solid #F1F5F9;
-  padding-bottom: 24px;
-}
-
-.legal-text-wrapper h2 {
-  font-size: 20px;
-  color: #1E293B;
-  margin-top: 32px;
-  margin-bottom: 16px;
-  font-weight: 700;
-}
-
-.legal-text-wrapper p {
-  font-size: 16px;
-  color: #475569;
-  line-height: 1.7;
-  margin-bottom: 16px;
-}
-
-.legal-text-wrapper ul {
-  list-style-type: none;
-  padding-left: 0;
-  margin-bottom: 24px;
-}
-
-.legal-text-wrapper li {
-  font-size: 16px;
-  color: #475569;
-  line-height: 1.7;
-  margin-bottom: 12px;
-  padding-left: 24px;
-  position: relative;
-}
-
-.legal-text-wrapper li::before {
-  content: "•";
-  color: #2563EB;
-  font-weight: bold;
-  position: absolute;
-  left: 8px;
-  top: 0;
-}
-
-.legal-text-wrapper li strong {
-  color: #0F172A;
-  font-weight: 600;
-}
-
-@media (max-width: 768px) {
-  .legal-content {
-    padding: 24px 0 48px;
-  }
-  
-  .legal-text-wrapper {
-    padding: 24px;
-    border-radius: 12px;
-  }
-  
-  .legal-text-wrapper h1 {
-    font-size: 24px;
-    padding-bottom: 16px;
-    margin-bottom: 24px;
-  }
-  
-  .legal-text-wrapper h2 {
-    font-size: 18px;
-  }
-}
+.legal { min-height: 100dvh; background: var(--color-paper); }
+.legal__bar { position: sticky; top: 0; z-index: var(--z-sticky-nav); display: flex; justify-content: space-between; align-items: center; gap: var(--space-md); min-height: var(--topbar-h); padding: var(--space-xs) var(--space-lg); background: var(--color-paper); border-bottom: var(--rule-hair) solid var(--color-rule); }
+.legal__body { padding: var(--space-2xl) var(--space-lg) var(--space-3xl); }
+.legal__text { margin-inline: auto; color: var(--color-ink-2); overflow-wrap: break-word; }
+.legal__text h1 { font-size: var(--text-page); line-height: 1.15; color: var(--color-ink); letter-spacing: var(--tracking-display); font-weight: 600; }
+.legal__text h2 { font-size: var(--text-lg); color: var(--color-ink); font-weight: 600; margin-top: var(--space-xl); }
+.legal__text ul { padding-left: var(--space-lg); }
+.legal__text li + li { margin-top: var(--space-2xs); }
+.legal__text strong { color: var(--color-ink); }
+@media (max-width: 40rem) { .legal__bar { padding-inline: var(--space-md); } .legal__body { padding: var(--space-xl) var(--space-md) var(--space-2xl); } }

@@ -1,6 +1,5 @@
 import React, { useRef, useState, useEffect } from 'react';
 import { Download } from 'lucide-react';
-import html2canvas from 'html2canvas';
 import Modal from '../ui/Modal';
 import './Certificate.css';
 
@@ -41,6 +40,7 @@ export default function CertificateModal({ isOpen, onClose, result, user, grade 
     try {
       roots.forEach(el => { el.style.backgroundColor = bg; });
       node.style.transform = 'scale(1)';
+      const { default: html2canvas } = await import('html2canvas');
       const canvas = await html2canvas(node, { scale: 2, useCORS: true, backgroundColor: bg });
       const link = document.createElement('a');
       link.download = `189prep_natija_${(user?.full_name || 'student').replace(/\s+/g, '_')}.png`;

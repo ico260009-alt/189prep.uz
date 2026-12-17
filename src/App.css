@@ -1,7 +1,0 @@
-/* Clean App container styles */
-.app-container {
-  min-height: 100vh;
-  display: flex;
-  flex-direction: column;
-  justify-content: space-between;
-}

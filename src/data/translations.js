@@ -53,7 +53,7 @@ export const TRANSLATIONS = {
     how: {
       title: 'Bir mock, boshidan oxirigacha',
       steps: [
-        { title: 'Vaqt imtihondagidek ketadi', body: 'Taymer to‘xtamaydi. Savollar orasida erkin o‘ting, shubhali savolni belgilab qo‘ying.' },
+        { title: 'Vaqt imtihondagidek ketadi', body: 'Taymer ishlab turadi, pauza ikki martagacha va jami 5 daqiqa. Savollar orasida erkin o‘ting, shubhali savolni belgilab qo‘ying.' },
         { title: 'Javoblar serverda tekshiriladi', body: 'To‘g‘ri javoblar test davomida brauzerga yuborilmaydi. Ball topshirgandan keyin hisoblanadi.' },
         { title: 'Har bir xato izoh bilan', body: 'Natijada to‘g‘ri javob va izoh ko‘rinadi. Xatolarni keyin alohida qayta ishlaysiz.' },
         { title: 'AI ustoz va esse tekshiruvi', body: 'Pro obunada savol bo‘yicha AI ustozdan so‘raysiz va esseni mezonlar asosida tekshirasiz. AI bahosi taxminiy.' },
@@ -138,7 +138,7 @@ export const TRANSLATIONS = {
     how: {
       title: 'Один пробный тест от начала до конца',
       steps: [
-        { title: 'Время идёт как на экзамене', body: 'Таймер не останавливается. Переходите между вопросами свободно, отмечайте сомнительные.' },
+        { title: 'Время идёт как на экзамене', body: 'Таймер идёт; паузу можно взять до двух раз, всего на 5 минут. Переходите между вопросами свободно, отмечайте сомнительные.' },
         { title: 'Ответы проверяются на сервере', body: 'Правильные ответы не передаются в браузер во время теста. Балл считается после сдачи.' },
         { title: 'Каждая ошибка с пояснением', body: 'В результате видны правильный ответ и пояснение. Ошибки можно потом прорешать отдельно.' },
         { title: 'ИИ-репетитор и проверка эссе', body: 'С подпиской Pro спрашивайте ИИ-репетитора по вопросу и проверяйте эссе по критериям. Оценка ИИ приблизительная.' },

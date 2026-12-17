@@ -1,18 +1,20 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, lazy, Suspense } from 'react';
 import { Routes, Route, Navigate, useNavigate, useLocation } from 'react-router-dom';
-import './App.css';
 import Navbar from './components/layout/Navbar';
 import LandingPage from './pages/LandingPage/LandingPage';
 import Footer from './components/layout/Footer';
-import AuthPage from './pages/AuthPage/AuthPage';
-import ResetPasswordView from './pages/AuthPage/ResetPasswordView';
-import WorkspaceLayout from './pages/Workspace/WorkspaceLayout';
-import AdminLayout from './pages/Admin/AdminLayout';
-import ExamLayout from './pages/ExamArena/ExamLayout';
-import PracticeLayout from './pages/PracticeArena/PracticeLayout';
-import LegalPage from './pages/LegalPage/LegalPage';
-import NotFoundPage from './pages/NotFoundPage';
-import ScoreReportModal from './components/exam/ScoreReportModal';
+import { LoadingState } from './components/ui/States';
+
+// The landing page ships in the entry chunk; every other screen loads on demand.
+const AuthPage = lazy(() => import('./pages/AuthPage/AuthPage'));
+const ResetPasswordView = lazy(() => import('./pages/AuthPage/ResetPasswordView'));
+const WorkspaceLayout = lazy(() => import('./pages/Workspace/WorkspaceLayout'));
+const AdminLayout = lazy(() => import('./pages/Admin/AdminLayout'));
+const ExamLayout = lazy(() => import('./pages/ExamArena/ExamLayout'));
+const PracticeLayout = lazy(() => import('./pages/PracticeArena/PracticeLayout'));
+const LegalPage = lazy(() => import('./pages/LegalPage/LegalPage'));
+const NotFoundPage = lazy(() => import('./pages/NotFoundPage'));
+const ScoreReportModal = lazy(() => import('./components/exam/ScoreReportModal'));
 import { supabase } from './lib/supabase';
 import { buildPresenceKey, buildPresencePayload, startPresenceHeartbeat } from './lib/presence';
 
@@ -56,14 +58,14 @@ function clearAllExamLocalCaches() {
 /** Redirects to /login if not authenticated (saves the intended path for redirect-back) */
 function PrivateRoute({ user, isInitializing, children }) {
   const location = useLocation();
-  if (isInitializing) return <div style={{ height: '100vh', background: 'var(--bg-page)' }} />;
+  if (isInitializing) return <div className="page-state" aria-busy="true" />;
   if (!user) return <Navigate to="/login" state={{ from: location }} replace />;
   return children;
 }
 
 /** Redirects non-admins to 404 */
 function AdminRoute({ user, isAdmin, isInitializing, children }) {
-  if (isInitializing) return <div style={{ height: '100vh', background: 'var(--bg-page)' }} />;
+  if (isInitializing) return <div className="page-state" aria-busy="true" />;
   if (!user) return <Navigate to="/login" replace />;
   if (!isAdmin) return <Navigate to="/404" replace />;
   return children;
@@ -85,7 +87,7 @@ function ExamRoute({ user, isInitializing, children }) {
   // Read from sessionStorage directly — React state may not have flushed yet
   // when this component first renders after navigate('/exam') is called.
   const examConfig = ssGet(SESSION_EXAM_CONFIG_KEY);
-  if (isInitializing) return <div style={{ height: '100vh', background: 'var(--bg-page)' }} />;
+  if (isInitializing) return <div className="page-state" aria-busy="true" />;
   if (!user) return <Navigate to="/login" state={{ from: location }} replace />;
   if (!examConfig) return <Navigate to="/mocks" replace />;
   return children;
@@ -99,7 +101,7 @@ function ExamRoute({ user, isInitializing, children }) {
 function ExamResultsRoute({ user, isInitializing, children }) {
   const location = useLocation();
   const hasResult = !!ssGet(SESSION_EXAM_RESULT_KEY);
-  if (isInitializing) return <div style={{ height: '100vh', background: 'var(--bg-page)' }} />;
+  if (isInitializing) return <div className="page-state" aria-busy="true" />;
   if (!user) return <Navigate to="/login" state={{ from: location }} replace />;
   if (!hasResult) return <Navigate to="/mocks" replace />;
   return children;
@@ -107,7 +109,7 @@ function ExamResultsRoute({ user, isInitializing, children }) {
 
 /** Redirects already-authenticated users away from /login */
 function GuestRoute({ user, isInitializing, children }) {
-  if (isInitializing) return <div style={{ height: '100vh', background: 'var(--bg-page)' }} />;
+  if (isInitializing) return <div className="page-state" aria-busy="true" />;
   if (user) return <Navigate to="/dashboard" replace />;
   return children;
 }
@@ -369,17 +371,18 @@ export default function App() {
   // ── Routes ────────────────────────────────────────────────────────────────────
 
   return (
+    <Suspense fallback={<div className="page-state"><LoadingState /></div>}>
     <Routes>
       {/* ── Public ─────────────────────────────────────── */}
       <Route
         path="/"
         element={
           isInitializing
-            ? <div style={{ height: '100vh', background: 'var(--bg-page)' }} />
+            ? <div className="page-state" aria-busy="true" />
             : user
               ? <Navigate to="/dashboard" replace />
               : (
-                <div className="app-container">
+                <div className="site">
                   <div>
                     <Navbar lang={lang} setLang={setLang} onStartTest={() => navigate('/login')} />
                     <main>
@@ -417,7 +420,7 @@ export default function App() {
 
       <Route
         path="/legal/:type"
-        element={<LegalPage onBack={() => navigate(-1)} />}
+        element={<LegalPage onBack={() => (window.history.length > 1 ? navigate(-1) : navigate('/'))} />}
       />
 
       {/* ── Protected: Workspace tabs ───────────────────── */}
@@ -524,5 +527,6 @@ export default function App() {
       <Route path="/404" element={<NotFoundPage />} />
       <Route path="*" element={<Navigate to="/404" replace />} />
     </Routes>
+    </Suspense>
   );
 }

@@ -56,7 +56,8 @@ RESULT = {
 }
 
 ROUTES = ["/", "/login", "/dashboard", "/mocks", "/progress", "/mistakes", "/bookmarks", "/ai-tutor",
-          "/essay-review", "/pricing", "/profile", "/custom-test", "/exam/results"]
+          "/essay-review", "/pricing", "/profile", "/custom-test", "/exam/results",
+          "/legal/privacy", "/legal/offer", "/no-such-page"]
 SIZES = [(1440, 900), (768, 1024), (375, 812)]
 
 if __name__ == "__main__":
@@ -67,7 +68,7 @@ if __name__ == "__main__":
         browser = p.chromium.launch()
         for route in routes:
             for w, h in SIZES:
-                logged_out = route in ("/", "/login")
+                logged_out = route in ("/", "/login") or route.startswith("/legal") or route == "/no-such-page"
                 ctx = browser.new_context(viewport={"width": w, "height": h}) if logged_out else vf.new_context(browser, overrides())
                 if not logged_out:
                     ctx.set_default_timeout(15000)

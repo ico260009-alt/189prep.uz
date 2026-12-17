@@ -1,5 +1,6 @@
 import React, { useEffect } from 'react';
 import { ArrowLeft } from 'lucide-react';
+import Wordmark from '../../components/ui/Wordmark';
 import './LegalPage.css';
 
 const PRIVACY_POLICY = `
@@ -129,19 +130,18 @@ export default function LegalPage({ type: typeProp, onBack }) {
   }, [type]);
 
   return (
-    <div className="legal-page-container">
-      <div className="legal-header">
-        <div className="container">
-          <button className="legal-back-btn" onClick={onBack}>
-            <ArrowLeft size={20} /> Ortga qaytish
-          </button>
-        </div>
-      </div>
-      <div className="legal-content">
-        <div className="container legal-text-wrapper">
+    <div className="legal">
+      <header className="legal__bar">
+        <Wordmark href="/" />
+        <button type="button" className="btn btn--ghost btn--sm" onClick={onBack}>
+          <ArrowLeft size={16} aria-hidden="true" /> Ortga qaytish
+        </button>
+      </header>
+      <main className="legal__body">
+        <article className="prose legal__text">
           <ReactMarkdown>{content}</ReactMarkdown>
-        </div>
-      </div>
+        </article>
+      </main>
     </div>
   );
 }
