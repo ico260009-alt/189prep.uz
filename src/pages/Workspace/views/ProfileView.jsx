@@ -1,8 +1,9 @@
 import React, { useState, useEffect } from 'react';
 import { User, Mail, Phone, Target, GraduationCap, Lock, Save, Loader2, AlertTriangle, Calendar } from 'lucide-react';
 import { supabase } from '../../../lib/supabase';
+import { buildProfileRpcArgs, profileFieldsFromSave, describeProfileSaveError } from '../../../lib/profileForm';
 
-export default function ProfileView({ lang, user, isAdmin }) {
+export default function ProfileView({ lang, user, isAdmin, onProfileUpdated }) {
   const [loading, setLoading] = useState(false);
   const [fetching, setFetching] = useState(true);
   const [successMsg, setSuccessMsg] = useState('');
@@ -63,37 +64,27 @@ export default function ProfileView({ lang, user, isAdmin }) {
     setLoading(true);
     setSuccessMsg('');
     try {
-      // Clean up inputs to match SQL validation
-      const cleanPhone = formData.phone ? formData.phone.replace(/[\s-]/g, '') : null;
-      // If phone is just "+", treat as null
-      const finalPhone = (cleanPhone === '+' || cleanPhone === '') ? null : cleanPhone;
-
-      const { error, data } = await supabase.rpc('update_my_profile', {
-        p_full_name: formData.fullName?.trim() || null,
-        p_phone: finalPhone,
-        p_target_score: formData.targetScore?.trim() || null,
-        p_target_university: formData.targetUniversity?.trim() || null,
-        p_exam_date: formData.examDate || null
-      });
+      // Inputs are cleaned to match the SQL validation (see lib/profileForm.js)
+      const args = buildProfileRpcArgs(formData);
+      const { error, data } = await supabase.rpc('update_my_profile', args);
 
       if (error) {
         console.error('Supabase RPC error details:', error);
         throw error;
       }
-      
-      onUpdateProfile({ 
-        ...user, 
-        full_name: formData.fullName,
-        phone: formData.phone,
-        target_score: formData.targetScore,
-        target_university: formData.targetUniversity
-      });
-      
+
+      // Saved. Previously this called a callback that was never defined, which threw a
+      // ReferenceError AFTER the save and made every successful save show an error alert.
       setSuccessMsg(lang === 'uz' ? 'Ma\'lumotlar saqlandi!' : 'Данные сохранены!');
       setTimeout(() => setSuccessMsg(''), 3000);
+      try {
+        onProfileUpdated?.(profileFieldsFromSave(data, args));
+      } catch (syncError) {
+        console.error('Profile saved, but refreshing the app state failed:', syncError);
+      }
     } catch (error) {
       console.error('Error saving profile:', error);
-      alert(lang === 'uz' ? `Xatolik yuz berdi: ${error.message || 'Iltimos qayta urinib ko\'ring'}` : `Произошла ошибка: ${error.message}`);
+      alert(describeProfileSaveError(error, lang));
     } finally {
       setLoading(false);
     }

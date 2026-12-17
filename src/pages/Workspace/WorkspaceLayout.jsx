@@ -55,7 +55,7 @@ import EssayReviewView from './views/EssayReviewView';
 import { supabase } from '../../lib/supabase';
 import './Workspace.css';
 
-export default function WorkspaceLayout({ user, lang, setLang, onLogout, isAdmin, onEnterAdmin, onStartExam, onStartMistakeRetry, onStartCustomExam, initialView }) {
+export default function WorkspaceLayout({ user, lang, setLang, onLogout, isAdmin, onEnterAdmin, onStartExam, onStartMistakeRetry, onStartCustomExam, onProfileUpdated, initialView }) {
   const navigate = useNavigate();
   // activeView is always derived from the URL (initialView prop), not localStorage.
   // When a sidebar button is clicked, we navigate to the new URL which re-renders
@@ -197,7 +197,7 @@ export default function WorkspaceLayout({ user, lang, setLang, onLogout, isAdmin
       case 'pricing':
         return <PricingView lang={lang} />;
       case 'profile':
-        return <ProfileView lang={lang} user={user} isAdmin={isAdmin} />;
+        return <ProfileView lang={lang} user={user} isAdmin={isAdmin} onProfileUpdated={onProfileUpdated} />;
       default:
         return <DashboardView lang={lang} user={user} onNavigate={(tab) => navigate(`/${tab}`)} stats={stats} />;
     }

@@ -290,6 +290,12 @@ export default function App() {
     navigate('/', { replace: true });
   };
 
+  // Keeps the signed-in user's display fields (name in the sidebar/greeting, exam date for
+  // the dashboard countdown) in sync after Profile saves.
+  const handleProfileUpdated = (fields) => {
+    setUser(prev => (prev ? { ...prev, ...fields } : prev));
+  };
+
   const handleAuthSuccess = (userData) => {
     setUser(userData);
     // Redirect back to the page the user was trying to visit before login,
@@ -434,6 +440,7 @@ export default function App() {
                 onStartExam={handleStartExam}
                 onStartMistakeRetry={handleStartMistakeRetry}
                 onStartCustomExam={handleStartCustomExam}
+                onProfileUpdated={handleProfileUpdated}
                 initialView={tab}
               />
             </PrivateRoute>
