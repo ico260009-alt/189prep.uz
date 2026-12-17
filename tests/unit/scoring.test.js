@@ -3,7 +3,7 @@ import { test, describe } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   dtmPointsForIndex, questionPoints, gradeQuestion, gradeSubmission, serializeAnswer,
-  scaleToMilliy, onatiliEssayTo75,
+  scaleToMilliy,
 } from '../../lib/scoring.js';
 
 const mcq = (id, correct = 1, extra = {}) => ({ id, test_id: 't1', question_type: 'mcq', options: ['A', 'B', 'C', 'D'], correct_option_index: correct, points: 1, ...extra });
@@ -141,11 +141,4 @@ describe('Milliy sertifikat and essay scales', () => {
     assert.equal(scaleToMilliy(5, 0), 0);
   });
 
-  test('Ona tili essay: 75 - (24 - raw) * 2, clamped', () => {
-    assert.equal(onatiliEssayTo75(24), 75);
-    assert.equal(onatiliEssayTo75(18.5), 64);
-    assert.equal(onatiliEssayTo75(30), 75);
-    assert.equal(onatiliEssayTo75(0), 27);
-    assert.equal(onatiliEssayTo75('x'), null);
-  });
 });

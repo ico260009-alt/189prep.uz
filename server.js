@@ -14,7 +14,7 @@ import { extractGeminiText, extractGroqText } from './lib/aiResponse.js';
 import { ipBlacklistMiddleware } from './lib/ipBlacklist.js';
 import { loadProfileEntitlement, requirePaidSubscription } from './lib/entitlements.js';
 import { verifyTelegramPayload } from './lib/telegramAuth.js';
-import { gradeSubmission, onatiliEssayTo75 } from './lib/scoring.js';
+import { gradeSubmission } from './lib/scoring.js';
 
 dotenv.config({ quiet: true });
 
@@ -1225,19 +1225,18 @@ ${essay}
     const text = extractGroqText(data);
     const jsonResponse = JSON.parse(text);
 
-    // Ona tili score mapping (24 -> 75)
+    // Ona tili: the AI grades out of 24. That is reported as is, as an AI estimate. There
+    // is no published conversion from the essay score to the 75-point certificate scale,
+    // so none is invented here (the old "75 - (24 - raw) * 2" mapping was removed).
     if (essayType === 'onatili' && jsonResponse.score) {
-      // Extract numeric value from "18.5" or "18.5/24"
       const rawMatch = String(jsonResponse.score).match(/([0-9]+[\.,]?[0-9]*)/);
       if (rawMatch) {
         let rawScore = parseFloat(rawMatch[0].replace(',', '.'));
         if (rawScore > 24) rawScore = 24;
-
-        // Formula: 75 - ((24 - rawScore) * 2) - see lib/scoring.js
-        const finalScore = onatiliEssayTo75(rawScore);
-
-        jsonResponse.score = `${finalScore} / 75 ball`;
-        jsonResponse.feedback = `(Aslida ${rawScore}/24 baholangan, tizimga ko'ra ${finalScore} ballga tenglashtirildi)\n\n` + jsonResponse.feedback;
+        if (rawScore < 0) rawScore = 0;
+        jsonResponse.score = `${rawScore} / 24`;
+        jsonResponse.scoreMax = 24;
+        jsonResponse.estimate = true;
       }
     } else if (essayType.startsWith('ielts_') && jsonResponse.score) {
        if (!String(jsonResponse.score).toLowerCase().includes('ielts')) {

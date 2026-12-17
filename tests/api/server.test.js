@@ -189,9 +189,12 @@ describe('/api/grade-essay entitlement (audit I1, E5)', () => {
     assert.equal(r.status, 200, JSON.stringify(r.body));
   });
 
-  test('Ona tili score is mapped from /24 to /75', async () => {
+  test('Ona tili score stays on its own /24 scale and is marked as an estimate', async () => {
     const r = await call('/api/grade-essay', { user: 'pro', body: { essay: 'x'.repeat(100), essayType: 'onatili' } });
-    assert.equal(r.body.score, '63 / 75 ball');
+    assert.match(r.body.score, /^\d+(\.\d+)? \/ 24$/);
+    assert.equal(r.body.scoreMax, 24);
+    assert.equal(r.body.estimate, true);
+    assert.doesNotMatch(JSON.stringify(r.body), /75/);
   });
 
   test('free user gets exactly one grading for the essay in their own exam session', async () => {
