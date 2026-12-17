@@ -275,14 +275,14 @@ describe('Milliy results are labelled as estimates (stored raw scores untouched)
 
   test('the results page marks Milliy levels and the 75-point value as estimates', () => {
     assert.doesNotMatch(report, /title: '[A-C]\+? DARAJA — MILLIY/, 'every Milliy level title is prefixed TAXMINIY');
-    assert.match(report, /TAXMINIY BALL/);
+    assert.match(report, /Taxminiy ball/i);
     assert.match(report, /rasmiy UZBMB/);
     assert.match(report, /Rasch/);
   });
 
   test('the certificate shows an estimate and no fabricated percentile', () => {
     assert.doesNotMatch(cert, /PERCENTILE|TOP 1%/);
-    assert.match(cert, /ESTIMATED SCORE/);
+    assert.match(cert, /Estimated score/);
     assert.match(cert, /official scores are calculated by UZBMB using the Rasch model/);
   });
 

@@ -456,7 +456,7 @@ export default function ExamLayout({ user, testId, customConfig, onExamComplete,
         earnedBall: earned,
         maxBall: max,
         testScore: earned,
-        timeSpent: "A-Level Time"
+        timeSpent: null
       };
       setShowReviewModal(false);
       writeCached(resultKey(examKey), { examResult: resultObj });

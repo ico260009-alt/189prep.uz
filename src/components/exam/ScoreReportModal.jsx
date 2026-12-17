@@ -1,68 +1,84 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import confetti from 'canvas-confetti';
-import { Award, Trophy, CheckCircle2, XCircle, RotateCcw, Share2, BarChart3, Clock, Target, Home, FileCheck } from 'lucide-react';
+import { CheckCircle2, XCircle, RotateCcw, Clock, Home, FileCheck } from 'lucide-react';
 import MathText from '../MathText';
 import CertificateModal from './CertificateModal';
+import './Results.css';
+
+// Milliy grade bands on the 75-point scale (share of the maximum). Shown only as an
+// estimate: official grades come from UZBMB's Rasch scaling across all candidates.
+const MILLIY_BANDS = [
+  [93, 'A+'], [86, 'A'], [80, 'B+'], [73, 'B'], [66, 'C+'], [61, 'C'],
+];
+
+function milliyGrade(ball, maxBall) {
+  const pct = Math.round((ball / maxBall) * 100) || 0;
+  const band = MILLIY_BANDS.find(([min]) => pct >= min);
+  return band ? band[1] : 'Fail';
+}
+
+function isCorrectAnswer(q, userAns) {
+  if (typeof q.is_correct === 'boolean') return q.is_correct;
+  if (q.question_type === 'written') {
+    const given = (userAns || '').toString().trim().toLowerCase();
+    const accepted = (q.correct || q.correct_answer_text || '').toString().trim().toLowerCase()
+      .split(',').map(a => a.trim()).filter(Boolean);
+    return given !== '' && accepted.includes(given);
+  }
+  return userAns === q.correct;
+}
+
+// canvas-confetti only reads #rrggbb, and the tokens are oklch: resolve each token
+// through a 1px canvas to get its sRGB value.
+function tokenHex(name) {
+  const value = getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+  if (!value) return null;
+  const c = document.createElement('canvas');
+  c.width = c.height = 1;
+  const ctx = c.getContext('2d');
+  if (!ctx) return null;
+  ctx.fillStyle = value;
+  ctx.fillRect(0, 0, 1, 1);
+  const [r, g, b] = ctx.getImageData(0, 0, 1, 1).data;
+  return '#' + [r, g, b].map(v => v.toString(16).padStart(2, '0')).join('');
+}
+
+function celebrate() {
+  if (typeof window === 'undefined') return;
+  if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return;
+  try {
+    const colours = ['--color-accent', '--color-board', '--color-paid'].map(tokenHex).filter(Boolean);
+    confetti({ particleCount: 120, spread: 90, origin: { y: 0.4 }, colors: colours.length ? colours : undefined, disableForReducedMotion: true });
+  } catch { /* decoration only */ }
+}
+
+const fmt1 = (n) => (Math.round(n * 10) / 10).toFixed(1);
 
 export default function ScoreReportModal({ result, onRestart, onExit, user }) {
   const [filter, setFilter] = useState('all');
   const [showCertificate, setShowCertificate] = useState(false);
 
-  useEffect(() => {
-    confetti({
-      particleCount: 150,
-      spread: 100,
-      origin: { y: 0.5 },
-      colors: ['#2563EB', '#2563EB', '#2563EB', '#2563EB']
-    });
-  }, []);
+  useEffect(() => { celebrate(); }, []);
 
-  const { subject, questions, answers, correctCount, earnedBall, maxBall, timeSpent, testScore, essayScore, essayFeedback } = result;
-  const accuracyPercent = Math.round((correctCount / questions.length) * 100) || 0;
+  const { subject, questions, answers, correctCount, earnedBall, maxBall, timeSpent, essayScore, essayMax } = result;
+  const total = questions.length;
+  const accuracy = Math.round((correctCount / total) * 100) || 0;
+  const isMilliy = subject.system === 'milliy_sertifikat';
+  const isDTM = subject.system === 'dtm';
+  const grade = isMilliy ? milliyGrade(earnedBall, maxBall) : null;
+  const hasEssay = essayScore !== undefined && essayScore !== null;
+  const showTime = typeof timeSpent === 'string' && /\d/.test(timeSpent);
 
-  const isMilliySertifikat = subject.system === 'milliy_sertifikat';
-
-  const getLevelBadge = (ball) => {
-    const ballPercent = Math.round((ball / maxBall) * 100) || 0;
-    if (isMilliySertifikat) {
-      if (ballPercent >= 93) return { title: 'TAXMINIY A+ DARAJA — MILLIY SERTIFIKAT', color: '#2563EB', grade: 'A+' };
-      if (ballPercent >= 86) return { title: 'TAXMINIY A DARAJA — MILLIY SERTIFIKAT', color: '#2563EB', grade: 'A' };
-      if (ballPercent >= 80) return { title: 'TAXMINIY B+ DARAJA — MILLIY SERTIFIKAT', color: '#2563EB', grade: 'B+' };
-      if (ballPercent >= 73) return { title: 'TAXMINIY B DARAJA — MILLIY SERTIFIKAT', color: '#2563EB', grade: 'B' };
-      if (ballPercent >= 66) return { title: 'TAXMINIY C+ DARAJA — MILLIY SERTIFIKAT', color: '#2563EB', grade: 'C+' };
-      if (ballPercent >= 61) return { title: 'TAXMINIY C DARAJA — MILLIY SERTIFIKAT', color: '#2563EB', grade: 'C' };
-      return { title: 'TAYYORGARLIK DARAJASI', color: 'rgba(15, 23, 42, 0.4)', grade: 'Fail' };
-    } else {
-      if (ball >= (maxBall * 0.85)) return { title: 'C1 DARAJA — OLTIN SERTIFIKAT', color: '#2563EB' };
-      if (ball >= (maxBall * 0.70)) return { title: 'B2 DARAJA — YUQORI NATIJA', color: '#2563EB' };
-      return { title: 'TAYYORGARLIK DARAJASI', color: 'rgba(15, 23, 42, 0.4)' };
-    }
-  };
-
-  const level = getLevelBadge(earnedBall);
-
-  const isDTM = subject?.system === 'dtm';
-
-  const checkIsCorrect = (q, userAns) => {
-    if (q.question_type === 'written') {
-      const uAns = (userAns || '').toString().trim().toLowerCase();
-      const cAnsStr = (q.correct || q.correct_answer_text || '').toString().trim().toLowerCase();
-      const cAnswers = cAnsStr.split(',').map(a => a.trim()).filter(a => a !== '');
-      return cAnswers.includes(uAns) && uAns !== '';
-    }
-    return userAns === q.correct;
-  };
-
-  const topicStats = {};
-  if (isDTM) {
-    const dtmSubjects = (subject?.name || '').split('|');
-    const main1 = dtmSubjects[0] ? dtmSubjects[0].trim() : 'Asosiy Fan 1';
-    const main2 = dtmSubjects[1] ? dtmSubjects[1].trim() : 'Asosiy Fan 2';
-
+  // DTM: per-block breakdown with the official block weights when a question has no topic.
+  const topicStats = useMemo(() => {
+    if (!isDTM) return [];
+    const parts = (subject?.name || '').split('|');
+    const main1 = parts[0]?.trim() || 'Asosiy fan 1';
+    const main2 = parts[1]?.trim() || 'Asosiy fan 2';
+    const stats = {};
     questions.forEach((q, index) => {
       let topic = q.topic;
       let defaultPoints = 1;
-
       if (!topic || topic === 'Umumiy') {
         if (index < 10) { topic = 'Majburiy: Ona tili'; defaultPoints = 1.1; }
         else if (index < 20) { topic = 'Majburiy: Matematika'; defaultPoints = 1.1; }
@@ -71,254 +87,173 @@ export default function ScoreReportModal({ result, onRestart, onExit, user }) {
         else if (index < 90) { topic = `Asosiy: ${main2}`; defaultPoints = 2.1; }
         else { topic = 'Umumiy'; }
       }
-      
       q.displayTopic = topic;
       const points = Number(q.points || defaultPoints);
-
-      if (!topicStats[topic]) {
-        topicStats[topic] = { total: 0, correct: 0, earnedBall: 0, maxBall: 0 };
-      }
-      topicStats[topic].total += 1;
-      topicStats[topic].maxBall += points;
-      
-      if (checkIsCorrect(q, answers[q.id])) {
-        topicStats[topic].correct += 1;
-        topicStats[topic].earnedBall += points;
-      }
+      const s = stats[topic] || (stats[topic] = { total: 0, correct: 0, earned: 0, max: 0 });
+      s.total += 1;
+      s.max += points;
+      if (isCorrectAnswer(q, answers[q.id])) { s.correct += 1; s.earned += points; }
     });
-  }
+    return Object.entries(stats);
+  }, [isDTM, subject?.name, questions, answers]);
 
-  const filteredQuestions = questions.filter(q => {
-    const isCorrect = checkIsCorrect(q, answers[q.id]);
-    
-    if (filter === 'correct') return isCorrect;
-    if (filter === 'wrong') return !isCorrect;
-    return true;
+  const filtered = questions.filter(q => {
+    const ok = isCorrectAnswer(q, answers[q.id]);
+    return filter === 'correct' ? ok : filter === 'wrong' ? !ok : true;
   });
 
   return (
-    <div style={{ minHeight: '100vh', background: 'rgba(15, 23, 42, 0.03)', color: '#0F172A', padding: '40px 20px', display: 'flex', flexDirection: 'column', alignItems: 'center', fontFamily: '"Inter", sans-serif' }}>
-      <div style={{ width: '100%', maxWidth: '900px', display: 'flex', flexDirection: 'column', gap: '32px', animation: 'fadeIn 0.5s ease-out' }}>
-        
-        {/* Top Header / Result Banner */}
-        <div style={{ background: 'white', borderRadius: '24px', padding: '48px 32px', textAlign: 'center', border: '1px solid rgba(15, 23, 42, 0.1)', boxShadow: '0 20px 40px rgba(15, 23, 42, 0.05)', position: 'relative', overflow: 'hidden' }}>
-          
-          <div style={{ position: 'absolute', top: '-150px', left: '50%', transform: 'translateX(-50%)', width: '400px', height: '400px', background: 'radial-gradient(circle, rgba(37, 99, 235, 0.05) 0%, rgba(255,255,255,0) 70%)', borderRadius: '50%', pointerEvents: 'none' }}></div>
-
-          <div style={{ display: 'inline-flex', alignItems: 'center', gap: '8px', background: 'rgba(37, 99, 235, 0.08)', color: '#2563EB', padding: '6px 16px', borderRadius: '99px', fontSize: '12px', fontWeight: 'bold', letterSpacing: '1px', textTransform: 'uppercase', marginBottom: '24px', border: '1px solid rgba(37, 99, 235, 0.2)' }}>
-            <Award size={16} />
-            {level.title}
-          </div>
-
-          <h1 style={{ fontSize: '36px', fontWeight: '800', color: '#0F172A', marginBottom: '12px', letterSpacing: '-0.5px' }}>
-            Imtihon natijasi
-          </h1>
-          <p style={{ fontSize: '15px', color: 'rgba(15, 23, 42, 0.5)', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '16px', flexWrap: 'wrap' }}>
-            <span style={{ display: 'flex', alignItems: 'center', gap: '6px', textAlign: 'center' }}><Target size={16} /> {subject.name}</span>
-            <span style={{ display: 'flex', alignItems: 'center', gap: '6px', textAlign: 'center' }}><Clock size={16} /> {timeSpent} sarflandi</span>
+    <div className="results">
+      <main className="results__inner">
+        <header className="results__head">
+          <h1 className="t-page">Imtihon natijasi</h1>
+          <p className="t-muted cluster">
+            <span>{subject.name}</span>
+            {showTime && <span className="cluster" style={{ gap: 'var(--space-2xs)' }}><Clock size={15} aria-hidden="true" /> {timeSpent} sarflandi</span>}
           </p>
+        </header>
 
-          <div style={{ margin: '48px 0', display: 'flex', justifyContent: 'center', flexDirection: 'column', alignItems: 'center', gap: '24px' }}>
-            <div style={{ position: 'relative', width: '180px', height: '180px', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', background: 'white', borderRadius: '50%', border: '8px solid rgba(15, 23, 42, 0.03)', boxShadow: 'inset 0 0 40px rgba(15, 23, 42, 0.05)' }}>
-              <div style={{ position: 'absolute', inset: '-2px', borderRadius: '50%', background: `conic-gradient(#2563EB ${accuracyPercent}%, transparent 0)`, WebkitMask: 'radial-gradient(closest-side, transparent 90%, black 0)' }}></div>
-              <span style={{ fontSize: '48px', fontWeight: '900', color: '#0F172A', lineHeight: '1' }}>
-                {earnedBall}
-              </span>
-              <span style={{ fontSize: '14px', color: 'rgba(15, 23, 42, 0.5)', fontWeight: '600', marginTop: '4px' }}>
-                / {maxBall} {isMilliySertifikat ? 'TAXMINIY BALL' : 'BALL'}
-              </span>
-            </div>
-
-            {isMilliySertifikat && (
-              <p data-testid="milliy-estimate-note" style={{ maxWidth: '560px', fontSize: '13px', lineHeight: '1.5', color: 'rgba(15, 23, 42, 0.6)', margin: 0 }}>
-                Taxminiy natija: bu rasmiy UZBMB (Bilim va malakalarni baholash agentligi) bali emas. Ball to'g'ri javoblar ulushidan 75 ballik shkalaga chiziqli hisoblangan; rasmiy ball Rasch modeli asosida, barcha ishtirokchilar natijalari bilan birga hisoblanadi va farq qilishi mumkin.
-              </p>
-            )}
-
-            {essayScore !== undefined && essayScore !== null && (
-              <div style={{ display: 'flex', gap: '24px', flexWrap: 'wrap', justifyContent: 'center' }}>
-                 <div style={{ background: '#F8FAFC', padding: '16px 24px', borderRadius: '16px', border: '1px solid #E2E8F0', textAlign: 'center' }}>
-                   <div style={{ fontSize: '13px', color: '#64748B', fontWeight: '600', marginBottom: '4px' }}>Test Bali</div>
-                   <div style={{ fontSize: '24px', color: '#0F172A', fontWeight: 'bold' }}>{testScore} / {maxBall}</div>
-                 </div>
-                 <div style={{ background: '#ECFDF5', padding: '16px 24px', borderRadius: '16px', border: '1px solid #A7F3D0', textAlign: 'center' }}>
-                   <div style={{ fontSize: '13px', color: '#059669', fontWeight: '600', marginBottom: '4px' }}>AI Esse Bali</div>
-                   <div style={{ fontSize: '24px', color: '#10B981', fontWeight: 'bold' }}>{essayScore}</div>
-                 </div>
-              </div>
+        <section className="results__score panel" aria-labelledby="score-title">
+          <h2 id="score-title" className="visually-hidden">Ball</h2>
+          <div className="results__figure">
+            <p className="results__ball fig">
+              {earnedBall}<span className="results__max"> / {maxBall}</span>
+            </p>
+            <p className="t-muted">
+              {isMilliy ? 'Taxminiy ball (75 ballik shkala)' : hasEssay ? 'Test bali' : 'Ball'}
+            </p>
+            {isMilliy && grade !== 'Fail' && (
+              <p><span className="tag tag--ink">Taxminiy daraja: {grade}</span></p>
             )}
           </div>
 
-          <div className="stats-grid" style={{ display: 'grid', gap: '16px', maxWidth: '600px', margin: '0 auto' }}>
-            <div style={{ background: 'rgba(15, 23, 42, 0.02)', padding: '20px', borderRadius: '16px', border: '1px solid rgba(15, 23, 42, 0.05)', transition: 'transform 0.2s', cursor: 'default' }} className="hover-lift">
-              <div style={{ color: 'rgba(15, 23, 42, 0.5)', fontSize: '13px', marginBottom: '8px' }}>To'g'ri javoblar</div>
-              <div style={{ color: '#2563EB', fontSize: '28px', fontWeight: '800' }}>{correctCount}</div>
-            </div>
-            <div style={{ background: 'rgba(15, 23, 42, 0.02)', padding: '20px', borderRadius: '16px', border: '1px solid rgba(15, 23, 42, 0.05)', transition: 'transform 0.2s', cursor: 'default' }} className="hover-lift">
-              <div style={{ color: 'rgba(15, 23, 42, 0.5)', fontSize: '13px', marginBottom: '8px' }}>Aniqlik foizi</div>
-              <div style={{ color: '#2563EB', fontSize: '28px', fontWeight: '800' }}>{accuracyPercent}%</div>
-            </div>
-            <div style={{ background: 'rgba(15, 23, 42, 0.02)', padding: '20px', borderRadius: '16px', border: '1px solid rgba(15, 23, 42, 0.05)', transition: 'transform 0.2s', cursor: 'default' }} className="hover-lift">
-              <div style={{ color: 'rgba(15, 23, 42, 0.5)', fontSize: '13px', marginBottom: '8px' }}>Mezon</div>
-              <div style={{ color: '#2563EB', fontSize: '24px', fontWeight: '800', display: 'flex', alignItems: 'center', justifyContent: 'center', height: '34px' }}>{accuracyPercent >= 85 ? 'C1' : accuracyPercent >= 70 ? 'B2' : 'O\'rtacha'}</div>
-            </div>
-          </div>
-
-          {isDTM && Object.keys(topicStats).length > 0 && (
-            <div style={{ marginTop: '32px', textAlign: 'left', background: 'rgba(15, 23, 42, 0.02)', padding: '24px', borderRadius: '20px', border: '1px solid rgba(15, 23, 42, 0.05)', maxWidth: '600px', margin: '32px auto 0' }}>
-              <h3 style={{ fontSize: '18px', fontWeight: '700', color: '#0F172A', marginBottom: '16px', display: 'flex', alignItems: 'center', gap: '8px' }}>
-                <BarChart3 size={18} color="#2563EB" />
-                Fanlar bo'yicha natijalar
-              </h3>
-              <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
-                {Object.entries(topicStats).map(([topic, stats]) => {
-                  return (
-                    <div key={topic} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '12px', background: 'white', borderRadius: '12px', border: '1px solid rgba(15, 23, 42, 0.05)' }}>
-                      <div style={{ fontWeight: '600', color: '#0F172A', fontSize: '15px' }}>{topic}</div>
-                      <div style={{ display: 'flex', alignItems: 'center', gap: '16px' }}>
-                        <div style={{ fontSize: '13px', fontWeight: '600', color: 'rgba(15, 23, 42, 0.6)' }}>
-                          {stats.correct} / {stats.total} to'g'ri
-                        </div>
-                        <div style={{ fontSize: '14px', fontWeight: '700', color: '#2563EB', background: 'rgba(37, 99, 235, 0.1)', padding: '4px 10px', borderRadius: '8px' }}>
-                          {(Math.round(stats.earnedBall * 10) / 10).toFixed(1)} / {(Math.round(stats.maxBall * 10) / 10).toFixed(1)} ball
-                        </div>
-                      </div>
-                    </div>
-                  );
-                })}
+          <dl className="stats results__stats">
+            <div className="stat"><dt className="stat__label">To'g'ri javoblar</dt><dd className="stat__value">{correctCount}/{total}</dd></div>
+            <div className="stat"><dt className="stat__label">Aniqlik</dt><dd className="stat__value">{accuracy}%</dd></div>
+            {hasEssay && (
+              <div className="stat" data-testid="essay-score">
+                <dt className="stat__label">Esse (AI baholashi)</dt>
+                <dd className="stat__value">{essayScore}{essayMax ? `/${essayMax}` : ''}</dd>
               </div>
-            </div>
+            )}
+          </dl>
+
+          {hasEssay && (
+            <p className="notice">
+              Esse bali test baliga qo'shilmaydi: bu sun'iy intellektning taxminiy bahosi, rasmiy baho emas.
+            </p>
           )}
 
-          <div className="action-buttons" style={{ display: 'flex', gap: '16px', justifyContent: 'center', marginTop: '40px', flexWrap: 'wrap' }}>
-            <button onClick={() => onRestart(subject.id)} style={{ display: 'flex', alignItems: 'center', gap: '8px', padding: '14px 28px', borderRadius: '12px', background: '#2563EB', color: 'white', fontWeight: 'bold', fontSize: '15px', border: 'none', cursor: 'pointer', boxShadow: '0 4px 12px rgba(37, 99, 235, 0.3)', transition: 'all 0.2s' }} className="hover-scale">
-              <RotateCcw size={18} />
-              Qayta Topshirish
+          {isMilliy && (
+            <p className="notice" data-testid="milliy-estimate-note">
+              Taxminiy natija: bu rasmiy UZBMB (Bilim va malakalarni baholash agentligi) bali emas. Ball to'g'ri javoblar ulushidan 75 ballik shkalaga chiziqli hisoblangan; rasmiy ball Rasch modeli asosida, barcha ishtirokchilar natijalari bilan birga hisoblanadi va farq qilishi mumkin.
+            </p>
+          )}
+
+          <div className="cluster results__actions">
+            <button type="button" className="btn btn--primary" onClick={() => onRestart(subject.id)}>
+              <RotateCcw size={16} aria-hidden="true" /> Qayta topshirish
             </button>
-            <button onClick={onExit} style={{ display: 'flex', alignItems: 'center', gap: '8px', padding: '14px 28px', borderRadius: '12px', background: 'white', color: '#0F172A', fontWeight: 'bold', fontSize: '15px', border: '1px solid rgba(15, 23, 42, 0.1)', cursor: 'pointer', transition: 'all 0.2s' }} className="hover-bg-light">
-              <Home size={18} />
-              Bosh sahifa
+            <button type="button" className="btn" onClick={onExit}>
+              <Home size={16} aria-hidden="true" /> Bosh sahifa
             </button>
-            {isMilliySertifikat && (
-              <button onClick={() => setShowCertificate(true)} style={{ display: 'flex', alignItems: 'center', gap: '8px', padding: '14px 28px', borderRadius: '12px', background: '#C5A059', color: 'white', fontWeight: 'bold', fontSize: '15px', border: 'none', cursor: 'pointer', boxShadow: '0 4px 12px rgba(197, 160, 89, 0.3)', transition: 'all 0.2s' }} className="hover-scale">
-                <FileCheck size={18} />
-                Sertifikatni ko'rish
+            {isMilliy && (
+              <button type="button" className="btn" onClick={() => setShowCertificate(true)}>
+                <FileCheck size={16} aria-hidden="true" /> Natija varag'i
               </button>
             )}
           </div>
-        </div>
+        </section>
 
-        <CertificateModal 
-          isOpen={showCertificate} 
-          onClose={() => setShowCertificate(false)} 
-          result={result} 
-          user={user}
-          grade={level.grade}
-        />
+        {topicStats.length > 0 && (
+          <section className="panel" aria-labelledby="blocks-title">
+            <h2 id="blocks-title" className="t-section panel__head">Fanlar bo'yicha</h2>
+            <div className="table-wrap">
+              <table className="table">
+                <thead>
+                  <tr><th scope="col">Blok</th><th scope="col" className="num">To'g'ri</th><th scope="col" className="num">Ball</th></tr>
+                </thead>
+                <tbody>
+                  {topicStats.map(([topic, s]) => (
+                    <tr key={topic}>
+                      <td>{topic}</td>
+                      <td className="num fig">{s.correct} / {s.total}</td>
+                      <td className="num fig">{fmt1(s.earned)} / {fmt1(s.max)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </section>
+        )}
 
-        {/* Question Review Section */}
-        <div style={{ marginTop: '16px' }}>
-          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '16px', marginBottom: '24px' }}>
+        <section aria-labelledby="review-title" className="stack">
+          <div className="cluster-between">
             <div>
-              <h2 style={{ fontSize: '22px', fontWeight: '800', color: '#0F172A', letterSpacing: '-0.3px' }}>Savollar Tahlili</h2>
-              <p style={{ fontSize: '14px', color: 'rgba(15, 23, 42, 0.5)', marginTop: '6px' }}>Har bir savol bo'yicha yo'l qo'yilgan xatoliklarni ko'rib chiqing</p>
+              <h2 id="review-title" className="t-section">Savollar tahlili</h2>
+              <p className="t-muted t-small">Har bir savol bo'yicha javobingiz va to'g'ri javob.</p>
             </div>
-
-            <div style={{ display: 'flex', background: 'white', padding: '6px', borderRadius: '12px', border: '1px solid rgba(15, 23, 42, 0.1)' }}>
-              <button onClick={() => setFilter('all')} style={{ padding: '8px 16px', borderRadius: '8px', border: 'none', background: filter === 'all' ? 'rgba(15, 23, 42, 0.05)' : 'transparent', color: filter === 'all' ? '#0F172A' : 'rgba(15, 23, 42, 0.5)', fontSize: '14px', fontWeight: '600', cursor: 'pointer', transition: 'all 0.2s' }}>
-                Barchasi ({questions.length})
-              </button>
-              <button onClick={() => setFilter('wrong')} style={{ padding: '8px 16px', borderRadius: '8px', border: 'none', background: filter === 'wrong' ? 'rgba(15, 23, 42, 0.05)' : 'transparent', color: filter === 'wrong' ? '#0F172A' : 'rgba(15, 23, 42, 0.5)', fontSize: '14px', fontWeight: '600', cursor: 'pointer', transition: 'all 0.2s' }}>
-                Xatolar ({questions.length - correctCount})
-              </button>
-              <button onClick={() => setFilter('correct')} style={{ padding: '8px 16px', borderRadius: '8px', border: 'none', background: filter === 'correct' ? 'rgba(37, 99, 235, 0.08)' : 'transparent', color: filter === 'correct' ? '#2563EB' : 'rgba(15, 23, 42, 0.5)', fontSize: '14px', fontWeight: '600', cursor: 'pointer', transition: 'all 0.2s' }}>
-                To'g'rilar ({correctCount})
-              </button>
+            <div className="groove" role="group" aria-label="Savollarni saralash">
+              <button type="button" aria-pressed={filter === 'all'} onClick={() => setFilter('all')}>Barchasi ({total})</button>
+              <button type="button" aria-pressed={filter === 'wrong'} onClick={() => setFilter('wrong')}>Xatolar ({total - correctCount})</button>
+              <button type="button" aria-pressed={filter === 'correct'} onClick={() => setFilter('correct')}>To'g'rilar ({correctCount})</button>
             </div>
           </div>
 
-          <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
-            {filteredQuestions.map((q) => {
-              const originalIndex = questions.findIndex(orig => orig.id === q.id) + 1;
-              const userAns = answers[q.id];
-              const isCorrect = checkIsCorrect(q, userAns);
-
-              return (
-                <div key={q.id} style={{ background: 'white', borderRadius: '20px', padding: '24px', border: `1px solid ${isCorrect ? 'rgba(37, 99, 235, 0.3)' : 'rgba(15, 23, 42, 0.2)'}`, transition: 'all 0.2s' }} className="hover-border-glow">
-                  <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: '16px' }}>
-                    <div style={{ display: 'flex', gap: '16px' }}>
-                      <div style={{ width: '40px', height: '40px', borderRadius: '12px', background: isCorrect ? '#2563EB' : '#0F172A', color: 'white', display: 'flex', alignItems: 'center', justifyContent: 'center', fontWeight: '800', fontSize: '15px', flexShrink: 0 }}>
-                        {originalIndex}
+          {filtered.length === 0 ? (
+            <p className="t-muted">Bu bo'limda savol yo'q.</p>
+          ) : (
+            <ol className="list-plain stack">
+              {filtered.map((q) => {
+                const n = questions.findIndex(o => o.id === q.id) + 1;
+                const userAns = answers[q.id];
+                const ok = isCorrectAnswer(q, userAns);
+                const explanation = q.explanation_uz || q.explanation_ru || q.explanation || q.solution;
+                return (
+                  <li key={q.id} className="panel review-item" data-correct={ok}>
+                    <div className="review-item__head">
+                      <span className="review-item__n fig" aria-label={`Savol ${n}`}>{n}</span>
+                      <div className="stack-sm stack" style={{ minWidth: 0, flex: 1 }}>
+                        <span className="t-xs t-muted">{q.displayTopic || q.topic || 'Umumiy'}</span>
+                        <div className="t-strong"><MathText>{q.question || q.text}</MathText></div>
                       </div>
-                      <div>
-                        <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '8px' }}>
-                          <span style={{ fontSize: '11px', fontWeight: 'bold', textTransform: 'uppercase', letterSpacing: '0.5px', color: '#0F172A', background: 'rgba(15, 23, 42, 0.05)', padding: '4px 8px', borderRadius: '6px' }}>
-                            {q.displayTopic || q.topic || 'Umumiy'}
-                          </span>
+                      {ok
+                        ? <span className="tag tag--success"><CheckCircle2 size={14} aria-hidden="true" /> To'g'ri</span>
+                        : <span className="tag tag--error"><XCircle size={14} aria-hidden="true" /> Xato</span>}
+                    </div>
+                    <div className="review-item__answers">
+                      <div className="well">
+                        <p className="t-xs t-muted">Sizning javobingiz</p>
+                        <div className="t-strong">
+                          {userAns ? <MathText>{String(userAns)}</MathText> : <span className="t-muted">Belgilanmagan</span>}
                         </div>
-                        <div style={{ fontSize: '16px', fontWeight: '600', color: '#0F172A', lineHeight: '1.5' }}><MathText>{q.question || q.text}</MathText></div>
+                      </div>
+                      <div className="well">
+                        <p className="t-xs t-muted">To'g'ri javob</p>
+                        <div className="t-strong">{q.correct ? <MathText>{String(q.correct)}</MathText> : <span className="t-muted">—</span>}</div>
                       </div>
                     </div>
+                    {explanation && (
+                      <div className="review-item__note">
+                        <p className="t-xs t-muted">Izoh</p>
+                        <div className="prose"><MathText>{explanation}</MathText></div>
+                      </div>
+                    )}
+                  </li>
+                );
+              })}
+            </ol>
+          )}
+        </section>
+      </main>
 
-                    <div style={{ flexShrink: 0 }}>
-                      {isCorrect ? (
-                        <div style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '13px', fontWeight: '700', color: '#2563EB', background: 'rgba(37, 99, 235, 0.1)', padding: '6px 12px', borderRadius: '8px' }}>
-                          <CheckCircle2 size={16} /> To'g'ri
-                        </div>
-                      ) : (
-                        <div style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '13px', fontWeight: '700', color: '#0F172A', background: 'rgba(15, 23, 42, 0.05)', padding: '6px 12px', borderRadius: '8px' }}>
-                          <XCircle size={16} /> Xato
-                        </div>
-                      )}
-                    </div>
-                  </div>
-
-                  <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '16px', marginTop: '24px' }}>
-                    <div style={{ padding: '16px', borderRadius: '12px', background: 'rgba(15, 23, 42, 0.02)', border: `1px solid ${isCorrect ? 'rgba(37, 99, 235, 0.1)' : 'rgba(15, 23, 42, 0.1)'}` }}>
-                      <span style={{ fontSize: '12px', color: 'rgba(15, 23, 42, 0.5)', fontWeight: '600', textTransform: 'uppercase', letterSpacing: '0.5px' }}>Sizning javobingiz</span>
-                      <div style={{ fontSize: '15px', fontWeight: '600', color: isCorrect ? '#2563EB' : '#0F172A', marginTop: '8px' }}>
-                        {userAns ? <MathText>{userAns}</MathText> : <span style={{ color: 'rgba(15, 23, 42, 0.4)', fontStyle: 'italic' }}>Belgilanmagan</span>}
-                      </div>
-                    </div>
-                    <div style={{ padding: '16px', borderRadius: '12px', background: 'rgba(37, 99, 235, 0.02)', border: '1px solid rgba(37, 99, 235, 0.1)' }}>
-                      <span style={{ fontSize: '12px', color: 'rgba(15, 23, 42, 0.5)', fontWeight: '600', textTransform: 'uppercase', letterSpacing: '0.5px' }}>To'g'ri javob</span>
-                      <div style={{ fontSize: '15px', fontWeight: '600', color: '#2563EB', marginTop: '8px' }}>
-                        <MathText>{q.correct}</MathText>
-                      </div>
-                    </div>
-                  </div>
-
-                  {(q.explanation_uz || q.explanation_ru || q.explanation || q.solution) && (
-                    <div style={{ marginTop: '16px', padding: '20px', borderRadius: '12px', background: 'rgba(37, 99, 235, 0.05)', border: '1px solid rgba(37, 99, 235, 0.1)' }}>
-                      <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '8px', color: '#2563EB', fontWeight: '700', fontSize: '13px', textTransform: 'uppercase', letterSpacing: '0.5px' }}>
-                        <BarChart3 size={16} />
-                        Ekspert Izohi
-                      </div>
-                      <div style={{ fontSize: '14px', color: 'rgba(15, 23, 42, 0.8)', lineHeight: '1.6', margin: 0 }}>
-                        <MathText>{q.explanation_uz || q.explanation_ru || q.explanation || q.solution}</MathText>
-                      </div>
-                    </div>
-                  )}
-                </div>
-              );
-            })}
-          </div>
-        </div>
-      </div>
-      
-      <style dangerouslySetInnerHTML={{__html: `
-        @keyframes fadeIn { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }
-        .hover-lift:hover { transform: translateY(-4px); border-color: rgba(15, 23, 42, 0.1) !important; background: rgba(15, 23, 42, 0.04) !important; }
-        .hover-scale:hover { transform: scale(1.02); }
-        .hover-bg-light:hover { background: rgba(15, 23, 42, 0.04) !important; }
-        .hover-border-glow:hover { border-color: rgba(37, 99, 235, 0.3) !important; box-shadow: 0 10px 30px -10px rgba(15, 23, 42, 0.05); }
-        .stats-grid { grid-template-columns: repeat(3, 1fr); }
-        @media (max-width: 600px) {
-          .stats-grid { grid-template-columns: 1fr !important; }
-          .action-buttons button { width: 100%; justify-content: center; }
-        }
-      `}} />
+      <CertificateModal
+        isOpen={showCertificate}
+        onClose={() => setShowCertificate(false)}
+        result={result}
+        user={user}
+        grade={grade}
+      />
     </div>
   );
 }
-

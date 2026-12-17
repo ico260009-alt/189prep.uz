@@ -40,8 +40,23 @@ def overrides():
     }
 
 
+def _q(i):
+    opts = {"A": f"{i + 2}", "B": f"{i + 3}", "C": f"{i + 4}", "D": f"{i + 5}"}
+    return {"id": f"q{i}", "question": f"{i + 1}-savol: x + {i} = {i + 3} bo'lsa, x nechaga teng?", "options": opts,
+            "correct": "3", "topic": "Algebra", "explanation_uz": "Tenglamaning ikki tomonidan son ayiriladi."}
+
+
+QUESTIONS = [_q(i) for i in range(6)]
+RESULT = {
+    "subject": {"name": "Milliy sertifikat: Ona tili, dekabr", "id": TESTS[1]["id"], "system": "milliy_sertifikat"},
+    "questions": QUESTIONS,
+    "answers": {q["id"]: ("3" if i % 3 else "5") for i, q in enumerate(QUESTIONS)},
+    "correctCount": 4, "earnedBall": 50, "maxBall": 75, "timeSpent": "01:42:10", "testScore": 50,
+    "essayScore": 17, "essayMax": 24, "essayFeedback": None,
+}
+
 ROUTES = ["/", "/login", "/dashboard", "/mocks", "/progress", "/mistakes", "/bookmarks", "/ai-tutor",
-          "/essay-review", "/pricing", "/profile", "/custom-test"]
+          "/essay-review", "/pricing", "/profile", "/custom-test", "/exam/results"]
 SIZES = [(1440, 900), (768, 1024), (375, 812)]
 
 if __name__ == "__main__":
@@ -56,6 +71,8 @@ if __name__ == "__main__":
                 ctx = browser.new_context(viewport={"width": w, "height": h}) if logged_out else vf.new_context(browser, overrides())
                 if not logged_out:
                     ctx.set_default_timeout(15000)
+                if route == "/exam/results":
+                    ctx.add_init_script("sessionStorage.setItem('session_examResult', %s)" % json.dumps(json.dumps(RESULT)))
                 page = ctx.new_page()
                 page.set_viewport_size({"width": w, "height": h})
                 errors = []

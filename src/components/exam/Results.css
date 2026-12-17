@@ -1,0 +1,28 @@
+/* Hallmark · shape: app screen · theme: Coral · results: the score set large on cotton, the review as a plain list · v2.0.0
+ * critique: P4 H4 E4 S4 R4 V4 · weakest: E, the review list is long on 90-question papers; the filter carries it */
+
+.results { min-height: 100dvh; background-color: var(--color-desk); background-image: var(--tex-desk); padding: var(--space-xl) var(--space-md) var(--space-2xl); }
+.results__inner { max-width: 880px; margin-inline: auto; display: flex; flex-direction: column; gap: var(--space-xl); }
+.results__head .cluster { gap: var(--space-md); margin-top: var(--space-xs); }
+.results__score { display: flex; flex-direction: column; gap: var(--space-lg); }
+.results__figure { display: flex; flex-direction: column; gap: var(--space-xs); align-items: flex-start; }
+.results__ball { font-size: clamp(3rem, 2.2rem + 3vw, 4.5rem); line-height: 1; color: var(--color-ink); letter-spacing: var(--tracking-display); }
+.results__max { font-size: 0.4em; color: var(--color-muted); letter-spacing: 0; }
+.results__stats { border-top: var(--rule-hair) solid var(--color-rule); padding-top: var(--space-md); }
+.results__actions { gap: var(--space-sm); }
+
+.review-item { display: flex; flex-direction: column; gap: var(--space-md); border-left: 3px solid var(--color-rule-2); }
+.review-item[data-correct="true"] { border-left-color: var(--color-success); }
+.review-item[data-correct="false"] { border-left-color: var(--color-error); }
+.review-item__head { display: flex; gap: var(--space-md); align-items: flex-start; }
+.review-item__n { flex-shrink: 0; display: inline-grid; place-items: center; min-width: 32px; height: 32px; padding: 0 var(--space-2xs); border-radius: var(--radius-input); background: var(--color-paper-2); color: var(--color-ink); font-size: var(--text-sm); }
+.review-item__answers { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-sm); }
+.review-item__answers .well { padding: var(--space-sm) var(--space-md); display: flex; flex-direction: column; gap: var(--space-2xs); overflow-wrap: anywhere; }
+.review-item__note { border-top: var(--rule-hair) solid var(--color-rule); padding-top: var(--space-sm); display: flex; flex-direction: column; gap: var(--space-2xs); }
+
+@media (max-width: 40rem) {
+  .results { padding-top: var(--space-lg); }
+  .review-item__head { flex-wrap: wrap; }
+  .review-item__answers { grid-template-columns: minmax(0, 1fr); }
+  .results__actions .btn { flex: 1 1 100%; justify-content: center; }
+}
