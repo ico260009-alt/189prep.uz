@@ -6,7 +6,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { buildProfileRpcArgs, profileFieldsFromSave, describeProfileSaveError } from '../../src/lib/profileForm.js';
-import { buildPresenceKey, buildPresencePayload } from '../../src/lib/presence.js';
+import { buildPresenceKey, buildPresencePayload, startPresenceHeartbeat } from '../../src/lib/presence.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 const read = (p) => fs.readFileSync(path.join(ROOT, p), 'utf8');
@@ -49,25 +49,91 @@ describe('profile save (audit: Profile save always shows an error)', () => {
   });
 });
 
-describe('presence privacy (audit A2)', () => {
-  test('the public presence payload contains no personal data', () => {
-    const session = { user: { id: 'u1', email: 'a@b.c', user_metadata: { full_name: 'A B' } } };
-    const payload = buildPresencePayload(session, new Date('2026-01-01T00:00:00Z'));
-    assert.deepEqual(Object.keys(payload).sort(), ['online_at', 'user_id']);
-    assert.equal(payload.user_id, 'u1');
-    assert.equal(buildPresencePayload(null).user_id, null);
+describe('presence privacy (audit A2; migration 005)', () => {
+  test('the public presence payload is only a timestamp', () => {
+    const payload = buildPresencePayload(new Date('2026-01-01T00:00:00Z'));
+    assert.deepEqual(payload, { online_at: '2026-01-01T00:00:00.000Z' });
   });
 
-  test('guest presence keys are random, not identifying', () => {
-    assert.match(buildPresenceKey(null), /^guest-[a-z0-9]+$/);
-    assert.equal(buildPresenceKey({ user: { id: 'u1' } }), 'u1');
+  test('presence keys are random for everyone, signed in or not', () => {
+    const a = buildPresenceKey();
+    const b = buildPresenceKey();
+    assert.match(a, /^v-[a-z0-9]+$/);
+    assert.notEqual(a, b);
   });
 
-  test('App no longer looks up the visitor IP or broadcasts email / user agent', () => {
+  test('App publishes no user id, IP, email or user agent on the public channel', () => {
     const app = read('src/App.jsx');
     assert.doesNotMatch(app, /api\.ipify\.org/);
     assert.doesNotMatch(app, /navigator\.userAgent/);
-    assert.match(app, /globalChannel\.track\(buildPresencePayload\(session\)\)/);
+    assert.match(app, /globalChannel\.track\(buildPresencePayload\(\)\)/);
+    assert.match(app, /buildPresenceKey\(\)/);
+    assert.match(app, /startPresenceHeartbeat\(supabase\)/);
+  });
+
+  test('the admin online list reads the admin-only table, not the public channel', () => {
+    const view = read('src/pages/Admin/views/AdminSecurity.jsx');
+    assert.match(view, /from\('user_presence'\)/);
+    assert.doesNotMatch(view, /presenceState\(/);
+  });
+});
+
+describe('presence heartbeat', () => {
+  const fakeDoc = (state = 'visible') => {
+    const listeners = {};
+    return {
+      visibilityState: state,
+      addEventListener: (ev, fn) => { listeners[ev] = fn; },
+      removeEventListener: (ev) => { delete listeners[ev]; },
+      listeners,
+    };
+  };
+  const fakeClient = (session) => {
+    const calls = [];
+    return {
+      calls,
+      auth: { getSession: async () => ({ data: { session } }) },
+      rpc: async (fn) => { calls.push(fn); return { error: null }; },
+    };
+  };
+  const tick = () => new Promise((r) => setTimeout(r, 5));
+
+  test('a signed-in tab calls touch_presence() at once and on every interval', async () => {
+    const client = fakeClient({ user: { id: 'u1' } });
+    const stop = startPresenceHeartbeat(client, { intervalMs: 20, doc: fakeDoc() });
+    await new Promise((r) => setTimeout(r, 70));
+    stop();
+    const n = client.calls.length;
+    assert.ok(n >= 3, `expected several heartbeats, got ${n}`);
+    assert.ok(client.calls.every((c) => c === 'touch_presence'));
+    await new Promise((r) => setTimeout(r, 50));
+    assert.equal(client.calls.length, n, 'heartbeat kept running after stop()');
+  });
+
+  test('guests and hidden tabs send nothing', async () => {
+    const guest = fakeClient(null);
+    startPresenceHeartbeat(guest, { intervalMs: 1000, doc: fakeDoc() })();
+    const hidden = fakeClient({ user: { id: 'u1' } });
+    startPresenceHeartbeat(hidden, { intervalMs: 1000, doc: fakeDoc('hidden') })();
+    await tick();
+    assert.equal(guest.calls.length, 0);
+    assert.equal(hidden.calls.length, 0);
+  });
+
+  test('a failing heartbeat (e.g. migration 005 not applied) does not throw', async () => {
+    const client = fakeClient({ user: { id: 'u1' } });
+    client.rpc = async () => ({ error: { message: 'function public.touch_presence() does not exist' } });
+    const warn = console.warn;
+    let warnings = 0;
+    console.warn = () => { warnings++; };
+    try {
+      const stop = startPresenceHeartbeat(client, { intervalMs: 10, doc: fakeDoc() });
+      await new Promise((r) => setTimeout(r, 40));
+      stop();
+    } finally {
+      console.warn = warn;
+    }
+    assert.equal(warnings, 1, 'should warn once, not on every beat');
   });
 });
 

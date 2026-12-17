@@ -233,9 +233,10 @@ describe('database security', { skip }, () => {
 
     test('anonymous visitors cannot read private tables', () => {
       for (const t of ['profiles', 'test_sessions', 'attempts', 'bookmarks', 'login_logs', 'admin_audit_logs',
-        'ip_blacklist', 'transactions', 'notifications', 'questions', 'session_questions', 'exam_integrity_events', 'error_reports']) {
+        'ip_blacklist', 'transactions', 'notifications', 'questions', 'session_questions', 'exam_integrity_events', 'error_reports', 'user_presence']) {
         const r = db.tryPsql(`SELECT count(*) FROM public.${t};`, { role: 'anon' });
-        assert.deepEqual(r.out, ['0'], `anon could read ${t}`);
+        // Either no rows, or no table privilege at all (user_presence grants anon nothing).
+        assert.ok(!r.ok ? /permission denied/.test(r.err) : r.out[0] === '0', `anon could read ${t}: ${r.err || r.out}`);
       }
     });
 

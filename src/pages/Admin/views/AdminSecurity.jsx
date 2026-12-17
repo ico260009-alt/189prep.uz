@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { supabase } from '../../../lib/supabase';
+import { PRESENCE_ONLINE_WINDOW_MS } from '../../../lib/presence';
 import { Shield, Key, AlertOctagon, Lock, Activity, Users, Settings } from 'lucide-react';
 
 export default function AdminSecurity() {
@@ -24,31 +25,30 @@ export default function AdminSecurity() {
       })
       .subscribe();
 
-    // The 'global_online' channel is already subscribed in App.jsx.
-    // Instead of adding new callbacks (which causes an error), we listen to
-    // the custom event dispatched by App.jsx whenever presence updates.
-    const handlePresenceEvent = (e) => {
-      const users = e.detail || [];
-      setOnlineUsers(users.sort((a,b) => new Date(b.online_at) - new Date(a.online_at)));
-    };
-    window.addEventListener('onlineUsersDataChanged', handlePresenceEvent);
-
-    // Initial load of presence state if the channel is already active
-    const globalChannel = supabase.getChannels().find(c => c.topic === 'realtime:global_online');
-    if (globalChannel) {
-      const state = globalChannel.presenceState();
-      const users = [];
-      for (const id in state) {
-        state[id].forEach(p => { if (p.online_at) users.push(p); });
-      }
-      setOnlineUsers(users.sort((a,b) => new Date(b.online_at) - new Date(a.online_at)));
-    }
+    // Who is online comes from user_presence (admin-only, filled by the touch_presence()
+    // heartbeat); the public presence channel no longer carries user IDs.
+    loadOnlineUsers();
+    const onlineTimer = setInterval(loadOnlineUsers, 30000);
 
     return () => {
       supabase.removeChannel(channel);
-      window.removeEventListener('onlineUsersDataChanged', handlePresenceEvent);
+      clearInterval(onlineTimer);
     };
   }, []);
+
+  async function loadOnlineUsers() {
+    const since = new Date(Date.now() - PRESENCE_ONLINE_WINDOW_MS).toISOString();
+    const { data, error } = await supabase
+      .from('user_presence')
+      .select('user_id, last_seen_at')
+      .gte('last_seen_at', since)
+      .order('last_seen_at', { ascending: false });
+    if (error) {
+      console.error('Online users could not be loaded (is migration 005 applied?):', error.message);
+      return;
+    }
+    setOnlineUsers((data || []).map(r => ({ user_id: r.user_id, online_at: r.last_seen_at })));
+  }
 
   async function loadData() {
     try {
@@ -203,8 +203,8 @@ export default function AdminSecurity() {
                    </thead>
                    <tbody>
                      {onlineUsers.map((presence, i) => {
-                       // Presence only carries user_id/online_at (it is a public channel);
-                       // details come from profiles + login_logs, which only admins can read.
+                       // Rows come from user_presence; details from profiles + login_logs,
+                       // which only admins can read.
                        const info = presence.user_id ? loginLogs.find(l => l.id === presence.user_id) : null;
                        const u = {
                          ...presence,

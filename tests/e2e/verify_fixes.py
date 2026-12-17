@@ -152,14 +152,53 @@ def presence_checks(browser):
         payload = m[4] if isinstance(m, list) else m.get("payload")
         if isinstance(payload, dict) and payload.get("event") == "track":
             tracks.append(payload.get("payload"))
+    joins = [m for m in ws_log if (m[3] if isinstance(m, list) else m.get("event")) == "phx_join"]
     check("presence track message sent", bool(tracks), f"{len(ws_log)} realtime messages")
     if tracks:
-        keys = sorted(tracks[0].keys())
-        check("presence payload holds only online_at and user_id", keys == ["online_at", "user_id"], str(tracks[0]))
-        blob = json.dumps(tracks)
-        check("presence payload has no email, name, IP or user agent",
-              "student@example.com" not in blob and "Demo Student" not in blob and "Mozilla" not in blob)
+        check("presence payload is only a timestamp", sorted(tracks[0].keys()) == ["online_at"], str(tracks[0]))
+    blob = json.dumps(ws_log)
+    check("no user id, email, name or user agent on the realtime socket",
+          UID not in blob and "student@example.com" not in blob and "Demo Student" not in blob and "Mozilla" not in blob)
+    check("presence channel joined", bool(joins))
+    check("signed-in tab sends the touch_presence heartbeat",
+          any(m == "POST" and u.endswith("/rest/v1/rpc/touch_presence") for m, u, _ in requests))
     check("no IP lookup request (api.ipify.org)", not any("ipify" in u for _, u, _ in requests))
+    ctx.close()
+
+
+def admin_online_checks(browser):
+    admin = {**PROFILE, "role": "admin"}
+    other = "99999999-0000-4000-8000-000000000009"
+    seen = []
+
+    def presence(route):
+        seen.append(route.request.url)
+        route.fulfill(status=200, content_type="application/json",
+                      body=json.dumps([{"user_id": other, "last_seen_at": "2026-12-17T10:00:00Z"}]))
+
+    def profiles(route):
+        single = "vnd.pgrst.object" in (route.request.headers.get("accept") or "")
+        rows = [admin, {**PROFILE, "id": other, "full_name": "Aziza Karimova", "email": "aziza@example.com",
+                        "created_at": "2026-01-02T00:00:00Z"}]
+        route.fulfill(status=200, content_type="application/json", body=json.dumps(admin if single else rows))
+
+    def logs(route):
+        route.fulfill(status=200, content_type="application/json", body=json.dumps([
+            {"user_id": other, "email": "aziza@example.com", "success": True, "ip_address": "203.0.113.7",
+             "user_agent": "TestBrowser/1.0", "created_at": "2026-12-17T09:00:00Z"}]))
+
+    ctx = new_context(browser, {"/rest/v1/user_presence": presence, "/rest/v1/profiles": profiles,
+                                "/rest/v1/login_logs": logs})
+    ctx.add_init_script("localStorage.setItem('admin_activeView', JSON.stringify('security'));")
+    page = ctx.new_page()
+    page.goto(BASE + "/admin")
+    page.wait_for_selector("text=Xavfsizlik (Security)", timeout=20000)
+    page.locator("button.admin-tab").nth(1).click()   # second tab: active sessions
+    page.wait_for_timeout(1500)
+    text = page.inner_text("body")
+    check("admin online list is loaded from user_presence", bool(seen) and "last_seen_at=gte." in seen[0], seen[:1])
+    check("admin online list shows the user's details from admin-only tables",
+          "Hozirgi faol foydalanuvchilar (1)" in text and "Aziza Karimova" in text and "203.0.113.7" in text)
     ctx.close()
 
 
@@ -271,7 +310,7 @@ def alevel_checks(browser):
 
 with sync_playwright() as p:
     browser = p.chromium.launch()
-    for fn in (profile_checks, presence_checks, pricing_checks, alevel_checks):
+    for fn in (profile_checks, presence_checks, admin_online_checks, pricing_checks, alevel_checks):
         try:
             fn(browser)
         except Exception as e:  # report and carry on with the other groups

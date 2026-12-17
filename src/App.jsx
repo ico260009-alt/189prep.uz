@@ -14,7 +14,7 @@ import LegalPage from './pages/LegalPage/LegalPage';
 import NotFoundPage from './pages/NotFoundPage';
 import ScoreReportModal from './components/exam/ScoreReportModal';
 import { supabase } from './lib/supabase';
-import { buildPresenceKey, buildPresencePayload } from './lib/presence';
+import { buildPresenceKey, buildPresencePayload, startPresenceHeartbeat } from './lib/presence';
 
 // ─── SessionStorage helpers (survives refresh, cleared when tab closes) ────────
 
@@ -229,19 +229,19 @@ export default function App() {
       setIsInitializing(false);
     });
 
-    // Online presence tracking.
+    // Online presence tracking (see src/lib/presence.js).
     // `global_online` is a PUBLIC realtime channel: anyone holding the publishable key can
-    // join it and read every payload. So the payload carries no personal data - no email,
-    // name, IP address or user agent (those used to be broadcast for every visitor; audit
-    // A2). Admin views look details up by user_id from RLS-protected tables instead.
+    // join it and read every payload. It is only used to count visitors, with an anonymous
+    // key and a timestamp. Who is online is recorded by an admin-only heartbeat instead.
     let globalChannel;
     let presenceCancelled = false;
-    supabase.auth.getSession().then(({ data: { session } }) => {
+    const stopHeartbeat = startPresenceHeartbeat(supabase);
+    supabase.auth.getSession().then(() => {
       // React StrictMode runs this effect twice in development; if the first run was
       // already cleaned up, don't subscribe (re-using the channel name after subscribe()
       // threw "cannot add presence callbacks ... after subscribe()" on every load).
       if (presenceCancelled) return;
-      const presenceKey = buildPresenceKey(session);
+      const presenceKey = buildPresenceKey();
       globalChannel = supabase.channel('global_online', {
         config: { presence: { key: presenceKey } },
       });
@@ -267,7 +267,7 @@ export default function App() {
         .on('presence', { event: 'leave' }, updatePresence)
         .subscribe(async (status) => {
           if (status === 'SUBSCRIBED') {
-            await globalChannel.track(buildPresencePayload(session));
+            await globalChannel.track(buildPresencePayload());
           }
         });
     });
@@ -275,6 +275,7 @@ export default function App() {
     return () => {
       subscription.unsubscribe();
       presenceCancelled = true;
+      stopHeartbeat();
       if (globalChannel) supabase.removeChannel(globalChannel);
     };
   }, []);
