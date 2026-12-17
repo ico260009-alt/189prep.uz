@@ -1,8 +1,8 @@
 import React, { useState, useEffect } from 'react';
-import { Bookmark, Play, Edit3, Save, X } from 'lucide-react';
+import { Play, Edit3, Save, Trash2 } from 'lucide-react';
+import { LoadingState, EmptyState, ErrorState } from '../../../components/ui/States';
 import { supabase } from '../../../lib/supabase';
 import MathText from '../../../components/MathText';
-import '../../ExamArena/ExamLayout.css';
 
 export default function BookmarksView({ lang, onStartMistakeRetry }) {
   const [bookmarks, setBookmarks] = useState([]);
@@ -14,154 +14,121 @@ export default function BookmarksView({ lang, onStartMistakeRetry }) {
     loadBookmarks();
   }, []);
 
+  const ru = lang === 'ru';
+  const [failed, setFailed] = useState(false);
+  const [rowError, setRowError] = useState(null);
+
   async function loadBookmarks() {
-    const { data: { user } } = await supabase.auth.getUser();
-    if (!user) return;
-
-    const { data } = await supabase
-      .from('bookmarks')
-      .select('question_id, created_at, note_text, questions(text, topic, mock_tests(title))')
-      .eq('user_id', user.id)
-      .order('created_at', { ascending: false });
-
-    if (data) {
-      setBookmarks(data);
+    try {
+      const { data: { user } } = await supabase.auth.getUser();
+      if (!user) return;
+      const { data, error } = await supabase
+        .from('bookmarks')
+        .select('question_id, created_at, note_text, questions(text, topic, mock_tests(title))')
+        .eq('user_id', user.id)
+        .order('created_at', { ascending: false });
+      if (error) throw error;
+      setBookmarks(data || []);
+    } catch (err) {
+      console.error('Error loading bookmarks:', err);
+      setFailed(true);
+    } finally {
+      setLoading(false);
     }
-    setLoading(false);
   }
 
   const removeBookmark = async (questionId) => {
+    setRowError(null);
     const { data: { user } } = await supabase.auth.getUser();
     if (!user) return;
-    
-    await supabase.from('bookmarks').delete().match({ user_id: user.id, question_id: questionId });
+    const { error } = await supabase.from('bookmarks').delete().match({ user_id: user.id, question_id: questionId });
+    if (error) {
+      setRowError({ id: questionId, text: ru ? 'Не удалось удалить. Попробуйте ещё раз.' : 'O‘chirib bo‘lmadi. Qayta urinib ko‘ring.' });
+      return;
+    }
     setBookmarks(prev => prev.filter(b => b.question_id !== questionId));
   };
 
   const saveNote = async (questionId) => {
+    setRowError(null);
     const { data: { user } } = await supabase.auth.getUser();
     if (!user) return;
-
     const { error } = await supabase
       .from('bookmarks')
       .update({ note_text: noteValue })
       .match({ user_id: user.id, question_id: questionId });
-
     if (!error) {
-      setBookmarks(prev => prev.map(b => 
-        b.question_id === questionId ? { ...b, note_text: noteValue } : b
-      ));
+      setBookmarks(prev => prev.map(b => (b.question_id === questionId ? { ...b, note_text: noteValue } : b)));
       setEditingNote(null);
     } else {
-      alert(lang === 'uz' ? 'Eslatmani saqlashda xatolik yuz berdi.' : 'Ошибка при сохранении заметки.');
+      setRowError({ id: questionId, text: ru ? 'Ошибка при сохранении заметки.' : 'Eslatmani saqlab bo‘lmadi.' });
     }
   };
 
-  if (loading) {
-    return <div style={{ padding: '24px' }}>Yuklanmoqda...</div>;
-  }
-
   return (
-    <div style={{ padding: '24px' }}>
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '24px' }}>
-        <h2>{lang === 'uz' ? 'Eslatmalar' : 'Закладки'} ({bookmarks.length})</h2>
+    <div className="page fade-in">
+      <header className="page-head">
+        <div>
+          <h1 className="t-page">{ru ? 'Закладки' : 'Saqlangan savollar'}</h1>
+          <p>{ru ? 'Вопросы, отмеченные в тесте или практике, с вашими заметками.' : 'Test yoki mashqda belgilagan savollaringiz va eslatmalaringiz.'}</p>
+        </div>
         {bookmarks.length > 0 && (
-          <button 
-            onClick={() => onStartMistakeRetry(bookmarks.map(b => b.question_id))}
-            className="exam-btn-primary"
-            style={{ padding: '10px 20px', display: 'flex', alignItems: 'center', gap: '8px' }}
-          >
-            <Play size={16} fill="currentColor" /> Barchasini ishlash
+          <button type="button" className="btn btn--primary" onClick={() => onStartMistakeRetry(bookmarks.map(b => b.question_id))}>
+            <Play size={16} aria-hidden="true" /> {ru ? `Решить все (${bookmarks.length})` : `Hammasini ishlash (${bookmarks.length})`}
           </button>
         )}
-      </div>
+      </header>
 
-      {bookmarks.length === 0 ? (
-        <div style={{ padding: '40px', textAlign: 'center', background: 'white', borderRadius: '12px', border: '1px solid rgba(15, 23, 42, 0.1)', color: 'rgba(15, 23, 42, 0.5)' }}>
-          <Bookmark size={48} style={{ margin: '0 auto 16px', opacity: 0.5 }} />
-          <h3>Sizda saqlangan savollar yo'q</h3>
-          <p>Amaliyot yoki imtihon davomida muhim savollarni saqlab qo'yishingiz mumkin.</p>
-        </div>
-      ) : (
-        <div style={{ display: 'grid', gap: '16px' }}>
-          {bookmarks.map(b => (
-            <div key={b.question_id} style={{ background: 'white', borderRadius: '12px', border: '1px solid rgba(15, 23, 42, 0.08)', padding: '20px', boxShadow: '0 1px 3px rgba(0,0,0,0.02)', display: 'flex', flexDirection: 'column', gap: '16px' }}>
-              
-              {/* Header: Badge & Actions */}
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                <span style={{ fontSize: '13px', fontWeight: 500, background: '#EFF6FF', color: '#1D4ED8', padding: '6px 12px', borderRadius: '6px' }}>
-                  {b.questions?.mock_tests?.title ? b.questions.mock_tests.title : (b.questions?.topic || 'Umumiy')}
-                </span>
-                
-                <div style={{ display: 'flex', gap: '8px' }}>
-                  <button 
-                    onClick={() => removeBookmark(b.question_id)}
-                    className="exam-btn-outline"
-                    style={{ padding: '8px 16px' }}
-                  >
-                    O'chirish
-                  </button>
-                  <button 
-                    onClick={() => onStartMistakeRetry([b.question_id])}
-                    className="exam-btn-primary"
-                    style={{ padding: '8px 16px' }}
-                  >
-                    <Play size={14} fill="currentColor" /> Ishlash
-                  </button>
+      {loading ? <LoadingState label={ru ? 'Загрузка…' : 'Yuklanmoqda…'} />
+        : failed ? <ErrorState title={ru ? 'Не удалось загрузить закладки' : 'Saqlanganlarni yuklab bo‘lmadi'} body={ru ? 'Обновите страницу.' : 'Sahifani yangilang.'} />
+        : bookmarks.length === 0 ? (
+          <EmptyState
+            title={ru ? 'Закладок пока нет' : 'Hali saqlangan savol yo‘q'}
+            body={ru ? 'Во время теста нажмите на закладку у вопроса, и он появится здесь.' : 'Test paytida savol yonidagi belgini bosing, savol shu yerda chiqadi.'}
+          />
+        ) : (
+          <ul className="list-plain stack stack-lg">
+            {bookmarks.map(b => (
+              <li key={b.question_id} className="panel stack bookmark">
+                <div className="cluster cluster-between">
+                  <span className="tag">{b.questions?.mock_tests?.title || b.questions?.topic || (ru ? 'Общее' : 'Umumiy')}</span>
+                  <div className="cluster">
+                    <button type="button" className="btn btn--ghost btn--sm btn--danger" onClick={() => removeBookmark(b.question_id)}>
+                      <Trash2 size={14} aria-hidden="true" /> {ru ? 'Удалить' : 'O‘chirish'}
+                    </button>
+                    <button type="button" className="btn btn--sm" onClick={() => onStartMistakeRetry([b.question_id])}>
+                      <Play size={14} aria-hidden="true" /> {ru ? 'Решить' : 'Ishlash'}
+                    </button>
+                  </div>
                 </div>
-              </div>
+                <div className="bookmark__q"><MathText>{b.questions?.text}</MathText></div>
 
-              {/* Question Text */}
-              <div style={{ margin: 0, color: '#0F172A', fontSize: '15px', lineHeight: '1.6', overflowX: 'auto' }}>
-                <MathText>{b.questions?.text}</MathText>
-              </div>
-
-              {/* Notes Section */}
-              <div style={{ paddingTop: '16px', borderTop: '1px solid rgba(15, 23, 42, 0.06)' }}>
                 {editingNote === b.question_id ? (
-                  <div style={{ background: '#F8FAFC', padding: '16px', borderRadius: '8px', border: '1px solid #E2E8F0' }}>
-                    <textarea
-                      autoFocus
-                      value={noteValue}
-                      onChange={(e) => setNoteValue(e.target.value)}
-                      placeholder={lang === 'uz' ? 'Eslatma matnini kiriting...' : 'Введите текст заметки...'}
-                      style={{ width: '100%', padding: '12px', borderRadius: '8px', border: '1px solid #CBD5E1', outline: 'none', resize: 'vertical', minHeight: '80px', marginBottom: '12px', fontSize: '14px', fontFamily: 'inherit' }}
-                    />
-                    <div style={{ display: 'flex', gap: '8px' }}>
-                      <button onClick={() => saveNote(b.question_id)} className="exam-btn-primary" style={{ padding: '8px 16px' }}>
-                        <Save size={16} /> {lang === 'uz' ? 'Saqlash' : 'Сохранить'}
-                      </button>
-                      <button onClick={() => setEditingNote(null)} className="exam-btn-outline" style={{ padding: '8px 16px' }}>
-                        <X size={16} /> {lang === 'uz' ? 'Bekor qilish' : 'Отмена'}
-                      </button>
+                  <div className="stack stack-sm">
+                    <label className="label" htmlFor={`note-${b.question_id}`}>{ru ? 'Заметка' : 'Eslatma'}</label>
+                    <textarea id={`note-${b.question_id}`} className="textarea" autoFocus value={noteValue} onChange={(e) => setNoteValue(e.target.value)} />
+                    <div className="cluster">
+                      <button type="button" className="btn btn--primary btn--sm" onClick={() => saveNote(b.question_id)}><Save size={14} aria-hidden="true" /> {ru ? 'Сохранить' : 'Saqlash'}</button>
+                      <button type="button" className="btn btn--ghost btn--sm" onClick={() => setEditingNote(null)}>{ru ? 'Отмена' : 'Bekor qilish'}</button>
                     </div>
                   </div>
-                ) : (
-                  <div>
-                    {b.note_text ? (
-                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', background: '#F8FAFC', padding: '16px', borderRadius: '8px', border: '1px solid #E2E8F0' }}>
-                        <p style={{ margin: 0, fontSize: '14px', color: '#334155', whiteSpace: 'pre-wrap', lineHeight: '1.5' }}>{b.note_text}</p>
-                        <button onClick={() => { setEditingNote(b.question_id); setNoteValue(b.note_text); }} style={{ background: 'transparent', border: 'none', cursor: 'pointer', color: '#64748B', padding: '4px', display: 'flex', alignItems: 'center', justifyContent: 'center', transition: 'color 0.2s' }} onMouseOver={(e) => e.currentTarget.style.color = '#2563EB'} onMouseOut={(e) => e.currentTarget.style.color = '#64748B'}>
-                          <Edit3 size={18} />
-                        </button>
-                      </div>
-                    ) : (
-                      <button 
-                        onClick={() => { setEditingNote(b.question_id); setNoteValue(''); }}
-                        className="exam-btn-outline"
-                        style={{ padding: '8px 16px', background: '#F8FAFC', borderStyle: 'dashed' }}
-                      >
-                        <Edit3 size={14} /> {lang === 'uz' ? 'Eslatma qo\'shish' : 'Добавить заметку'}
-                      </button>
-                    )}
+                ) : b.note_text ? (
+                  <div className="well bookmark__note">
+                    <p>{b.note_text}</p>
+                    <button type="button" className="btn btn--icon btn--ghost btn--sm" aria-label={ru ? 'Изменить заметку' : 'Eslatmani tahrirlash'} onClick={() => { setEditingNote(b.question_id); setNoteValue(b.note_text); }}>
+                      <Edit3 size={16} />
+                    </button>
                   </div>
+                ) : (
+                  <button type="button" className="link t-small" style={{ alignSelf: 'flex-start' }} onClick={() => { setEditingNote(b.question_id); setNoteValue(''); }}>
+                    {ru ? 'Добавить заметку' : 'Eslatma qo‘shish'}
+                  </button>
                 )}
-              </div>
-
-            </div>
-          ))}
-        </div>
-      )}
+                {rowError?.id === b.question_id && <p className="help help--error" role="alert">{rowError.text}</p>}
+              </li>
+            ))}
+          </ul>
+        )}
     </div>
   );
 }

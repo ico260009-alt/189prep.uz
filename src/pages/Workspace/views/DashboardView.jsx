@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
-import { Flame, Calendar, Target, Award, ArrowRight, FileText, Bot, ListChecks } from 'lucide-react';
+import { ArrowRight, Bot, ListChecks } from 'lucide-react';
+import { LoadingState, EmptyState } from '../../../components/ui/States';
 import NotificationsDropdown from '../../../components/NotificationsDropdown';
 import { supabase } from '../../../lib/supabase';
 
@@ -9,7 +10,7 @@ export default function DashboardView({ lang, user, onNavigate, stats }) {
   const [examDate, setExamDate] = useState(null);
   const [recentActivity, setRecentActivity] = useState([]);
   const [loadingStats, setLoadingStats] = useState(true);
-  const [liveStats, setLiveStats] = useState({ streak: 0, avgScore: 0 });
+  const [liveStats, setLiveStats] = useState({ streak: 0, avgScore: 0, dtmCount: 0, total: 0 });
 
   // Fetch real stats and profile from Supabase
   useEffect(() => {
@@ -24,11 +25,8 @@ export default function DashboardView({ lang, user, onNavigate, stats }) {
           .eq('id', user.id)
           .single();
 
-        if (profile && profile.exam_date) {
-          setExamDate(new Date(profile.exam_date));
-        } else {
-          setExamDate(new Date('2026-08-01T00:00:00')); // default
-        }
+        // No date set means no countdown: never invent one.
+        if (profile && profile.exam_date) setExamDate(new Date(profile.exam_date));
 
         // Fetch all test sessions for stats and activity feed
         const { data: allSessions } = await supabase
@@ -40,12 +38,13 @@ export default function DashboardView({ lang, user, onNavigate, stats }) {
         if (allSessions && allSessions.length > 0) {
           // Set recent activity (first 5)
           const recentSessions = allSessions.slice(0, 5);
-          setRecentActivity(recentSessions.map(s => ({
-            id: s.test_id || Math.random(),
+          setRecentActivity(recentSessions.map((s, i) => ({
+            id: `${s.test_id || 'test'}-${s.completed_at || i}`,
             title: s.mock_tests?.title || (lang === 'uz' ? 'Test natijalari' : 'Результаты теста'),
+            subject: s.mock_tests?.subject || '',
+            system: s.mock_tests?.exam_system || '',
             score: s.score,
             time: s.completed_at,
-            icon: 'test'
           })));
 
           // Calculate Streak
@@ -86,7 +85,9 @@ export default function DashboardView({ lang, user, onNavigate, stats }) {
 
           setLiveStats({
             streak: calculatedStreak,
-            avgScore: calculatedAvgScore
+            avgScore: calculatedAvgScore,
+            dtmCount: dtmSessions.length,
+            total: allSessions.length,
           });
         }
       } catch (err) {
@@ -116,19 +117,14 @@ export default function DashboardView({ lang, user, onNavigate, stats }) {
       const d = Math.floor(diffTime / (1000 * 60 * 60 * 24));
       const h = Math.floor((diffTime / (1000 * 60 * 60)) % 24);
       const m = Math.floor((diffTime / 1000 / 60) % 60);
-      const s = Math.floor((diffTime / 1000) % 60);
 
       setDaysLeft(d);
       
-      if (lang === 'uz') {
-        setCountdownStr(`${d} kun, ${h.toString().padStart(2, '0')}:${m.toString().padStart(2, '0')}:${s.toString().padStart(2, '0')}`);
-      } else {
-        setCountdownStr(`${d} дн, ${h.toString().padStart(2, '0')}:${m.toString().padStart(2, '0')}:${s.toString().padStart(2, '0')}`);
-      }
+      setCountdownStr(`${h.toString().padStart(2, '0')}:${m.toString().padStart(2, '0')}`);
     };
 
     updateTimer(); // initial call
-    const interval = setInterval(updateTimer, 1000);
+    const interval = setInterval(updateTimer, 30000);
     return () => clearInterval(interval);
   }, [examDate, lang]);
 
@@ -165,134 +161,109 @@ export default function DashboardView({ lang, user, onNavigate, stats }) {
   const emailName = user?.email?.split('@')[0] || 'abituriyent';
   const displayName = user?.full_name || (emailName.charAt(0).toUpperCase() + emailName.slice(1));
 
+  const ru = lang === 'ru';
+  const unit = ru ? 'балл' : 'ball';
+  const last = recentActivity[0];
+  const fmtDate = (d) => new Date(d).toLocaleDateString(ru ? 'ru-RU' : 'uz-UZ', { day: 'numeric', month: 'long' });
+
   return (
-    <div className="dashboard-wrapper fade-in">
-      {/* Header */}
-      <header className="dashboard-header">
+    <div className="page fade-in">
+      <header className="page-head">
         <div>
-          <h1 className="dashboard-title" style={{ fontSize: '28px', marginBottom: '8px' }}>
-            {getGreeting()}, <span style={{ background: 'linear-gradient(135deg, #2563EB 0%, #2563EB 100%)', WebkitBackgroundClip: 'text', WebkitTextFillColor: 'transparent' }}>{displayName}</span> 👋
-          </h1>
-          <p className="dashboard-subtitle">
-            {lang === 'uz' 
-              ? "Bugungi o'quv rejangizni davom ettirishga tayyormisiz?" 
-              : "Готовы продолжить свой учебный план сегодня?"}
-          </p>
+          <h1 className="t-page">{getGreeting()}, {displayName}</h1>
+          <p>{ru ? 'Следующий шаг: пробный тест в формате экзамена.' : 'Keyingi qadam: imtihon formatidagi mock test.'}</p>
         </div>
-        
-        <div style={{ display: 'flex', alignItems: 'center', gap: '16px' }}>
+        <div className="cluster">
           <NotificationsDropdown user={user} lang={lang} />
-          <button onClick={() => onNavigate('mocks')} className="btn-primary-workspace">
-            <span>{lang === 'uz' ? 'Mock test ishlash' : 'Пройти мок-тест'}</span>
-            <ArrowRight size={16} />
+          <button type="button" onClick={() => onNavigate('mocks')} className="btn btn--primary btn--lg">
+            {ru ? 'Начать пробный тест' : 'Mock test boshlash'} <ArrowRight size={16} aria-hidden="true" />
           </button>
         </div>
       </header>
 
-      {/* Top Widgets Grid */}
-      <div className="dashboard-widgets-grid">
-        {/* Streak Widget */}
-        <div className="widget-card streak-card">
-          <div className="widget-icon-box bg-orange">
-            <Flame size={24} className="text-orange" />
-          </div>
-          <div className="widget-content">
-            <h3 className="widget-value">{liveStats.streak || 0} {lang === 'uz' ? 'kun' : 'дней'}</h3>
-            <p className="widget-label">{lang === 'uz' ? 'Uzluksiz o\'qish' : 'Непрерывное обучение'}</p>
-          </div>
-          <div className="widget-decoration streak-deco"></div>
-        </div>
-
-        {/* Exam Countdown Widget */}
-        <div className="widget-card countdown-card">
-          <div className="widget-icon-box bg-blue">
-            <Calendar size={24} className="text-blue" />
-          </div>
-          <div className="widget-content">
-            <h3 className="widget-value" style={{ fontSize: '20px', whiteSpace: 'nowrap' }}>{countdownStr || '...'}</h3>
-            <p className="widget-label">{lang === 'uz' ? 'Imtihongacha qoldi' : 'Осталось до экзамена'}</p>
-          </div>
-          <div className="widget-decoration countdown-deco"></div>
-        </div>
-
-        {/* Goal/Target Widget */}
-        <div className="widget-card target-card">
-          <div className="widget-icon-box bg-green">
-            <Target size={24} className="text-green" />
-          </div>
-          <div className="widget-content">
-            <h3 className="widget-value">{liveStats.avgScore || 0} <span style={{ fontSize: '14px', fontWeight: '500', color: 'rgba(15, 23, 42, 0.5)' }}>/ 189</span></h3>
-            <p className="widget-label">{lang === 'uz' ? 'O\'rtacha ball' : 'Средний балл'}</p>
-          </div>
-        </div>
-      </div>
-
-      {/* Main Content Area (Radar + Recent) */}
-      <div className="dashboard-main-grid">
-        {/* Progress Radar (Mocked with CSS for now) */}
-        <div className="glass-panel radar-panel">
-          <div className="panel-header">
-            <h2 className="panel-title">
-              {lang === 'uz' ? 'Ko\'nikmalar Radari' : 'Радар Навыков'}
-            </h2>
-            <Award size={20} className="text-muted" />
-          </div>
-          
-          <div className="radar-container">
-            {/* Simple CSS-based Hexagon/Radar placeholder */}
-            <div className="radar-chart-placeholder">
-              <div className="radar-grid-bg"></div>
-              <div className="radar-data-polygon"></div>
-              
-              <span className="radar-label label-top">Matn</span>
-              <span className="radar-label label-right">Grammatika</span>
-              <span className="radar-label label-bottom-right">Mantiq</span>
-              <span className="radar-label label-bottom-left">Leksika</span>
-              <span className="radar-label label-left">Uslubiyat</span>
-            </div>
-          </div>
-        </div>
-
-        {/* Recent Activity */}
-        <div className="glass-panel activity-panel">
-          <div className="panel-header">
-            <h2 className="panel-title">
-              {lang === 'uz' ? 'So\'nggi Faollik' : 'Последняя Активность'}
-            </h2>
-          </div>
-          
-          <div className="activity-list">
-            {loadingStats ? (
-              <p style={{ color: 'rgba(15, 23, 42, 0.4)', padding: '16px', textAlign: 'center' }}>
-                {lang === 'uz' ? 'Yuklanmoqda...' : 'Загрузка...'}
-              </p>
-            ) : recentActivity.length === 0 ? (
-              <div style={{ padding: '32px 16px', textAlign: 'center' }}>
-                <FileText size={32} style={{ color: 'rgba(15, 23, 42, 0.15)', marginBottom: '12px' }} />
-                <p style={{ color: 'rgba(15, 23, 42, 0.4)', fontSize: '14px' }}>
-                  {lang === 'uz' 
-                    ? 'Hali faollik yo\'q. Birinchi testingizni boshlang!' 
-                    : 'Активности пока нет. Начните свой первый тест!'}
-                </p>
-              </div>
-            ) : (
-              recentActivity.map((item) => (
-                <div key={item.id} className="activity-item premium-hover">
-                  <div className="activity-icon-wrapper bg-blue">
-                    <FileText size={18} className="text-blue" />
-                  </div>
-                  <div className="activity-details">
-                    <h4>{item.title}</h4>
-                    <p>
-                      <span style={{ color: '#2563EB', fontWeight: '600' }}>{item.score} ball</span> • {getTimeAgo(item.time)}
-                    </p>
-                  </div>
+      {loadingStats ? (
+        <LoadingState label={ru ? 'Загрузка…' : 'Yuklanmoqda…'} />
+      ) : (
+        <>
+          <section className="dash-next panel" aria-labelledby="next-title">
+            {last ? (
+              <>
+                <div className="stack stack-sm">
+                  <h2 id="next-title" className="t-small t-muted">{ru ? 'Последний результат' : 'Oxirgi natija'}</h2>
+                  <p className="t-title t-strong">{last.title}</p>
+                  <p className="t-small t-muted">{last.time ? `${fmtDate(last.time)}, ${getTimeAgo(last.time)}` : ''}</p>
                 </div>
-              ))
+                <p className="dash-next__score"><span className="fig">{last.score ?? 0}</span> <span className="t-small t-muted">{unit}</span></p>
+                <div className="cluster">
+                  <button type="button" className="btn" onClick={() => onNavigate('mistakes')}>{ru ? 'Разобрать ошибки' : 'Xatolarni ko‘rish'}</button>
+                  <button type="button" className="btn btn--ghost" onClick={() => onNavigate('progress')}>{ru ? 'Все результаты' : 'Barcha natijalar'}</button>
+                </div>
+              </>
+            ) : (
+              <EmptyState
+                title={ru ? 'Пока нет результатов' : 'Hali natija yo‘q'}
+                body={ru ? 'Пройдите первый пробный тест: результат и разбор появятся здесь.' : 'Birinchi mock testni ishlang: natija va izohlar shu yerda chiqadi.'}
+                action={<button type="button" className="btn btn--primary" onClick={() => onNavigate('mocks')}>{ru ? 'Выбрать тест' : 'Test tanlash'}</button>}
+              />
             )}
-          </div>
-        </div>
-      </div>
+          </section>
+
+          <section className="section" aria-label={ru ? 'Показатели' : 'Ko‘rsatkichlar'}>
+            <dl className="stats">
+              <div className="stat">
+                <dt className="stat__label">{ru ? 'Тестов сдано' : 'Ishlangan testlar'}</dt>
+                <dd className="stat__value">{liveStats.total}</dd>
+              </div>
+              <div className="stat">
+                <dt className="stat__label">{ru ? 'Дней подряд' : 'Ketma-ket kunlar'}</dt>
+                <dd className="stat__value">{liveStats.streak}</dd>
+              </div>
+              <div className="stat">
+                <dt className="stat__label">{ru ? 'Средний балл ДТМ' : 'DTM o‘rtacha ball'}</dt>
+                <dd className="stat__value">{liveStats.dtmCount ? <>{liveStats.avgScore}<span className="t-small t-muted"> / 189</span></> : <span className="t-muted">–</span>}</dd>
+              </div>
+              <div className="stat">
+                <dt className="stat__label">{ru ? 'До экзамена' : 'Imtihongacha'}</dt>
+                <dd className="stat__value">
+                  {examDate ? (examDate > new Date() ? <>{daysLeft}<span className="t-small t-muted"> {ru ? 'дн.' : 'kun'} {countdownStr}</span></> : <span className="t-small">{ru ? 'Дата прошла' : 'Sana o‘tgan'}</span>)
+                    : <button type="button" className="link t-small" onClick={() => onNavigate('profile')}>{ru ? 'Указать дату' : 'Sanani kiriting'}</button>}
+                </dd>
+              </div>
+            </dl>
+          </section>
+
+          {recentActivity.length > 1 && (
+            <section className="section" aria-labelledby="recent-title">
+              <h2 id="recent-title">{ru ? 'Последние тесты' : 'So‘nggi testlar'}</h2>
+              <div className="table-wrap">
+                <table className="table table--stack">
+                  <thead><tr><th scope="col">{ru ? 'Тест' : 'Test'}</th><th scope="col">{ru ? 'Когда' : 'Qachon'}</th><th scope="col" className="num">{ru ? 'Балл' : 'Ball'}</th></tr></thead>
+                  <tbody>
+                    {recentActivity.map((item) => (
+                      <tr key={item.id}>
+                        <td data-label={ru ? 'Тест' : 'Test'}>{item.title}</td>
+                        <td data-label={ru ? 'Когда' : 'Qachon'} className="t-muted">{getTimeAgo(item.time)}</td>
+                        <td data-label={ru ? 'Балл' : 'Ball'} className="num">{item.score ?? 0}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </section>
+          )}
+
+          <section className="section grid-2" aria-label={ru ? 'Быстрые действия' : 'Tezkor amallar'}>
+            <button type="button" className="dash-link panel" onClick={() => onNavigate('custom-test')}>
+              <ListChecks size={20} aria-hidden="true" />
+              <span className="stack stack-sm"><span className="t-strong">{ru ? 'Свой тест' : 'O‘z testingiz'}</span><span className="t-small t-muted">{ru ? 'Выберите предмет и число вопросов.' : 'Fan va savollar sonini tanlang.'}</span></span>
+            </button>
+            <button type="button" className="dash-link panel" onClick={() => onNavigate('ai-tutor')}>
+              <Bot size={20} aria-hidden="true" />
+              <span className="stack stack-sm"><span className="t-strong">{ru ? 'ИИ-наставник' : 'AI ustoz'}</span><span className="t-small t-muted">{ru ? 'Спросите о любом вопросе из теста.' : 'Testdagi istalgan savol bo‘yicha so‘rang.'}</span></span>
+            </button>
+          </section>
+        </>
+      )}
     </div>
   );
 }

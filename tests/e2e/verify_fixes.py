@@ -135,8 +135,10 @@ def profile_checks(browser):
     page.fill("input[name=phone]", "12345")
     page.locator("button[type=submit]").click()
     page.wait_for_timeout(1000)
+    error_text = " ".join(page.locator(".profile-error").all_inner_texts())
     check("profile error shows friendly phone message",
-          any("Telefon raqam formati noto'g'ri" in d for d in dialogs), str(dialogs))
+          "Telefon raqam formati noto'g'ri" in error_text, error_text)
+    check("profile error raises no alert", not dialogs, str(dialogs))
     check("profile error shows no success message", page.locator(".success-msg").count() == 0)
     ctx.close()
 

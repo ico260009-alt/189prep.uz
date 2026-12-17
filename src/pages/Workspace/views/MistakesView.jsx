@@ -1,25 +1,29 @@
 import React, { useState, useEffect } from 'react';
-import { RefreshCcw, AlertTriangle } from 'lucide-react';
+import { RefreshCcw } from 'lucide-react';
+import { LoadingState, EmptyState, ErrorState } from '../../../components/ui/States';
 import { supabase } from '../../../lib/supabase';
 
 export default function MistakesView({ lang, onStartMistakeRetry }) {
   const [mistakes, setMistakes] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [failed, setFailed] = useState(false);
 
   useEffect(() => {
     async function loadMistakes() {
       // Find all questions the user got wrong
+      try {
       const { data: { user } } = await supabase.auth.getUser();
       if (!user) return;
 
       // We want to fetch all attempts where is_correct = false, but if there's a subsequent attempt where is_correct = true, it shouldn't be here.
       // Doing this purely in RPC is best, but we can do it in two queries or one big query.
       // For simplicity in JS:
-      const { data: allAttempts } = await supabase
+      const { data: allAttempts, error } = await supabase
         .from('attempts')
         .select('question_id, is_correct, created_at, questions(text, topic, mock_tests(title))')
         .eq('user_id', user.id)
         .order('created_at', { ascending: false });
+      if (error) throw error;
 
       if (allAttempts) {
         const statusMap = new Map();
@@ -43,57 +47,51 @@ export default function MistakesView({ lang, onStartMistakeRetry }) {
         });
         setMistakes(currentMistakes);
       }
-      setLoading(false);
+      } catch (err) {
+        console.error('Error loading mistakes:', err);
+        setFailed(true);
+      } finally {
+        setLoading(false);
+      }
     }
     loadMistakes();
   }, []);
 
-  if (loading) {
-    return <div style={{ padding: '24px' }}>Yuklanmoqda...</div>;
-  }
-
+  const ru = lang === 'ru';
   return (
-    <div style={{ padding: '24px' }}>
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '24px' }}>
-        <h2>{lang === 'uz' ? 'Xatolar ustida ishlash' : 'Работа над ошибками'} ({mistakes.length})</h2>
+    <div className="page fade-in">
+      <header className="page-head">
+        <div>
+          <h1 className="t-page">{ru ? 'Работа над ошибками' : 'Xatolar ustida ishlash'}</h1>
+          <p>{ru ? 'Вопросы, на которые в последний раз вы ответили неверно. Верный ответ убирает вопрос из списка.' : 'Oxirgi marta noto‘g‘ri javob bergan savollaringiz. To‘g‘ri javob bersangiz, savol ro‘yxatdan chiqadi.'}</p>
+        </div>
         {mistakes.length > 0 && (
-          <button 
-            onClick={() => onStartMistakeRetry(mistakes.map(m => m.question_id))}
-            style={{ padding: '8px 16px', background: '#2563EB', color: 'white', border: 'none', borderRadius: '8px', cursor: 'pointer', display: 'flex', alignItems: 'center', gap: '8px' }}
-          >
-            <RefreshCcw size={16} /> Barchasini qayta ishlash
+          <button type="button" className="btn btn--primary" onClick={() => onStartMistakeRetry(mistakes.map(m => m.question_id))}>
+            <RefreshCcw size={16} aria-hidden="true" /> {ru ? `Повторить все (${mistakes.length})` : `Hammasini qayta ishlash (${mistakes.length})`}
           </button>
         )}
-      </div>
+      </header>
 
-      {mistakes.length === 0 ? (
-        <div style={{ padding: '40px', textAlign: 'center', background: 'white', borderRadius: '12px', border: '1px solid rgba(15, 23, 42, 0.1)', color: 'rgba(15, 23, 42, 0.5)' }}>
-          <AlertTriangle size={48} style={{ margin: '0 auto 16px', opacity: 0.5 }} />
-          <h3>Sizda hozircha xatolar yo'q</h3>
-          <p>Amaliyot yoki imtihon davomida xato qilingan savollar shu yerda paydo bo'ladi.</p>
-        </div>
-      ) : (
-        <div style={{ display: 'grid', gap: '12px' }}>
-          {mistakes.map(m => (
-            <div key={m.question_id} style={{ padding: '16px', background: 'white', borderRadius: '8px', border: '1px solid rgba(15, 23, 42, 0.1)', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-              <div>
-                <span style={{ fontSize: '12px', background: 'rgba(15, 23, 42, 0.04)', padding: '4px 8px', borderRadius: '4px', color: 'rgba(15, 23, 42, 0.6)', marginBottom: '8px', display: 'inline-block' }}>
-                  {m.mock_title ? m.mock_title : (m.topic || 'Umumiy')}
-                </span>
-                <p style={{ margin: 0, color: '#0F172A', overflow: 'hidden', textOverflow: 'ellipsis', display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical' }}>
-                  {m.text}
-                </p>
-              </div>
-              <button 
-                onClick={() => onStartMistakeRetry([m.question_id])}
-                style={{ padding: '6px 12px', background: 'rgba(37, 99, 235, 0.08)', color: '#2563EB', border: '1px solid rgba(37, 99, 235, 0.2)', borderRadius: '6px', cursor: 'pointer', whiteSpace: 'nowrap', marginLeft: '16px' }}
-              >
-                Qayta urinish
-              </button>
-            </div>
-          ))}
-        </div>
-      )}
+      {loading ? <LoadingState label={ru ? 'Загрузка…' : 'Yuklanmoqda…'} />
+        : failed ? <ErrorState title={ru ? 'Не удалось загрузить ошибки' : 'Xatolarni yuklab bo‘lmadi'} body={ru ? 'Проверьте соединение и обновите страницу.' : 'Internetni tekshirib, sahifani yangilang.'} />
+        : mistakes.length === 0 ? (
+          <EmptyState
+            title={ru ? 'Ошибок пока нет' : 'Hozircha xato yo‘q'}
+            body={ru ? 'Вопросы, где вы ошибётесь в тесте или практике, появятся здесь.' : 'Test yoki mashqda xato qilgan savollaringiz shu yerda chiqadi.'}
+          />
+        ) : (
+          <ul className="list-plain divided">
+            {mistakes.map(m => (
+              <li key={m.question_id} className="mistake-row">
+                <div className="stack stack-sm" style={{ minWidth: 0 }}>
+                  <span className="t-xs t-muted">{m.mock_title || m.topic || (ru ? 'Общее' : 'Umumiy')}</span>
+                  <p className="clamp-2">{m.text}</p>
+                </div>
+                <button type="button" className="btn btn--sm" onClick={() => onStartMistakeRetry([m.question_id])}>{ru ? 'Повторить' : 'Qayta ishlash'}</button>
+              </li>
+            ))}
+          </ul>
+        )}
     </div>
   );
 }

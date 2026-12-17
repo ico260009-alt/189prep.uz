@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
-import { PlayCircle, Clock, BookOpen, Lock, Star, FileCheck, Users, Award } from 'lucide-react';
+import { PlayCircle, Clock, BookOpen, Lock, Star, FileCheck, Users } from 'lucide-react';
+import { LoadingState, EmptyState } from '../../../components/ui/States';
 import { supabase } from '../../../lib/supabase';
 import { isSubscriptionActive } from '../../../lib/entitlements';
 import ALevelConfigModal from './ALevelConfigModal';
@@ -122,16 +123,26 @@ export default function MocksView({ lang, user, onStartExam, onNavigate }) {
     });
   }, [mockExams, filter, solvedTests]);
 
+  const filters = [
+    ['all', isUz ? 'Hammasi' : 'Все'],
+    ['free', isUz ? 'Bepul' : 'Бесплатные'],
+    ['pro', 'Pro'],
+    ['solved', isUz ? 'Ishlanganlar' : 'Пройденные'],
+  ];
+  const fmtWhen = (d) => d.toLocaleString(isUz ? 'uz-UZ' : 'ru-RU', { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' });
+  const hasPremium = isSubscriptionActive(user, new Date());
+
   return (
-    <div className="mocks-wrapper fade-in" style={{ maxWidth: '1200px', width: '100%', margin: '0 auto' }}>
-      <header className="dashboard-header" style={{ marginBottom: '32px' }}>
+    <div className="page fade-in">
+      <header className="page-head">
         <div>
-          <h1 className="dashboard-title">
-            {isUz ? 'Mock Testlar' : 'Мок-тесты'}
-          </h1>
-          <p className="dashboard-subtitle">
-            {isUz ? 'Haqiqiy imtihon muhitini his qiling va o\'z darajangizni sinab ko\'ring' : 'Почувствуйте атмосферу реального экзамена и проверьте свой уровень'}
-          </p>
+          <h1 className="t-page">{isUz ? 'Mock testlar' : 'Пробные тесты'}</h1>
+          <p>{isUz ? 'Imtihon formatida, taymer bilan. Natija va izohlar topshirgandan keyin chiqadi.' : 'В формате экзамена, с таймером. Результат и разбор после сдачи.'}</p>
+        </div>
+        <div className="groove" role="group" aria-label={isUz ? 'Saralash' : 'Фильтр'}>
+          {filters.map(([id, label]) => (
+            <button key={id} type="button" aria-pressed={filter === id} onClick={() => setFilter(id)}>{label}</button>
+          ))}
         </div>
       </header>
 
@@ -143,176 +154,82 @@ export default function MocksView({ lang, user, onStartExam, onNavigate }) {
         isUz={isUz}
       />
 
-      {/* Filters */}
-      <div style={{ display: 'flex', gap: '12px', marginBottom: '24px', overflowX: 'auto', paddingBottom: '8px' }}>
-        <button 
-          onClick={() => setFilter('all')}
-          style={{ padding: '8px 16px', borderRadius: '20px', border: '1px solid #E2E8F0', background: filter === 'all' ? '#2563EB' : 'white', color: filter === 'all' ? 'white' : '#475569', fontWeight: '600', fontSize: '14px', cursor: 'pointer', whiteSpace: 'nowrap', transition: 'all 0.2s' }}
-        >
-          {isUz ? 'Hammasi' : 'Все'}
-        </button>
-        <button 
-          onClick={() => setFilter('pro')}
-          style={{ padding: '8px 16px', borderRadius: '20px', border: '1px solid #E2E8F0', background: filter === 'pro' ? '#2563EB' : 'white', color: filter === 'pro' ? 'white' : '#475569', fontWeight: '600', fontSize: '14px', cursor: 'pointer', whiteSpace: 'nowrap', transition: 'all 0.2s' }}
-        >
-          PRO {isUz ? 'Testlar' : 'Тесты'}
-        </button>
-        <button 
-          onClick={() => setFilter('free')}
-          style={{ padding: '8px 16px', borderRadius: '20px', border: '1px solid #E2E8F0', background: filter === 'free' ? '#2563EB' : 'white', color: filter === 'free' ? 'white' : '#475569', fontWeight: '600', fontSize: '14px', cursor: 'pointer', whiteSpace: 'nowrap', transition: 'all 0.2s' }}
-        >
-          {isUz ? 'Tekin' : 'Бесплатно'}
-        </button>
-        <button 
-          onClick={() => setFilter('solved')}
-          style={{ padding: '8px 16px', borderRadius: '20px', border: '1px solid #E2E8F0', background: filter === 'solved' ? '#2563EB' : 'white', color: filter === 'solved' ? 'white' : '#475569', fontWeight: '600', fontSize: '14px', cursor: 'pointer', whiteSpace: 'nowrap', transition: 'all 0.2s' }}
-        >
-          {isUz ? 'Yechilgan' : 'Решено'}
-        </button>
-      </div>
+      {loading ? (
+        <LoadingState label={isUz ? 'Testlar yuklanmoqda…' : 'Загрузка тестов…'} />
+      ) : displayExams.length === 0 ? (
+        <EmptyState
+          title={filter === 'solved' ? (isUz ? 'Hali ishlangan test yo‘q' : 'Пройденных тестов пока нет') : (isUz ? 'Bu bo‘limda test yo‘q' : 'В этом разделе тестов нет')}
+          body={filter !== 'all' ? (isUz ? 'Boshqa filtrni tanlang.' : 'Выберите другой фильтр.') : (isUz ? 'Yangi testlar qo‘shilganda shu yerda chiqadi.' : 'Новые тесты появятся здесь.')}
+          action={filter !== 'all' ? <button type="button" className="btn" onClick={() => setFilter('all')}>{isUz ? 'Hammasini ko‘rsatish' : 'Показать все'}</button> : null}
+        />
+      ) : (
+        <ul className="mock-grid list-plain">
+          {displayExams.map(exam => {
+            const now = new Date();
+            const from = exam.available_from ? new Date(exam.available_from) : null;
+            const until = exam.available_until ? new Date(exam.available_until) : null;
+            const notYet = from && now < from;
+            const closed = until && now > until;
+            const isTimeLocked = notYet || closed;
+            const isPremiumLocked = exam.is_premium && !hasPremium;
+            const solved = solvedTests.has(exam.id);
+            const best = solvedTests.get(exam.id);
+            const isMilliy = exam.exam_system === 'milliy_sertifikat';
 
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(300px, 1fr))', gap: '24px' }}>
-        {loading && <p style={{ color: 'rgba(15, 23, 42, 0.4)' }}>{isUz ? 'Testlar yuklanmoqda...' : 'Загрузка тестов...'}</p>}
-        {displayExams.map(exam => {
-          const now = new Date();
-          const from = exam.available_from ? new Date(exam.available_from) : null;
-          const until = exam.available_until ? new Date(exam.available_until) : null;
-          const isTimeLocked = (from && now < from) || (until && now > until);
-
-          // Check premium status
-          const hasPremium = isSubscriptionActive(user, now);
-          const isPremiumLocked = exam.is_premium && !hasPremium;
-          const isLocked = isTimeLocked || isPremiumLocked;
-
-          return (
-            <div key={exam.id} className="glass-panel" style={{ padding: '24px', display: 'flex', flexDirection: 'column', gap: '16px', position: 'relative', overflow: 'hidden', opacity: isLocked ? 0.7 : 1 }}>
-              {exam.is_premium && (
-                <div style={{ position: 'absolute', top: '16px', right: '-35px', background: '#2563EB', color: 'white', fontSize: '11px', fontWeight: 'bold', padding: '4px 0', width: '120px', textAlign: 'center', transform: 'rotate(45deg)', boxShadow: '0 2px 4px rgba(0,0,0,0.1)' }}>
-                  PRO
+            return (
+              <li key={exam.id} className="mock-card panel" data-locked={isTimeLocked || undefined}>
+                <div className="cluster">
+                  <span className="tag">{exam.subject}</span>
+                  {exam.is_premium && <span className="tag tag--ink">Pro</span>}
+                  {notYet && <span className="tag"><Lock size={12} aria-hidden="true" /> {isUz ? `${fmtWhen(from)} da ochiladi` : `Откроется ${fmtWhen(from)}`}</span>}
+                  {closed && <span className="tag"><Lock size={12} aria-hidden="true" /> {isUz ? 'Yopilgan' : 'Закрыт'}</span>}
                 </div>
-              )}
+                <h2 className="t-title t-strong">{exam.title}</h2>
+                <dl className="mock-card__meta t-small">
+                  <div><dt className="visually-hidden">{isUz ? 'Vaqt' : 'Время'}</dt><dd><Clock size={14} aria-hidden="true" /> {exam.duration_minutes} {isUz ? 'daqiqa' : 'мин'}</dd></div>
+                  <div><dt className="visually-hidden">{isUz ? 'Savollar' : 'Вопросы'}</dt><dd><BookOpen size={14} aria-hidden="true" /> {exam.question_count} {isUz ? 'savol' : 'вопр.'}</dd></div>
+                  {exam.id !== 'alevel-virtual' && <div><dt className="visually-hidden">{isUz ? 'Ishlaganlar' : 'Прошли'}</dt><dd><Users size={14} aria-hidden="true" /> {exam.unique_users_count || 0} {isUz ? 'kishi ishlagan' : 'прошли'}</dd></div>}
+                </dl>
 
-              <div>
-                <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '8px' }}>
-                  <span style={{ background: 'rgba(37, 99, 235, 0.1)', color: '#2563EB', padding: '4px 12px', borderRadius: '6px', fontSize: '12px', fontWeight: '600' }}>
-                    {exam.subject}
-                  </span>
-                  {solvedTests.has(exam.id) ? (
-                    <span style={{ background: 'rgba(16, 185, 129, 0.1)', color: '#10B981', padding: '4px 12px', borderRadius: '6px', fontSize: '12px', fontWeight: '600' }}>
-                      {isUz ? 'Yechilgan' : 'Решено'} • {solvedTests.get(exam.id)} {exam.exam_system === 'milliy_sertifikat' ? (isUz ? 'xom ball' : 'первичных баллов') : 'ball'}
-                    </span>
-                  ) : (!isLocked && (
-                    <span style={{ background: 'rgba(37, 99, 235, 0.1)', color: '#2563EB', padding: '4px 12px', borderRadius: '6px', fontSize: '12px', fontWeight: '600' }}>
-                      {isUz ? 'Yangi' : 'Новый'}
-                    </span>
-                  ))}
-                  {isTimeLocked && from && now < from && (
-                    <span style={{ background: 'rgba(239, 68, 68, 0.1)', color: '#0F172A', padding: '4px 12px', borderRadius: '6px', fontSize: '12px', fontWeight: '600', display: 'flex', alignItems: 'center', gap: '4px' }}>
-                      <Lock size={12} /> {from.toLocaleString([], { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })} da ochiladi
-                    </span>
-                  )}
-                  {isTimeLocked && until && now > until && (
-                    <span style={{ background: 'rgba(100, 116, 139, 0.1)', color: 'rgba(15, 23, 42, 0.5)', padding: '4px 12px', borderRadius: '6px', fontSize: '12px', fontWeight: '600', display: 'flex', alignItems: 'center', gap: '4px' }}>
-                      <Lock size={12} /> Yopilgan
-                    </span>
-                  )}
-                </div>
-                <h3 style={{ fontSize: '18px', fontWeight: '700', color: '#0F172A', lineHeight: '1.3' }}>{exam.title}</h3>
-              </div>
+                {solved && (
+                  <p className="mock-card__best t-small">
+                    {isUz ? 'Eng yaxshi natijangiz' : 'Ваш лучший результат'}:{' '}
+                    <span className="fig t-strong">{best}</span>
+                    {exam.exam_system === 'dtm' ? ' / 189' : ''} {isMilliy ? (isUz ? 'xom ball' : 'первичных баллов') : (isUz ? 'ball' : 'балл')}
+                  </p>
+                )}
 
-              <div style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: '16px', borderTop: '1px solid rgba(15, 23, 42, 0.1)', borderBottom: '1px solid rgba(15, 23, 42, 0.1)', padding: '12px 0', margin: '8px 0' }}>
-                <div style={{ display: 'flex', alignItems: 'center', gap: '6px', color: 'rgba(15, 23, 42, 0.5)', fontSize: '13px', fontWeight: '500' }}>
-                  <Clock size={16} />
-                  <span>{exam.duration_minutes} min</span>
-                </div>
-                <div style={{ display: 'flex', alignItems: 'center', gap: '6px', color: 'rgba(15, 23, 42, 0.5)', fontSize: '13px', fontWeight: '500' }}>
-                  <BookOpen size={16} />
-                  <span>{exam.question_count} savol</span>
-                </div>
-                <div style={{ display: 'flex', alignItems: 'center', gap: '6px', color: 'rgba(15, 23, 42, 0.5)', fontSize: '13px', fontWeight: '500' }}>
-                  <Users size={16} />
-                  <span>{exam.unique_users_count || 0} ta odam yechgan</span>
-                </div>
-              </div>
-
-              <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
-                {solvedTests.has(exam.id) && exam.exam_system === 'milliy_sertifikat' && (
+                <div className="mock-card__actions">
                   <button
-                    onClick={() => handleViewCert(exam, solvedTests.get(exam.id))}
-                    disabled={isCertLoading}
-                    style={{
-                      width: '100%',
-                      padding: '12px',
-                      borderRadius: '12px',
-                      background: '#FEF3C7',
-                      color: '#D97706',
-                      border: '1px solid #FDE68A',
-                      fontWeight: 'bold',
-                      cursor: isCertLoading ? 'wait' : 'pointer',
-                      display: 'flex',
-                      alignItems: 'center',
-                      justifyContent: 'center',
-                      gap: '8px'
+                    type="button"
+                    className={`btn btn--block ${isPremiumLocked ? '' : 'btn--primary'}`}
+                    onClick={() => {
+                      if (isPremiumLocked) onNavigate('pricing');
+                      else if (exam.id === 'alevel-virtual') setIsALevelModalOpen(true);
+                      else onStartExam(exam.id);
                     }}
+                    disabled={isTimeLocked}
                   >
-                    <FileCheck size={18} /> {isUz ? "Sertifikatni ko'rish" : 'Посмотреть сертификат'}
+                    {isTimeLocked ? <Lock size={16} aria-hidden="true" /> : (isPremiumLocked ? <Star size={16} aria-hidden="true" /> : <PlayCircle size={16} aria-hidden="true" />)}
+                    <span>
+                      {isTimeLocked
+                        ? (isUz ? 'Hozir ochiq emas' : 'Сейчас закрыт')
+                        : isPremiumLocked
+                          ? (isUz ? 'Pro bilan ochiladi' : 'Доступно с Pro')
+                          : solved ? (isUz ? 'Qayta ishlash' : 'Пройти снова') : (isUz ? 'Testni boshlash' : 'Начать тест')}
+                    </span>
                   </button>
-                )}
-
-                {solvedTests.has(exam.id) && exam.exam_system === 'dtm' && (
-                  <div
-                    style={{
-                      width: '100%',
-                      padding: '12px',
-                      borderRadius: '12px',
-                      background: 'rgba(37, 99, 235, 0.05)',
-                      color: '#2563EB',
-                      border: '1px solid rgba(37, 99, 235, 0.1)',
-                      fontWeight: 'bold',
-                      display: 'flex',
-                      alignItems: 'center',
-                      justifyContent: 'center',
-                      gap: '8px'
-                    }}
-                  >
-                    <Award size={18} />
-                    {isUz ? "Natijangiz:" : "Ваш результат:"} {solvedTests.get(exam.id)} / 189 ball
-                  </div>
-                )}
-
-                <button
-                onClick={() => {
-                  if (isPremiumLocked) onNavigate('pricing');
-                  else if (exam.id === 'alevel-virtual') setIsALevelModalOpen(true);
-                  else onStartExam(exam.id);
-                }}
-                disabled={isTimeLocked}
-                className="btn-primary-workspace"
-                style={{
-                  width: '100%',
-                  justifyContent: 'center',
-                  background: isTimeLocked ? 'rgba(15, 23, 42, 0.4)' : (isPremiumLocked ? 'linear-gradient(135deg, #2563EB 0%, #2563EB 100%)' : undefined),
-                  cursor: isTimeLocked ? 'not-allowed' : 'pointer',
-                  border: isPremiumLocked ? 'none' : undefined,
-                  boxShadow: isPremiumLocked ? '0 4px 12px rgba(245, 158, 11, 0.3)' : undefined
-                }}
-              >
-                {isTimeLocked ? <Lock size={18} /> : (isPremiumLocked ? <Star size={18} /> : <PlayCircle size={18} />)}
-                <span>
-                  {isTimeLocked
-                    ? (isUz ? 'Qulflangan' : 'Закрыто')
-                    : (isPremiumLocked
-                      ? (isUz ? "PRO Sotib Olish" : "Купить PRO")
-                      : (isUz ? 'Testni Boshlash' : 'Начать Тест')
-                    )
-                  }
-                </span>
-              </button>
-              </div>
-            </div>
-          );
-        })}
-      </div>
+                  {solved && isMilliy && (
+                    <button type="button" className="btn btn--ghost btn--block" onClick={() => handleViewCert(exam, best)} disabled={isCertLoading}>
+                      <FileCheck size={16} aria-hidden="true" /> {isUz ? 'Natija varag‘i' : 'Лист результата'}
+                    </button>
+                  )}
+                </div>
+              </li>
+            );
+          })}
+        </ul>
+      )}
 
       {certModalOpen && certData && (
         <CertificateModal

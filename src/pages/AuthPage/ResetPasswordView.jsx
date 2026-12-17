@@ -1,5 +1,7 @@
 import React, { useState } from 'react';
-import { Lock, ArrowRight, Loader2, AlertCircle, Eye, EyeOff } from 'lucide-react';
+import { Loader2, AlertCircle, Eye, EyeOff, CheckCircle2 } from 'lucide-react';
+import Wordmark from '../../components/ui/Wordmark';
+import './Auth.css';
 import { supabase } from '../../lib/supabase';
 
 export default function ResetPasswordView({ lang = 'uz', onComplete }) {
@@ -39,87 +41,72 @@ export default function ResetPasswordView({ lang = 'uz', onComplete }) {
     }
   };
 
+  const ru = lang === 'ru';
   return (
-    <div className="auth-page-wrapper">
-      <div className="auth-card-minimal">
-        <h1 className="auth-title">
-          {lang === 'ru' ? 'Сброс пароля' : 'Parolni yangilash'}
-        </h1>
-        <p className="auth-subtitle">
-          {lang === 'ru' ? 'Введите новый пароль для вашей учетной записи.' : 'Hisobingiz uchun yangi parolni kiriting.'}
-        </p>
-
-        {success ? (
-          <div style={{ padding: '16px', borderRadius: '8px', background: 'rgba(16, 185, 129, 0.1)', border: '1px solid rgba(16, 185, 129, 0.2)', textAlign: 'center' }}>
-            <p style={{ color: '#059669', fontWeight: '600', margin: 0 }}>
-              {lang === 'ru' ? 'Пароль успешно изменен!' : 'Parol muvaffaqiyatli o\'zgartirildi!'}
-            </p>
+    <div className="auth">
+      <div className="auth__bar container"><Wordmark href="/" /></div>
+      <main className="auth__main">
+        <div className="auth__card panel stack stack-lg">
+          <div className="stack stack-sm">
+            <h1 className="t-page">{ru ? 'Новый пароль' : 'Yangi parol'}</h1>
+            <p className="t-muted">{ru ? 'Введите новый пароль для вашей учетной записи.' : 'Hisobingiz uchun yangi parolni kiriting.'}</p>
           </div>
-        ) : (
-          <form onSubmit={handleSubmit} className="auth-form">
-            <div className="auth-field-group">
-              <label className="auth-label">
-                {lang === 'ru' ? 'Новый пароль' : 'Yangi parol'}
-              </label>
-              <div className="auth-input-box">
-                <Lock size={18} color="rgba(15, 23, 42, 0.4)" />
-                <input
-                  type={showPassword ? 'text' : 'password'}
-                  required
-                  placeholder={lang === 'ru' ? 'Введите новый пароль' : 'Yangi parolni kiriting'}
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
-                  className="auth-input"
-                />
-                <button
-                  type="button"
-                  onClick={() => setShowPassword(!showPassword)}
-                  className="auth-eye-btn"
-                >
-                  {showPassword ? <EyeOff size={18} /> : <Eye size={18} />}
-                </button>
-              </div>
-            </div>
 
-            <div className="auth-field-group">
-              <label className="auth-label">
-                {lang === 'ru' ? 'Подтвердите пароль' : 'Parolni tasdiqlang'}
-              </label>
-              <div className="auth-input-box">
-                <Lock size={18} color="rgba(15, 23, 42, 0.4)" />
+          {success ? (
+            <div className="notice notice--success" role="status">
+              <CheckCircle2 size={18} aria-hidden="true" />
+              <p>{ru ? 'Пароль изменён. Сейчас откроется кабинет.' : 'Parol o‘zgartirildi. Hozir kabinet ochiladi.'}</p>
+            </div>
+          ) : (
+            <form onSubmit={handleSubmit} className="stack" noValidate>
+              <div className="field">
+                <label className="label" htmlFor="new-password">{ru ? 'Новый пароль' : 'Yangi parol'}</label>
+                <div className="input-affix">
+                  <input
+                    id="new-password"
+                    type={showPassword ? 'text' : 'password'}
+                    autoComplete="new-password"
+                    required
+                    minLength={6}
+                    value={password}
+                    onChange={(e) => setPassword(e.target.value)}
+                    className="input"
+                    aria-describedby="new-password-help"
+                  />
+                  <button type="button" className="btn btn--icon btn--ghost" onClick={() => setShowPassword(!showPassword)} aria-label={showPassword ? (ru ? 'Скрыть пароль' : 'Parolni yashirish') : (ru ? 'Показать пароль' : 'Parolni ko‘rsatish')} aria-pressed={showPassword}>
+                    {showPassword ? <EyeOff size={18} /> : <Eye size={18} />}
+                  </button>
+                </div>
+                <p id="new-password-help" className="help">{ru ? 'Не меньше 6 символов.' : 'Kamida 6 ta belgi.'}</p>
+              </div>
+
+              <div className="field">
+                <label className="label" htmlFor="confirm-password">{ru ? 'Повторите пароль' : 'Parolni takrorlang'}</label>
                 <input
+                  id="confirm-password"
                   type={showPassword ? 'text' : 'password'}
+                  autoComplete="new-password"
                   required
-                  placeholder={lang === 'ru' ? 'Подтвердите новый пароль' : 'Yangi parolni tasdiqlang'}
                   value={confirmPassword}
                   onChange={(e) => setConfirmPassword(e.target.value)}
-                  className="auth-input"
+                  className="input"
                 />
               </div>
-            </div>
 
-            {error && (
-              <div style={{ padding: '12px', borderRadius: '8px', background: 'rgba(239, 68, 68, 0.1)', border: '1px solid rgba(239, 68, 68, 0.2)', display: 'flex', alignItems: 'flex-start', gap: '8px', marginBottom: '16px' }}>
-                <AlertCircle size={18} color="#0F172A" style={{ flexShrink: 0, marginTop: '2px' }} />
-                <p style={{ fontSize: '13px', color: '#0F172A', margin: 0, lineHeight: '1.4' }}>
-                  {error}
-                </p>
-              </div>
-            )}
-
-            <button type="submit" className="btn-auth-primary" disabled={loading}>
-              {loading ? (
-                <Loader2 size={18} className="animate-spin" />
-              ) : (
-                <>
-                  <span>{lang === 'ru' ? 'Сохранить' : 'Saqlash'}</span>
-                  <ArrowRight size={17} />
-                </>
+              {error && (
+                <div className="notice notice--error" role="alert">
+                  <AlertCircle size={18} aria-hidden="true" />
+                  <p>{error}</p>
+                </div>
               )}
-            </button>
-          </form>
-        )}
-      </div>
+
+              <button type="submit" className="btn btn--primary btn--lg btn--block" disabled={loading}>
+                {loading ? <Loader2 size={18} className="animate-spin" aria-hidden="true" /> : (ru ? 'Сохранить пароль' : 'Parolni saqlash')}
+              </button>
+            </form>
+          )}
+        </div>
+      </main>
     </div>
   );
 }

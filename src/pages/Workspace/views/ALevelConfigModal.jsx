@@ -1,10 +1,11 @@
-import React, { useState, useEffect } from 'react';
-import { createPortal } from 'react-dom';
-import { X, PlayCircle } from 'lucide-react';
+import React, { useState } from 'react';
+import { PlayCircle } from 'lucide-react';
+import Modal from '../../../components/ui/Modal';
 
 export default function ALevelConfigModal({ isOpen, onClose, onStart, availablePapers, isUz }) {
   const [level, setLevel] = useState('AS'); // 'AS' or 'A2'
   const [combo, setCombo] = useState('P1_P4');
+  const [error, setError] = useState(null);
 
 
   if (!isOpen) return null;
@@ -43,7 +44,7 @@ export default function ALevelConfigModal({ isOpen, onClose, onStart, availableP
     }
 
     if (selectedTests.length !== requiredPapers.length) {
-      alert("Hozircha bazada ushbu kombinatsiya uchun barcha Paperlar mavjud emas!");
+      setError(isUz ? 'Bu kombinatsiya uchun hamma paperlar hali qo‘shilmagan. Boshqasini tanlang.' : 'Для этой комбинации ещё не загружены все работы. Выберите другую.');
       return;
     }
 
@@ -55,29 +56,24 @@ export default function ALevelConfigModal({ isOpen, onClose, onStart, availableP
     });
   };
 
-  return createPortal(
-    <div style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.6)', backdropFilter: 'blur(4px)', zIndex: 9999, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '16px' }}>
-      <div className="fade-in" style={{ background: '#FFFFFF', width: '100%', maxWidth: '500px', borderRadius: '16px', padding: '24px' }}>
-        <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '24px' }}>
-          <h2 style={{ fontSize: '20px', margin: 0, color: '#0F172A' }}>A-Level Mock Konfiguratsiyasi</h2>
-          <button onClick={onClose} style={{ background: 'none', border: 'none', cursor: 'pointer', color: '#0F172A' }}><X size={20} /></button>
-        </div>
-
-        <div style={{ marginBottom: '24px' }}>
-          <label style={{ display: 'block', fontWeight: 'bold', marginBottom: '8px', color: '#0F172A' }}>Bosqichni tanlang:</label>
-          <div style={{ display: 'flex', gap: '12px' }}>
-            <button onClick={() => { setLevel('AS'); setCombo('P1_P4'); }} style={{ flex: 1, padding: '12px', borderRadius: '8px', border: level === 'AS' ? '2px solid #2563EB' : '1px solid #E2E8F0', background: level === 'AS' ? 'rgba(37, 99, 235, 0.1)' : '#F8FAFC', fontWeight: 'bold', cursor: 'pointer', color: '#0F172A' }}>
-              AS Level (1-yil)
-            </button>
-            <button onClick={() => { setLevel('A2'); setCombo('P1_P3_P4_P5'); }} style={{ flex: 1, padding: '12px', borderRadius: '8px', border: level === 'A2' ? '2px solid #2563EB' : '1px solid #E2E8F0', background: level === 'A2' ? 'rgba(37, 99, 235, 0.1)' : '#F8FAFC', fontWeight: 'bold', cursor: 'pointer', color: '#0F172A' }}>
-              To'liq A-Level
-            </button>
+  return (
+    <Modal
+      open={isOpen}
+      onClose={onClose}
+      title={isUz ? 'A-Level mock sozlamalari' : 'Настройка A-Level'}
+      labelClose={isUz ? 'Yopish' : 'Закрыть'}
+    >
+      <div className="stack stack-lg">
+        <div className="field">
+          <span className="label" id="alevel-level">{isUz ? 'Bosqich' : 'Уровень'}</span>
+          <div className="groove" role="group" aria-labelledby="alevel-level">
+            <button type="button" aria-pressed={level === 'AS'} onClick={() => { setLevel('AS'); setCombo('P1_P4'); setError(null); }}>AS Level</button>
+            <button type="button" aria-pressed={level === 'A2'} onClick={() => { setLevel('A2'); setCombo('P1_P3_P4_P5'); setError(null); }}>{isUz ? 'To‘liq A-Level' : 'Полный A-Level'}</button>
           </div>
         </div>
-
-        <div style={{ marginBottom: '32px' }}>
-          <label style={{ display: 'block', fontWeight: 'bold', marginBottom: '8px', color: '#0F172A' }}>Kombinatsiyani tanlang:</label>
-          <select value={combo} onChange={e => setCombo(e.target.value)} style={{ width: '100%', padding: '12px', borderRadius: '8px', border: '1px solid #E2E8F0', fontSize: '16px', color: '#0F172A', background: '#FFFFFF' }}>
+        <div className="field">
+          <label className="label" htmlFor="alevel-combo">{isUz ? 'Paperlar' : 'Работы'}</label>
+          <select id="alevel-combo" className="select" value={combo} onChange={e => { setCombo(e.target.value); setError(null); }}>
             {level === 'AS' ? (
               <>
                 <option value="P1_P4">Paper 1 + Paper 4 (Mechanics)</option>
@@ -92,12 +88,11 @@ export default function ALevelConfigModal({ isOpen, onClose, onStart, availableP
             )}
           </select>
         </div>
-
-        <button onClick={handleStart} className="btn-primary-workspace" style={{ width: '100%', justifyContent: 'center' }}>
-          <PlayCircle size={18} /> Imtihonni boshlash
+        {error && <div className="notice notice--error" role="alert"><p>{error}</p></div>}
+        <button type="button" onClick={handleStart} className="btn btn--primary btn--lg btn--block">
+          <PlayCircle size={18} aria-hidden="true" /> {isUz ? 'Imtihonni boshlash' : 'Начать экзамен'}
         </button>
       </div>
-    </div>,
-    document.body
+    </Modal>
   );
 }

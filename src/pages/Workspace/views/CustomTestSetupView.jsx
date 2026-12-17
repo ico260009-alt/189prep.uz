@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Play, Settings2 } from 'lucide-react';
+import { Play } from 'lucide-react';
 import { supabase } from '../../../lib/supabase';
 
 export default function CustomTestSetupView({ lang, onStartCustomTest }) {
@@ -7,6 +7,9 @@ export default function CustomTestSetupView({ lang, onStartCustomTest }) {
   const [difficulty, setDifficulty] = useState([]);
   const [count, setCount] = useState(30);
   const [duration, setDuration] = useState(60);
+  const [error, setError] = useState(null);
+  const [busy, setBusy] = useState(false);
+  const ru = lang === 'ru';
 
   const toggleDifficulty = (level) => {
     setDifficulty(prev =>
@@ -15,6 +18,8 @@ export default function CustomTestSetupView({ lang, onStartCustomTest }) {
   };
 
   const handleStart = async () => {
+    setError(null);
+    setBusy(true);
     try {
       // 1. Get tests matching the subject
       let queryTests = supabase.from('mock_tests').select('id');
@@ -24,7 +29,7 @@ export default function CustomTestSetupView({ lang, onStartCustomTest }) {
       const { data: testData, error: testError } = await queryTests;
       if (testError) throw testError;
       if (!testData || testData.length === 0) {
-        alert("Tanlangan fanga oid testlar topilmadi.");
+        setError(ru ? "По этому предмету тестов нет." : "Tanlangan fan bo‘yicha test topilmadi.");
         return;
       }
 
@@ -34,7 +39,7 @@ export default function CustomTestSetupView({ lang, onStartCustomTest }) {
       const { data: questionsData, error: rpcError } = await supabase.rpc('get_question_metadata', { p_test_ids: testIds });
       if (rpcError) throw rpcError;
       if (!questionsData || questionsData.length === 0) {
-        alert("Belgilangan parametrlarga mos savollar topilmadi.");
+        setError(ru ? "Нет вопросов с такими настройками." : "Bu sozlamalarga mos savol topilmadi.");
         return;
       }
 
@@ -45,7 +50,7 @@ export default function CustomTestSetupView({ lang, onStartCustomTest }) {
       }
 
       if (filteredQuestions.length === 0) {
-        alert("Tanlangan qiyinlik darajasiga mos savollar topilmadi.");
+        setError(ru ? "Нет вопросов такой сложности. Уберите фильтр сложности." : "Bu qiyinlikdagi savol topilmadi. Qiyinlik filtrini olib tashlang.");
         return;
       }
 
@@ -58,100 +63,59 @@ export default function CustomTestSetupView({ lang, onStartCustomTest }) {
         duration_minutes: duration,
         questionIds: selectedIds
       });
-    } catch (error) {
-      console.error("Error generating custom exam:", error);
-      alert("Imtihonni boshlashda xatolik yuz berdi.");
+    } catch (err) {
+      console.error("Error generating custom exam:", err);
+      setError(ru ? "Не удалось собрать тест. Попробуйте ещё раз." : "Testni tuzib bo‘lmadi. Qayta urinib ko‘ring.");
+    } finally {
+      setBusy(false);
     }
   };
 
+  const levels = [['easy', ru ? 'Лёгкие' : 'Oson'], ['medium', ru ? 'Средние' : 'O‘rtacha'], ['hard', ru ? 'Сложные' : 'Qiyin']];
   return (
-    <div className="practice-setup-container" style={{ padding: '24px' }}>
-      <h2>{lang === 'uz' ? 'Moslashtirilgan Imtihon' : 'Пользовательский экзамен'}</h2>
-      <p style={{ color: 'rgba(15, 23, 42, 0.5)', marginBottom: '24px' }}>O'zingiz xohlagan parametrlarda imtihon tuzing va vaqtga qarab ishlashni mashq qiling.</p>
+    <div className="page fade-in">
+      <header className="page-head">
+        <div>
+          <h1 className="t-page">{ru ? 'Свой тест' : 'O‘z testingiz'}</h1>
+          <p>{ru ? 'Выберите предмет, сложность, число вопросов и время. Вопросы берутся из банка случайно.' : 'Fan, qiyinlik, savollar soni va vaqtni tanlang. Savollar bazadan tasodifiy olinadi.'}</p>
+        </div>
+      </header>
 
-      <div style={{ background: 'white', padding: '24px', borderRadius: '12px', border: '1px solid rgba(15, 23, 42, 0.1)', marginBottom: '24px' }}>
-        <h3 style={{ fontSize: '16px', marginBottom: '16px', display: 'flex', alignItems: 'center', gap: '8px' }}>
-          <Settings2 size={18} /> Imtihon sozlamalari
-        </h3>
-
-        <div style={{ marginBottom: '16px' }}>
-          <label style={{ display: 'block', marginBottom: '8px', fontWeight: '500' }}>Fan</label>
-          <select value={subject} onChange={(e) => setSubject(e.target.value)} style={{ width: '100%', padding: '10px', borderRadius: '8px', border: '1px solid rgba(15, 23, 42, 0.15)' }}>
-            <option value="O'zbek tili">O'zbek tili</option>
-            <option value="Matematika">Matematika</option>
-            <option value="Ingliz tili">Ingliz tili</option>
+      <form className="panel stack stack-lg custom-form" onSubmit={(e) => { e.preventDefault(); handleStart(); }}>
+        <div className="field">
+          <label className="label" htmlFor="ct-subject">{ru ? 'Предмет' : 'Fan'}</label>
+          <select id="ct-subject" className="select" value={subject} onChange={(e) => setSubject(e.target.value)}>
+            <option value="O'zbek tili">{ru ? 'Узбекский язык' : 'O‘zbek tili'}</option>
+            <option value="Matematika">{ru ? 'Математика' : 'Matematika'}</option>
+            <option value="Ingliz tili">{ru ? 'Английский язык' : 'Ingliz tili'}</option>
           </select>
         </div>
-
-        <div style={{ marginBottom: '16px' }}>
-          <label style={{ display: 'block', marginBottom: '8px', fontWeight: '500' }}>Qiyinlik darajasi (aralash qoldirish mumkin)</label>
-          <div style={{ display: 'flex', gap: '12px' }}>
-            {['easy', 'medium', 'hard'].map(level => (
-              <button
-                key={level}
-                onClick={() => toggleDifficulty(level)}
-                style={{
-                  padding: '8px 16px',
-                  borderRadius: '20px',
-                  border: `1px solid ${difficulty.includes(level) ? '#2563EB' : 'rgba(15, 23, 42, 0.1)'}`,
-                  background: difficulty.includes(level) ? 'rgba(37, 99, 235, 0.08)' : 'white',
-                  color: difficulty.includes(level) ? '#2563EB' : 'rgba(15, 23, 42, 0.6)',
-                  cursor: 'pointer'
-                }}
-              >
-                {level === 'easy' ? 'Oson' : level === 'medium' ? 'O\'rtacha' : 'Qiyin'}
-              </button>
+        <div className="field">
+          <span className="label" id="ct-level">{ru ? 'Сложность' : 'Qiyinlik'}</span>
+          <div className="groove" role="group" aria-labelledby="ct-level">
+            {levels.map(([id, label]) => (
+              <button key={id} type="button" aria-pressed={difficulty.includes(id)} onClick={() => toggleDifficulty(id)}>{label}</button>
             ))}
           </div>
+          <p className="help">{ru ? 'Ничего не выбрано: все уровни вперемешку.' : 'Hech biri tanlanmasa, barcha darajalar aralash.'}</p>
         </div>
-
-        <div style={{ display: 'flex', gap: '24px', marginBottom: '24px' }}>
-          <div style={{ flex: 1 }}>
-            <label style={{ display: 'block', marginBottom: '8px', fontWeight: '500' }}>Savollar soni: {count}</label>
-            <input
-              type="range"
-              min="5"
-              max="100"
-              step="5"
-              value={count}
-              onChange={(e) => setCount(parseInt(e.target.value))}
-              style={{ width: '100%' }}
-            />
+        <div className="grid-2">
+          <div className="field">
+            <label className="label" htmlFor="ct-count">{ru ? 'Вопросов' : 'Savollar soni'}: <span className="fig">{count}</span></label>
+            <input id="ct-count" className="range" type="range" min="5" max="100" step="5" value={count} onChange={(e) => setCount(parseInt(e.target.value))} />
           </div>
-          <div style={{ flex: 1 }}>
-            <label style={{ display: 'block', marginBottom: '8px', fontWeight: '500' }}>Vaqt: {duration} daqiqa</label>
-            <input
-              type="range"
-              min="10"
-              max="180"
-              step="10"
-              value={duration}
-              onChange={(e) => setDuration(parseInt(e.target.value))}
-              style={{ width: '100%' }}
-            />
+          <div className="field">
+            <label className="label" htmlFor="ct-time">{ru ? 'Время' : 'Vaqt'}: <span className="fig">{duration}</span> {ru ? 'мин' : 'daqiqa'}</label>
+            <input id="ct-time" className="range" type="range" min="10" max="180" step="10" value={duration} onChange={(e) => setDuration(parseInt(e.target.value))} />
           </div>
         </div>
-
-        <div style={{ padding: '16px', background: 'rgba(15, 23, 42, 0.03)', borderRadius: '8px', display: 'flex', justifyContent: 'flex-end', alignItems: 'center' }}>
-          <button
-            onClick={handleStart}
-            style={{
-              padding: '12px 24px',
-              background: '#2563EB',
-              color: 'white',
-              border: 'none',
-              borderRadius: '8px',
-              fontWeight: '600',
-              display: 'flex',
-              alignItems: 'center',
-              gap: '8px',
-              cursor: 'pointer'
-            }}
-          >
-            <Play size={18} fill="currentColor" /> Imtihonni boshlash
+        {error && <div className="notice notice--error" role="alert"><p>{error}</p></div>}
+        <div className="cluster" style={{ justifyContent: 'flex-end' }}>
+          <button type="submit" className="btn btn--primary btn--lg" disabled={busy}>
+            <Play size={16} aria-hidden="true" /> {ru ? 'Начать тест' : 'Testni boshlash'}
           </button>
         </div>
-      </div>
+      </form>
     </div>
   );
 }

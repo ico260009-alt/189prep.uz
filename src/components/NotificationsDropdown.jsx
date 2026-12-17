@@ -67,39 +67,37 @@ export default function NotificationsDropdown({ user, lang }) {
     setIsOpen(!isOpen);
   };
 
+  const ru = lang === 'ru';
   return (
-    <div style={{ position: 'relative' }} ref={dropdownRef}>
-      <button 
+    <div className="notif" ref={dropdownRef}>
+      <button
+        type="button"
         onClick={toggleDropdown}
-        style={{ width: '48px', height: '48px', borderRadius: '12px', background: 'white', border: '1px solid rgba(15, 23, 42, 0.1)', display: 'flex', alignItems: 'center', justifyContent: 'center', cursor: 'pointer', position: 'relative' }}
+        className="btn btn--icon btn--lg notif__btn"
+        aria-expanded={isOpen}
+        aria-haspopup="true"
+        aria-label={unreadCount > 0 ? `${ru ? 'Уведомления, непрочитанных' : 'Bildirishnomalar, o‘qilmagan'}: ${unreadCount}` : (ru ? 'Уведомления' : 'Bildirishnomalar')}
       >
-        <Bell size={20} color="rgba(15, 23, 42, 0.6)" />
-        {unreadCount > 0 && (
-          <span style={{ position: 'absolute', top: '10px', right: '12px', width: '8px', height: '8px', background: '#0F172A', borderRadius: '50%' }}></span>
-        )}
+        <Bell size={20} aria-hidden="true" />
+        {unreadCount > 0 && <span className="notif__count fig" aria-hidden="true">{unreadCount}</span>}
       </button>
 
       {isOpen && (
-        <div className="notifications-dropdown-menu" style={{ position: 'absolute', top: '56px', width: '340px', background: 'white', borderRadius: '16px', boxShadow: '0 10px 25px -5px rgba(0,0,0,0.1), 0 8px 10px -6px rgba(0,0,0,0.1)', border: '1px solid rgba(15, 23, 42, 0.1)', zIndex: 100 }}>
-          <div style={{ padding: '16px', borderBottom: '1px solid rgba(15, 23, 42, 0.04)', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-            <h3 style={{ margin: 0, fontSize: '16px', fontWeight: 'bold', color: '#0F172A' }}>{lang === 'uz' ? 'Bildirishnomalar' : 'Уведомления'}</h3>
+        <div className="notif__menu" role="region" aria-label={ru ? 'Уведомления' : 'Bildirishnomalar'}>
+          <div className="notif__head">
+            <h3 className="t-strong">{ru ? 'Уведомления' : 'Bildirishnomalar'}</h3>
             {unreadCount > 0 && (
-              <button 
-                onClick={markAsRead}
-                style={{ background: 'none', border: 'none', color: '#2563EB', fontSize: '13px', fontWeight: '600', cursor: 'pointer', padding: 0 }}
-              >
-                {lang === 'uz' ? 'Barchasini o\'qish' : 'Прочитать все'}
-              </button>
+              <button type="button" className="link t-small" onClick={markAsRead}>{ru ? 'Отметить прочитанными' : 'Hammasini o‘qildi deb belgilash'}</button>
             )}
           </div>
-          <div style={{ maxHeight: '300px', overflowY: 'auto' }}>
+          <div className="notif__list">
             {notifications.length === 0 ? (
-              <div style={{ padding: '24px', textAlign: 'center', color: 'rgba(15, 23, 42, 0.4)' }}>{lang === 'uz' ? 'Bo\'sh' : 'Пусто'}</div>
+              <p className="notif__empty t-small t-muted">{ru ? 'Уведомлений пока нет.' : 'Hozircha bildirishnoma yo‘q.'}</p>
             ) : (
               notifications.map(n => (
-                <div key={n.id} style={{ padding: '16px', borderBottom: '1px solid rgba(15, 23, 42, 0.04)', opacity: n.is_read ? 0.7 : 1, background: n.is_read ? 'transparent' : 'rgba(15, 23, 42, 0.03)' }}>
-                  <h4 style={{ margin: '0 0 4px 0', fontSize: '14px', color: '#0F172A' }}>{n.title}</h4>
-                  <p style={{ margin: 0, fontSize: '13px', color: 'rgba(15, 23, 42, 0.5)', lineHeight: '1.4' }}>{n.message}</p>
+                <div key={n.id} className="notif__item" data-unread={!n.is_read}>
+                  <p className="t-small t-strong">{n.title}</p>
+                  <p className="t-small t-muted">{n.message}</p>
                 </div>
               ))
             )}

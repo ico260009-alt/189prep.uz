@@ -1,0 +1,11 @@
+/* Hallmark · shape: app screen · theme: Coral · auth: one card on the desk, the wordmark above · v2.0.0
+ * critique: P4 H4 E4 S3 R4 V4 · weakest: S, the card is quiet by design */
+.auth { min-height: 100dvh; display: flex; flex-direction: column; background-color: var(--color-desk); background-image: var(--tex-desk); }
+.auth__bar { display: flex; justify-content: space-between; align-items: center; min-height: 64px; }
+.auth__main { flex: 1; display: grid; place-items: center; padding: var(--space-xl) var(--gutter); }
+.auth__card { width: min(100%, 440px); padding: var(--space-xl); }
+.auth__telegram { position: relative; display: flex; justify-content: center; min-height: 48px; }
+.auth__telegram-busy { position: absolute; inset: 0; display: grid; place-items: center; background: color-mix(in oklab, var(--color-cotton) 70%, transparent); border-radius: var(--radius-stock); z-index: 1; }
+.auth__or { display: flex; align-items: center; gap: var(--space-sm); }
+.auth__or::before, .auth__or::after { content: ""; flex: 1; border-top: var(--rule-hair) solid var(--color-rule); }
+@media (max-width: 40rem) { .auth__card { padding: var(--space-lg); } }

@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
-import { Lock, Sparkles, ArrowRight, ArrowLeft, Send, Bot, User, Plus, MessageSquare, Trash2 } from 'lucide-react';
+import { Send, Plus, MessageSquare, Trash2 } from 'lucide-react';
+import ProGate from '../../../components/ui/ProGate';
 import ReactMarkdown from 'react-markdown';
 import { supabase } from '../../../lib/supabase';
 import { isSubscriptionActive } from '../../../lib/entitlements';
@@ -163,161 +164,76 @@ export default function AiTutorView({ lang, user, stats, onNavigate }) {
     }
   };
 
+  const ru = !isUz;
   if (!hasPremium) {
     return (
-      <div className="fade-in" style={{ position: 'fixed', top: 0, left: 0, width: '100vw', height: '100vh', zIndex: 9999, display: 'flex', alignItems: 'center', justifyContent: 'center', background: 'rgba(15, 23, 42, 0.5)', backdropFilter: 'blur(8px)' }}>
-        <div style={{ maxWidth: '480px', width: '100%', textAlign: 'center', padding: '48px', background: '#FFFFFF', borderRadius: '32px', border: '1px solid rgba(15, 23, 42, 0.1)', boxShadow: '0 25px 50px -12px rgba(15, 23, 42, 0.1)' }}>
-          <div style={{ width: '88px', height: '88px', background: 'rgba(37, 99, 235, 0.1)', borderRadius: '50%', display: 'flex', alignItems: 'center', justifyContent: 'center', margin: '0 auto 28px auto' }}>
-            <Lock size={40} color="#2563EB" />
-          </div>
-          <h2 style={{ fontSize: '28px', fontWeight: '800', color: '#0F172A', marginBottom: '16px', letterSpacing: '-0.5px' }}>
-            {isUz ? 'Pro tarifiga o\'ting' : 'Перейдите на тариф Pro'}
-          </h2>
-          <p style={{ fontSize: '16px', color: 'rgba(15, 23, 42, 0.6)', marginBottom: '36px', lineHeight: '1.6' }}>
-            {isUz 
-              ? 'AI Ustoz xizmatidan foydalanish uchun Pro obunasi (1 yoki 3 oylik) kerak. Eng yaxshi natijalarga erishish uchun hoziroq obuna bo\'ling!'
-              : 'Для доступа к ИИ-наставнику нужна подписка Pro (на 1 или 3 месяца). Оформите подписку прямо сейчас для достижения лучших результатов!'}
-          </p>
-          <button onClick={() => onNavigate('pricing')} style={{ width: '100%', padding: '16px', background: '#0F172A', color: '#FFFFFF', borderRadius: '16px', border: 'none', fontSize: '16px', fontWeight: '700', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '8px', transition: 'all 0.2s', boxShadow: '0 8px 16px -4px rgba(15, 23, 42, 0.2)' }}>
-            <Sparkles size={20} />
-            <span>{isUz ? "Ta'riflarni ko'rish" : "Посмотреть тарифы"}</span>
-            <ArrowRight size={20} />
-          </button>
-          <button onClick={() => onNavigate('dashboard')} style={{ width: '100%', padding: '16px', background: 'transparent', color: 'rgba(15, 23, 42, 0.5)', borderRadius: '16px', border: 'none', fontSize: '15px', fontWeight: '600', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '8px', transition: 'all 0.2s', marginTop: '12px' }}>
-            <ArrowLeft size={18} />
-            <span>{isUz ? 'Bosh sahifaga qaytish' : 'Вернуться на главную'}</span>
-          </button>
-        </div>
-      </div>
+      <ProGate
+        lang={lang}
+        onNavigate={onNavigate}
+        heading={ru ? 'ИИ-наставник' : 'AI ustoz'}
+        title={ru ? 'ИИ-наставник входит в Pro' : 'AI ustoz Pro obunada'}
+        body={ru ? 'Задавайте вопросы по любой теме теста. Наставник учитывает ваши последние ошибки.' : 'Testdagi istalgan mavzu bo‘yicha savol bering. Ustoz oxirgi xatolaringizni hisobga oladi.'}
+      />
     );
   }
 
   const activeSession = sessions.find(s => s.id === activeSessionId) || sessions[0];
 
   return (
-    <div className="fade-in" style={{ display: 'flex', height: 'calc(100vh - 60px)', maxWidth: '1200px', margin: '0 auto', width: '100%', padding: '24px', gap: '24px' }}>
-      
-      {/* Sidebar for Chat History */}
-      <div style={{ width: '280px', background: '#FFFFFF', borderRadius: '20px', border: '1px solid #E2E8F0', display: 'flex', flexDirection: 'column', overflow: 'hidden', boxShadow: '0 4px 6px -1px rgba(0,0,0,0.02)' }}>
-        <div style={{ padding: '20px' }}>
-          <button 
-            onClick={createNewSession}
-            style={{ width: '100%', padding: '12px', background: '#2563EB', color: 'white', borderRadius: '12px', border: 'none', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '8px', fontSize: '15px', fontWeight: '600', cursor: 'pointer' }}
-          >
-            <Plus size={18} />
-            {isUz ? 'Yangi chat' : 'Новый чат'}
-          </button>
+    <div className="page fade-in tutor">
+      <header className="page-head">
+        <div>
+          <h1 className="t-page">{ru ? 'ИИ-наставник' : 'AI ustoz'}</h1>
+          <p>{ru ? 'Ответы ИИ могут содержать ошибки: сверяйте с учебником.' : 'AI javoblarida xato bo‘lishi mumkin: darslik bilan solishtiring.'}</p>
         </div>
-        <div style={{ flex: 1, overflowY: 'auto', padding: '0 12px 20px 12px', display: 'flex', flexDirection: 'column', gap: '4px' }}>
-          <div style={{ padding: '0 8px', marginBottom: '8px', fontSize: '12px', fontWeight: '700', color: '#94A3B8', textTransform: 'uppercase', letterSpacing: '0.5px' }}>
-            {isUz ? 'Tarix' : 'История'}
-          </div>
-          {sessions.map(session => (
-            <div 
-              key={session.id}
-              onClick={() => setActiveSessionId(session.id)}
-              style={{ padding: '12px', borderRadius: '12px', background: activeSessionId === session.id ? '#EFF6FF' : 'transparent', color: activeSessionId === session.id ? '#1E3A8A' : '#475569', display: 'flex', alignItems: 'center', gap: '12px', cursor: 'pointer', transition: 'all 0.2s', border: '1px solid', borderColor: activeSessionId === session.id ? '#BFDBFE' : 'transparent' }}
-            >
-              <MessageSquare size={16} style={{ flexShrink: 0, color: activeSessionId === session.id ? '#3B82F6' : '#94A3B8' }} />
-              <div style={{ flex: 1, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', fontSize: '14px', fontWeight: activeSessionId === session.id ? '600' : '500' }}>
-                {session.title}
-              </div>
-              <div 
-                onClick={(e) => deleteSession(e, session.id)}
-                style={{ cursor: 'pointer', color: '#94A3B8', padding: '4px', borderRadius: '4px' }}
-                onMouseEnter={(e) => e.currentTarget.style.color = '#EF4444'}
-                onMouseLeave={(e) => e.currentTarget.style.color = '#94A3B8'}
-              >
-                <Trash2 size={14} />
-              </div>
-            </div>
-          ))}
-        </div>
-      </div>
+        <button type="button" className="btn" onClick={createNewSession}><Plus size={16} aria-hidden="true" /> {ru ? 'Новый чат' : 'Yangi suhbat'}</button>
+      </header>
 
-      {/* Main Chat Area */}
-      <div style={{ flex: 1, display: 'flex', flexDirection: 'column', background: '#FFFFFF', borderRadius: '20px', border: '1px solid #E2E8F0', overflow: 'hidden', boxShadow: '0 4px 6px -1px rgba(0,0,0,0.02)' }}>
-        <header style={{ padding: '20px 24px', borderBottom: '1px solid #E2E8F0', display: 'flex', alignItems: 'center', gap: '12px', background: '#F8FAFC' }}>
-          <div style={{ width: '44px', height: '44px', background: 'linear-gradient(135deg, #2563EB, #3B82F6)', borderRadius: '12px', display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'white' }}>
-            <Bot size={22} />
-          </div>
-          <div>
-            <h1 style={{ margin: 0, fontSize: '20px', fontWeight: '800', color: '#0F172A' }}>{isUz ? 'AI Ustoz' : 'ИИ Наставник'}</h1>
-            <p style={{ margin: 0, color: '#64748B', fontSize: '13px' }}>{activeSession?.title}</p>
-          </div>
-        </header>
+      <div className="tutor__layout">
+        <nav className="tutor__history" aria-label={ru ? 'История чатов' : 'Suhbatlar tarixi'}>
+          <ul className="list-plain stack stack-sm">
+            {sessions.map(session => (
+              <li key={session.id} className="tutor__item">
+                <button type="button" className="nav-item" aria-current={activeSessionId === session.id ? 'page' : undefined} onClick={() => setActiveSessionId(session.id)}>
+                  <MessageSquare size={16} aria-hidden="true" /> <span className="truncate">{session.title}</span>
+                </button>
+                <button type="button" className="btn btn--icon btn--ghost btn--sm" aria-label={ru ? `Удалить чат: ${session.title}` : `Suhbatni o‘chirish: ${session.title}`} onClick={(e) => deleteSession(e, session.id)}>
+                  <Trash2 size={14} />
+                </button>
+              </li>
+            ))}
+          </ul>
+        </nav>
 
-        <div style={{ flex: 1, overflowY: 'auto', padding: '24px', display: 'flex', flexDirection: 'column', gap: '20px' }}>
-          {activeSession?.messages.map((msg, idx) => (
-            <div key={idx} style={{ display: 'flex', gap: '12px', alignSelf: msg.role === 'user' ? 'flex-end' : 'flex-start', maxWidth: '85%' }}>
-              {msg.role === 'model' && (
-                <div style={{ width: '36px', height: '36px', borderRadius: '50%', background: '#EFF6FF', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#2563EB', flexShrink: 0 }}>
-                  <Bot size={20} />
-                </div>
-              )}
-              <div style={{ 
-                background: msg.role === 'user' ? '#2563EB' : '#F1F5F9', 
-                color: msg.role === 'user' ? 'white' : '#0F172A',
-                padding: '16px 20px',
-                borderRadius: '20px',
-                borderTopRightRadius: msg.role === 'user' ? '4px' : '20px',
-                borderTopLeftRadius: msg.role === 'model' ? '4px' : '20px',
-                fontSize: '15px',
-                lineHeight: '1.6',
-                boxShadow: msg.role === 'model' ? 'none' : '0 4px 6px -1px rgba(37, 99, 235, 0.2)'
-              }}>
-                <div className="markdown-body" style={{ margin: 0, padding: 0 }}>
-                  <ReactMarkdown>{msg.content}</ReactMarkdown>
-                </div>
+        <section className="tutor__chat panel panel--flush" aria-label={activeSession?.title}>
+          <div className="tutor__log" role="log" aria-live="polite">
+            {activeSession?.messages.map((msg, idx) => (
+              <div key={idx} className={`msg msg--${msg.role === 'user' ? 'user' : 'ai'}`}>
+                <span className="visually-hidden">{msg.role === 'user' ? (ru ? 'Вы:' : 'Siz:') : (ru ? 'Наставник:' : 'Ustoz:')}</span>
+                <div className="msg__body prose"><ReactMarkdown>{msg.content}</ReactMarkdown></div>
               </div>
-              {msg.role === 'user' && (
-                <div style={{ width: '36px', height: '36px', borderRadius: '50%', background: '#F8FAFC', border: '1px solid #E2E8F0', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#64748B', flexShrink: 0 }}>
-                  <User size={20} />
-                </div>
-              )}
-            </div>
-          ))}
-          {isLoading && (
-            <div style={{ display: 'flex', gap: '12px', alignSelf: 'flex-start' }}>
-              <div style={{ width: '36px', height: '36px', borderRadius: '50%', background: '#EFF6FF', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#2563EB' }}>
-                <Bot size={20} />
-              </div>
-              <div style={{ background: '#F1F5F9', padding: '16px 20px', borderRadius: '20px', borderTopLeftRadius: '4px', display: 'flex', gap: '6px', alignItems: 'center' }}>
-                <div className="typing-dot" style={{ width: '8px', height: '8px', background: '#94A3B8', borderRadius: '50%', animation: 'typing 1.4s infinite ease-in-out' }}></div>
-                <div className="typing-dot" style={{ width: '8px', height: '8px', background: '#94A3B8', borderRadius: '50%', animation: 'typing 1.4s infinite ease-in-out 0.2s' }}></div>
-                <div className="typing-dot" style={{ width: '8px', height: '8px', background: '#94A3B8', borderRadius: '50%', animation: 'typing 1.4s infinite ease-in-out 0.4s' }}></div>
-              </div>
-            </div>
-          )}
-        </div>
-
-        <div style={{ padding: '20px', borderTop: '1px solid #E2E8F0', background: '#FFFFFF' }}>
-          <div style={{ display: 'flex', gap: '12px', background: '#F8FAFC', padding: '8px', borderRadius: '16px', border: '1px solid #E2E8F0' }}>
-            <input 
-              type="text" 
+            ))}
+            {isLoading && (
+              <div className="msg msg--ai"><span className="cluster t-small t-muted"><span className="spinner" aria-hidden="true" /> {ru ? 'Наставник пишет…' : 'Ustoz yozmoqda…'}</span></div>
+            )}
+          </div>
+          <form className="tutor__compose" onSubmit={(e) => { e.preventDefault(); sendMessage(); }}>
+            <label className="visually-hidden" htmlFor="tutor-input">{ru ? 'Вопрос наставнику' : 'Ustozga savol'}</label>
+            <input
+              id="tutor-input"
+              className="input"
+              type="text"
               value={input}
               onChange={(e) => setInput(e.target.value)}
-              onKeyDown={(e) => e.key === 'Enter' && sendMessage()}
-              placeholder={isUz ? "AI Ustozga savol bering..." : "Задайте вопрос ИИ-наставнику..."}
-              style={{ flex: 1, padding: '12px 16px', borderRadius: '12px', border: 'none', outline: 'none', background: 'transparent', fontSize: '15px' }}
+              placeholder={ru ? 'Например: почему ответ B?' : 'Masalan: nega javob B?'}
+              autoComplete="off"
             />
-            <button 
-              onClick={sendMessage}
-              disabled={!input.trim() || isLoading}
-              style={{ width: '48px', height: '48px', borderRadius: '12px', background: '#2563EB', color: 'white', border: 'none', display: 'flex', alignItems: 'center', justifyContent: 'center', cursor: input.trim() && !isLoading ? 'pointer' : 'not-allowed', opacity: input.trim() && !isLoading ? 1 : 0.5, transition: 'all 0.2s' }}
-            >
-              <Send size={20} />
+            <button type="submit" className="btn btn--primary" disabled={!input.trim() || isLoading}>
+              <Send size={16} aria-hidden="true" /> <span>{ru ? 'Отправить' : 'Yuborish'}</span>
             </button>
-          </div>
-        </div>
+          </form>
+        </section>
       </div>
-      
-      <style>{`
-        @keyframes typing {
-          0%, 100% { transform: translateY(0); }
-          50% { transform: translateY(-4px); }
-        }
-      `}</style>
     </div>
   );
 }
