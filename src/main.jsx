@@ -1,29 +1,49 @@
 import React, { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import { BrowserRouter } from 'react-router-dom'
-import './index.css'
+import '@fontsource-variable/onest'
+import '@fontsource/geist-mono/latin-400.css'
 import 'katex/dist/katex.min.css'
+import './styles/app.css'
 import App from './App.jsx'
 
 class ErrorBoundary extends React.Component {
   constructor(props) {
     super(props);
-    this.state = { hasError: false, error: null, info: null };
+    this.state = { hasError: false, error: null };
   }
   static getDerivedStateFromError(error) {
     return { hasError: true, error };
   }
   componentDidCatch(error, info) {
-    this.setState({ info });
+    console.error(error, info?.componentStack);
   }
   render() {
     if (this.state.hasError) {
+      const ru = (() => { try { return JSON.parse(localStorage.getItem('app_lang')) === 'ru'; } catch { return false; } })();
       return (
-        <div style={{ padding: '20px', background: '#fee2e2', color: '#991b1b', height: '100vh', overflow: 'auto' }}>
-          <h2>React Runtime Error</h2>
-          <pre style={{ whiteSpace: 'pre-wrap', fontWeight: 'bold' }}>{this.state.error && this.state.error.toString()}</pre>
-          <pre style={{ whiteSpace: 'pre-wrap', fontSize: '12px' }}>{this.state.info && this.state.info.componentStack}</pre>
-        </div>
+        <main className="container" style={{ paddingBlock: 'var(--space-3xl)' }}>
+          <div className="state" role="alert">
+            <p className="state__title">{ru ? 'Страница не загрузилась' : 'Sahifa yuklanmadi'}</p>
+            <p className="state__body">
+              {ru
+                ? 'Произошла ошибка в приложении. Обновите страницу; если ошибка повторится, напишите нам в Telegram.'
+                : "Ilovada xatolik yuz berdi. Sahifani yangilang; xato takrorlansa, bizga Telegram orqali yozing."}
+            </p>
+            <div className="cluster">
+              <button type="button" className="btn btn--primary" onClick={() => window.location.reload()}>
+                {ru ? 'Обновить страницу' : 'Sahifani yangilash'}
+              </button>
+              <a className="btn" href="/">{ru ? 'На главную' : 'Bosh sahifa'}</a>
+            </div>
+            {this.state.error && (
+              <details className="t-small t-muted">
+                <summary>{ru ? 'Технические детали' : 'Texnik tafsilotlar'}</summary>
+                <pre style={{ whiteSpace: 'pre-wrap' }}>{String(this.state.error)}</pre>
+              </details>
+            )}
+          </div>
+        </main>
       );
     }
     return this.props.children;

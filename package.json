@@ -14,6 +14,8 @@
     "test:db": "node --test --test-concurrency=1 'tests/db/*.test.js'"
   },
   "dependencies": {
+    "@fontsource-variable/onest": "^5.3.2",
+    "@fontsource/geist-mono": "^5.3.1",
     "@google/generative-ai": "^0.24.1",
     "@marsidev/react-turnstile": "^1.5.3",
     "@supabase/supabase-js": "^2.110.2",
