@@ -387,7 +387,7 @@ You approved five decisions. Nothing has been deployed. No migration has been ap
 | 4 | Option A: Free, Pro 1 month, Pro 3 months, identical features | Single source `src/data/plans.js`, used by the landing page, the in-app pricing page and the admin plan picker. Legacy `plus` users keep access and are shown as "Pro (eski Plus)". No DB change: both durations store tier `pro`. | 6 unit tests; prices are the previously published 99,000 and 199,000 UZS, flagged for confirmation |
 | 5 | Remove `rehype-katex` and `remark-math`; defer the KaTeX major | Removed; 23 transitive packages gone. Production advisories 4 → 1 (low, `katex` itself). | Tests, build and browser checks green |
 
-Commits: `73764f4` (dependencies), `1d2add8` (plans and claims), the Milliy labelling commit, and the documentation commit.
+Commits: `73764f4` (dependencies), `1d2add8` (plans and claims), `e16d16a` (Milliy labels), `8105142` (documents).
 
 Regression: `npm test` 154/154 (unit, API, local Postgres), `vite build` OK, browser checks 26/26.
 
