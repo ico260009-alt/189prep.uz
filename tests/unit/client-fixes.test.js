@@ -6,6 +6,9 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { buildProfileRpcArgs, profileFieldsFromSave, describeProfileSaveError } from '../../src/lib/profileForm.js';
+import { PLANS, getPlanCards, planExpiry, tierLabel } from '../../src/data/plans.js';
+import { isSubscriptionActive } from '../../shared/entitlements.js';
+import { TRANSLATIONS } from '../../src/data/translations.js';
 import { buildPresenceKey, buildPresencePayload, startPresenceHeartbeat } from '../../src/lib/presence.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
@@ -134,6 +137,89 @@ describe('presence heartbeat', () => {
       console.warn = warn;
     }
     assert.equal(warnings, 1, 'should warn once, not on every beat');
+  });
+});
+
+describe('advertised features (approved decision, December 2026)', () => {
+  // Claims removed because the features do not exist. Matched across all of src/.
+  const REMOVED = [
+    [/24\/7[^"'\n]{0,40}(ustoz|наставн|поддержк|ko'mak)|ustozlar ko'magi|Поддержка наставников/i, '24/7 mentor support'],
+    [/\bmentor|ментор/i, 'personal mentor'],
+    [/haftalik o'sish hisoboti|еженедельн[^"']*отчет/i, 'weekly reports'],
+    [/reyting|рейтинг|leaderboard/i, 'leaderboard'],
+    [/kafolat|гарант/i, 'guarantee'],
+    [/100% imtiyoz|100% льгот|поступлению на грант/i, 'guaranteed admission or benefits'],
+    [/1 ta to'liq[^"']*simulyatsiya|1 полная симуляция/i, 'one free simulation'],
+  ];
+
+  test('no page makes a removed claim', () => {
+    const offenders = [];
+    for (const file of walk('src')) {
+      // Admin-only screens are internal tools, not public claims (e.g. an admin ranking report).
+      if (file.startsWith(path.join('src', 'pages', 'Admin'))) continue;
+      const src = read(file);
+      for (const [re, what] of REMOVED) if (re.test(src)) offenders.push(`${file}: ${what}`);
+    }
+    assert.deepEqual(offenders, []);
+  });
+
+  test('the unrendered leaderboard and analytics sections are gone', () => {
+    assert.equal(fs.existsSync(path.join(ROOT, 'src/pages/LeaderboardPage')), false);
+    assert.equal(fs.existsSync(path.join(ROOT, 'src/pages/AnalyticsPage')), false);
+  });
+});
+
+describe('subscription plans: Free, Pro monthly, Pro quarterly (Option A)', () => {
+  test('exactly three plans; both paid plans are tier pro and differ only in months and price', () => {
+    assert.deepEqual(PLANS.map((p) => [p.id, p.tier, p.months]), [
+      ['free', 'free', 0], ['pro_monthly', 'pro', 1], ['pro_quarterly', 'pro', 3],
+    ]);
+  });
+
+  test('prices are the ones already published for 1 and 3 months (not new numbers)', () => {
+    assert.deepEqual(PLANS.map((p) => p.price), [0, 99000, 199000]);
+  });
+
+  for (const lang of ['uz', 'ru']) {
+    test(`${lang}: both Pro cards list identical features`, () => {
+      const [, monthly, quarterly] = getPlanCards(lang);
+      assert.deepEqual(monthly.features, quarterly.features);
+      assert.notDeepEqual(monthly.period, quarterly.period);
+    });
+  }
+
+  test('the landing page and the in-app pricing page use the same plan source', () => {
+    assert.deepEqual(TRANSLATIONS.uz.pricing.plans.map((p) => p.name), getPlanCards('uz').map((c) => c.name));
+    assert.deepEqual(TRANSLATIONS.ru.pricing.plans.map((p) => p.features), getPlanCards('ru').map((c) => c.features));
+    assert.match(read('src/pages/Workspace/views/PricingView.jsx'), /getPlanCards\(/);
+    assert.doesNotMatch(read('src/pages/Workspace/views/PricingView.jsx'), /\b(99000|199000)\b/);
+  });
+
+  test('plan expiry adds calendar months', () => {
+    const from = new Date('2026-01-31T10:00:00Z');
+    assert.equal(planExpiry('free', from), null);
+    assert.equal(planExpiry('pro_quarterly', new Date('2026-01-15T10:00:00Z')).toISOString(), '2026-04-15T10:00:00.000Z');
+    assert.equal(planExpiry('pro_monthly', new Date('2026-03-10T10:00:00Z')).toISOString(), '2026-04-10T10:00:00.000Z');
+  });
+
+  test('legacy Plus accounts are shown as Pro and keep access', () => {
+    assert.equal(tierLabel('plus'), 'Pro (eski Plus)');
+    assert.equal(tierLabel('pro', 'ru'), 'Pro');
+    const until = new Date(Date.now() + 86400000).toISOString();
+    assert.equal(isSubscriptionActive({ subscription_tier: 'plus', subscription_until: until }), true);
+  });
+
+  test('admin plan editor offers Free / Pro 1 month / Pro 3 months and no Plus', () => {
+    const admin = read('src/pages/Admin/views/AdminUsers.jsx');
+    assert.match(admin, /value="pro_monthly"/);
+    assert.match(admin, /value="pro_quarterly"/);
+    assert.doesNotMatch(admin, /<option value="plus"/);
+  });
+
+  test('paywalls no longer mention a Plus plan', () => {
+    for (const f of ['AiTutorView', 'EssayReviewView', 'PricingView', 'ProgressView', 'MocksView']) {
+      assert.doesNotMatch(read(`src/pages/Workspace/views/${f}.jsx`), /Plus (ta'rif|tarif|Plan)|тариф(е)? Plus|(yoki|или) Plus|title: 'Plus'/, f);
+    }
   });
 });
 

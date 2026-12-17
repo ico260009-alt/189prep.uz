@@ -1,3 +1,16 @@
+import { getPlanCards } from './plans.js';
+
+// Landing page pricing cards, generated from the single plan source (src/data/plans.js).
+const landingPlans = (lang) => getPlanCards(lang).map((card) => ({
+  name: card.name,
+  price: card.priceLabel,
+  period: card.period,
+  desc: card.desc,
+  features: card.features,
+  btnText: card.btnText,
+  popular: card.popular,
+}));
+
 export const TRANSLATIONS = {
   uz: {
     nav: {
@@ -10,7 +23,7 @@ export const TRANSLATIONS = {
     hero: {
       badge: "Bilimni baholash agentligi (DTM) mezonlariga 100% mos",
       title: "Milliy Sertifikat va DTM Imtihonlariga Mukammal Tayyorlaning",
-      subtitle: "Rasmiy C1 daraja (100% imtiyoz) hamda maksimal 189 ball uchun interaktiv simulyatorlar, matniy mantiq tahlili va shaxsiy o'quv rejasi.",
+      subtitle: "Rasmiy C1 daraja hamda maksimal 189 ball uchun interaktiv simulyatorlar, matniy mantiq tahlili va shaxsiy o'quv rejasi.",
       ctaPrimary: "Bepul C1 Simulyatsiyani Boshlash",
       ctaSecondary: "Tariflar bilan tanishish",
       previewTop: "O'zbek tili va adabiyoti — Milliy Sertifikat",
@@ -62,53 +75,8 @@ export const TRANSLATIONS = {
     pricing: {
       tag: "NARXLAR",
       title: "O'z salohiyatingizni oching — o'zingizga mos tarifni tanlang",
-      subtitle: "Hech qanday yashirin to'lovlarsiz. Bepul boshlang yoki C1 darajaga kafolatli tayyorlaning.",
-      plans: [
-        {
-          name: "Bepul Sinov",
-          price: "0 UZS",
-          period: "doimiy bepul",
-          desc: "Platforma imkoniyatlari bilan tanishish uchun ideal start",
-          features: [
-            "1 ta to'liq Milliy Sertifikat (C1) simulyatsiyasi",
-            "Matniy mantiq va o'qish bo'limi namunalari",
-            "Umumiy 189 ballik hisoblash tizimi",
-            "Respublika reytingida ishtirok etish"
-          ],
-          btnText: "Bepul Boshlash",
-          popular: false
-        },
-        {
-          name: "Plus",
-          price: "99,000 UZS",
-          period: "oyiga",
-          desc: "Milliy sertifikatdan A+/A (C1) daraja olishni maqsad qilganlar uchun",
-          features: [
-            "Cheksiz Milliy Sertifikat C1 simulyatsiyalari",
-            "Barcha savollar uchun ekspert tahlillari va izohlari",
-            "Mavzular bo'yicha maxsus mashq rejimi",
-            "AI shaxsiy o'quv rejasi va zaifliklar tahlili",
-            "24/7 ustozlar ko'magi"
-          ],
-          btnText: "Sotib Olish",
-          popular: true
-        },
-        {
-          name: "Pro",
-          price: "199,000 UZS",
-          period: "3 oylik to'plam",
-          desc: "Abituriyentlar va repetitorlar uchun to'liq imkoniyatlar paketi",
-          features: [
-            "3 oylik barcha fanlar (O'zbek tili, Math, Tarix, Ingliz tili)",
-            "Haqiqiy DTM 189 ball to'liq blok testlari",
-            "Sertifikat simulyatori + Yozma ish (esse) tahlili",
-            "Shaxsiy mentor va haftalik o'sish hisoboti",
-            "100% imtiyoz kafolati yo'riqnomasi"
-          ],
-          btnText: "Sotib Olish",
-          popular: false
-        }
-      ]
+      subtitle: "Hech qanday yashirin to'lovlarsiz. Bepul boshlang yoki Pro obunasini 1 yoki 3 oyga tanlang.",
+      plans: landingPlans('uz')
     },
     faq: {
       tag: "KO'P BERILADIGAN SAVOLLAR (FAQ)",
@@ -152,7 +120,7 @@ export const TRANSLATIONS = {
     hero: {
       badge: "100% соответствие стандартам Агентства оценки знаний (ГЦТ)",
       title: "Идеальная подготовка к Национальному сертификату и экзаменам ГЦТ",
-      subtitle: "Интерактивные симуляторы для получения уровня C1 (100% льгота) и максимальных 189 баллов, анализ логики текста и индивидуальный план обучения.",
+      subtitle: "Интерактивные симуляторы для подготовки к уровню C1 и максимальным 189 баллам, анализ логики текста и индивидуальный план обучения.",
       ctaPrimary: "Начать бесплатную симуляцию C1",
       ctaSecondary: "Посмотреть тарифы",
       previewTop: "Узбекский язык и литература — Национальный сертификат",
@@ -173,7 +141,7 @@ export const TRANSLATIONS = {
     features: {
       tag: "ВОЗМОЖНОСТИ",
       title: "Все инструменты для получения максимального балла на экзамене",
-      subtitle: "В отличие от обычных тестов, 189prep превращает каждую минуту вашей подготовки в гарантированный результат.",
+      subtitle: "В отличие от обычных тестов, 189prep превращает каждую минуту вашей подготовки в ощутимый результат.",
       cards: [
         {
           title: "Реальный формат экзамена",
@@ -204,53 +172,8 @@ export const TRANSLATIONS = {
     pricing: {
       tag: "ТАРИФЫ",
       title: "Раскройте свой потенциал — выберите подходящий тариф",
-      subtitle: "Никаких скрытых платежей. Начните бесплатно или готовьтесь к уровню C1 с гарантией.",
-      plans: [
-        {
-          name: "Бесплатный старт",
-          price: "0 UZS",
-          period: "навсегда",
-          desc: "Идеально для знакомства с возможностями платформы",
-          features: [
-            "1 полная симуляция Национального сертификата (C1)",
-            "Примеры заданий по логике текста и чтению",
-            "Расчет и прогноз по шкале 189 баллов",
-            "Участие в республиканском рейтинге"
-          ],
-          btnText: "Начать бесплатно",
-          popular: false
-        },
-        {
-          name: "Plus",
-          price: "99 000 UZS",
-          period: "в месяц",
-          desc: "Для тех, кто нацелен на получение сертификата уровня А+/А (C1)",
-          features: [
-            "Неограниченные симуляции Национального сертификата C1",
-            "Экспертные разборы и объяснения ко всем вопросам",
-            "Специальный режим тренировки по темам",
-            "ИИ-план обучения и анализ слабых мест",
-            "Поддержка наставников 24/7"
-          ],
-          btnText: "Купить",
-          popular: true
-        },
-        {
-          name: "Pro",
-          price: "199 000 UZS",
-          period: "пакет на 3 месяца",
-          desc: "Полный пакет возможностей для абитуриентов и репетиторов",
-          features: [
-            "Доступ ко всем предметам на 3 месяца (Узбекский, Математика, История, Английский)",
-            "Полные блок-тесты ГЦТ на 189 баллов",
-            "Симулятор сертификата + проверка эссе",
-            "Персональный ментор и еженедельные отчеты",
-            "Руководство по 100% поступлению на грант"
-          ],
-          btnText: "Купить",
-          popular: false
-        }
-      ]
+      subtitle: "Никаких скрытых платежей. Начните бесплатно или выберите подписку Pro на 1 или 3 месяца.",
+      plans: landingPlans('ru')
     },
     faq: {
       tag: "ЧАСТО ЗАДАВАЕМЫЕ ВОПРОСЫ (FAQ)",

@@ -2,6 +2,9 @@ import React, { useState, useEffect } from 'react';
 import { createPortal } from 'react-dom';
 import { Search, ShieldAlert, Trash2, Ban, RefreshCcw, UserCircle, CreditCard, X, BarChart2, Filter, Key, Mail, Activity, Monitor, MapPin, Database } from 'lucide-react';
 import { supabase } from '../../../lib/supabase';
+import { PLANS, planExpiry, tierLabel } from '../../../data/plans';
+
+const toDateInput = (d) => (d ? new Date(d).toISOString().split('T')[0] : '');
 
 export default function AdminUsers() {
   const [users, setUsers] = useState([]);
@@ -101,14 +104,14 @@ export default function AdminUsers() {
     if (!selectedUser) return;
     
     try {
-      const updateData = { subscription_tier: newPlan };
-      if (newPlan !== 'free') {
-        if (newPlanExpiry) updateData.subscription_until = new Date(newPlanExpiry).toISOString();
-        else {
-          const date = new Date();
-          date.setMonth(date.getMonth() + 1);
-          updateData.subscription_until = date.toISOString();
-        }
+      // newPlan is a plan id from src/data/plans.js: 'free', 'pro_monthly' or 'pro_quarterly'.
+      // Both paid plans store tier 'pro'; only the expiry differs.
+      const plan = PLANS.find(p => p.id === newPlan) || PLANS[0];
+      const updateData = { subscription_tier: plan.tier };
+      if (plan.tier !== 'free') {
+        updateData.subscription_until = newPlanExpiry
+          ? new Date(newPlanExpiry).toISOString()
+          : planExpiry(plan.id).toISOString();
       } else {
         updateData.subscription_until = null;
       }
@@ -118,7 +121,7 @@ export default function AdminUsers() {
       
       alert("Ta'rif muvaffaqiyatli o'zgartirildi!");
       fetchUsers();
-      setSelectedUser({...selectedUser, subscription_tier: newPlan, subscription_until: updateData.subscription_until});
+      setSelectedUser({...selectedUser, subscription_tier: plan.tier, subscription_until: updateData.subscription_until});
     } catch (err) {
       alert("Xatolik: " + err.message);
     }
@@ -142,8 +145,10 @@ export default function AdminUsers() {
   const openUserDetails = async (user) => {
     setSelectedUser(user);
     setActiveTab('overview');
-    setNewPlan(user.subscription_tier || 'free');
-    setNewPlanExpiry(user.subscription_until ? new Date(user.subscription_until).toISOString().split('T')[0] : '');
+    // Existing paid users (tier 'pro' or legacy 'plus') open on "Pro" with their current
+    // expiry, so saving without changes keeps it.
+    setNewPlan(user.subscription_tier && user.subscription_tier !== 'free' ? 'pro_monthly' : 'free');
+    setNewPlanExpiry(toDateInput(user.subscription_until));
     
     setDetailsLoading(true);
     try {
@@ -191,7 +196,7 @@ export default function AdminUsers() {
   const getPlanBadgeColor = (plan) => {
     switch (plan) {
       case 'pro': return { bg: '#FEF3C7', color: '#D97706' };
-      case 'plus': return { bg: '#DBEAFE', color: '#2563EB' };
+      case 'plus': return { bg: '#FEF3C7', color: '#D97706' }; // legacy name of Pro
       default: return { bg: '#F1F5F9', color: '#64748B' };
     }
   };
@@ -268,7 +273,7 @@ export default function AdminUsers() {
                     </td>
                     <td>
                       <span style={{ background: planStyle.bg, color: planStyle.color, padding: '4px 8px', borderRadius: '12px', fontSize: '12px', fontWeight: 'bold', textTransform: 'uppercase' }}>
-                        {u.subscription_tier === 'free' || !u.subscription_tier ? 'Bepul' : u.subscription_tier}
+                        {tierLabel(u.subscription_tier || 'free')}
                       </span>
                     </td>
                     <td>
@@ -333,15 +338,18 @@ export default function AdminUsers() {
                         <form onSubmit={handleChangePlan}>
                           <div style={{ marginBottom: '16px' }}>
                             <label style={{ display: 'block', marginBottom: '8px', fontSize: '14px', fontWeight: '500' }}>Yangi Ta'rif</label>
-                            <select value={newPlan} onChange={(e) => setNewPlan(e.target.value)} style={{ width: '100%', padding: '10px', borderRadius: '8px', border: '1px solid #CBD5E1', outline: 'none' }}>
-                              <option value="free">Bepul Sinov (Free)</option>
-                              <option value="plus">Plus</option>
-                              <option value="pro">Pro</option>
+                            <select value={newPlan} onChange={(e) => { setNewPlan(e.target.value); setNewPlanExpiry(toDateInput(planExpiry(e.target.value))); }} style={{ width: '100%', padding: '10px', borderRadius: '8px', border: '1px solid #CBD5E1', outline: 'none' }}>
+                              <option value="free">Bepul (Free)</option>
+                              <option value="pro_monthly">Pro — 1 oy</option>
+                              <option value="pro_quarterly">Pro — 3 oy</option>
                             </select>
+                            {selectedUser.subscription_tier === 'plus' && (
+                              <p style={{ fontSize: '12px', color: '#64748b', margin: '6px 0 0' }}>Hozirgi ta'rif: Pro (eski Plus). Saqlansa, "Pro" deb yoziladi; muddati o'zgarmaydi.</p>
+                            )}
                           </div>
                           {newPlan !== 'free' && (
                             <div style={{ marginBottom: '24px' }}>
-                              <label style={{ display: 'block', marginBottom: '8px', fontSize: '14px', fontWeight: '500' }}>Amal qilish muddati (ixtiyoriy)</label>
+                              <label style={{ display: 'block', marginBottom: '8px', fontSize: '14px', fontWeight: '500' }}>Amal qilish muddati (tanlangan ta'rifdan hisoblanadi, o'zgartirish mumkin)</label>
                               <input type="date" value={newPlanExpiry} onChange={(e) => setNewPlanExpiry(e.target.value)} style={{ width: '100%', padding: '10px', borderRadius: '8px', border: '1px solid #CBD5E1', outline: 'none' }} />
                             </div>
                           )}

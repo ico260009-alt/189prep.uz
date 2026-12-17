@@ -67,7 +67,7 @@ export default function EssayReviewView({ lang, user }) {
             </h1>
             <div className="plus-badge" style={{ display: 'flex', alignItems: 'center', gap: '4px', background: 'linear-gradient(135deg, #2563EB, #3B82F6)', color: 'white', padding: '4px 10px', borderRadius: '12px', fontSize: '12px', fontWeight: '700', boxShadow: '0 4px 12px rgba(37, 99, 235, 0.3)' }}>
               <Crown size={14} />
-              <span>Plus Plan</span>
+              <span>Pro</span>
             </div>
           </div>
           <p className="dashboard-subtitle">
@@ -184,12 +184,12 @@ export default function EssayReviewView({ lang, user }) {
                 <Lock size={48} color="#2563EB" />
               </div>
               <h3 style={{ fontSize: '24px', fontWeight: '800', color: '#0F172A', marginBottom: '12px', letterSpacing: '-0.5px' }}>
-                {isUz ? 'Plus ta\'rifiga o\'ting' : 'Перейдите на тариф Plus'}
+                {isUz ? 'Pro ta\'rifiga o\'ting' : 'Перейдите на тариф Pro'}
               </h3>
               <p style={{ color: 'rgba(15, 23, 42, 0.6)', fontSize: '15px', lineHeight: '1.6', marginBottom: '32px', maxWidth: '320px' }}>
                 {isUz 
-                  ? "AI orqali insholarni tekshirish, IELTS darajasidagi ball va xatolarni tahlil qilish faqat Plus ta'rifida mavjud." 
-                  : "Проверка эссе с помощью ИИ, оценка уровня IELTS и анализ ошибок доступны только в тарифе Plus."}
+                  ? "AI orqali insholarni tekshirish, IELTS darajasidagi ball va xatolarni tahlil qilish faqat Pro ta'rifida mavjud." 
+                  : "Проверка эссе с помощью ИИ, оценка уровня IELTS и анализ ошибок доступны только в тарифе Pro."}
               </p>
             </div>
           )}

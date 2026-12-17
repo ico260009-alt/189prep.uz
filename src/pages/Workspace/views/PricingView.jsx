@@ -1,72 +1,18 @@
 import React from 'react';
 import { Check, Shield, Zap, CreditCard } from 'lucide-react';
+import { getPlanCards, formatPrice } from '../../../data/plans';
 
-const getPlans = (isUz) => [
-  {
-    id: 'plan_free',
-    months: 0,
-    title: isUz ? 'Bepul Sinov' : 'Бесплатный старт',
-    price: 0,
-    features: isUz ? [
-      "1 ta to'liq Milliy Sertifikat (C1) simulyatsiyasi",
-      "Matniy mantiq va o'qish bo'limi namunalari",
-      "Umumiy 189 ballik hisoblash tizimi",
-      "Respublika reytingida ishtirok etish"
-    ] : [
-      "1 полная симуляция Национального сертификата (C1)",
-      "Примеры заданий по логике текста и чтению",
-      "Расчет и прогноз по шкале 189 баллов",
-      "Участие в республиканском рейтинге"
-    ],
-    buttonStyle: 'outline',
-    popular: false,
-    desc: isUz ? "Platforma imkoniyatlari bilan tanishish uchun ideal start" : "Идеально для знакомства с возможностями платформы"
-  },
-  {
-    id: 'plan_plus',
-    months: 1,
-    title: 'Plus',
-    price: 99000,
-    popular: true,
-    features: isUz ? [
-      "Cheksiz Milliy Sertifikat C1 simulyatsiyalari",
-      "Barcha savollar uchun ekspert tahlillari va izohlari",
-      "Mavzular bo'yicha maxsus mashq rejimi",
-      "AI shaxsiy o'quv rejasi va zaifliklar tahlili",
-      "24/7 ustozlar ko'magi"
-    ] : [
-      "Неограниченные симуляции Национального сертификата C1",
-      "Экспертные разборы и объяснения ко всем вопросам",
-      "Специальный режим тренировки по темам",
-      "ИИ-план обучения и анализ слабых мест",
-      "Поддержка наставников 24/7"
-    ],
-    buttonStyle: 'primary',
-    desc: isUz ? "Milliy sertifikatdan A+/A (C1) daraja olishni maqsad qilganlar uchun" : "Для тех, кто нацелен на получение сертификата уровня А+/А (C1)"
-  },
-  {
-    id: 'plan_pro',
-    months: 3,
-    title: 'Pro',
-    price: 199000,
-    features: isUz ? [
-      "3 oylik barcha fanlar (O'zbek tili, Math, Tarix, Ingliz tili)",
-      "Haqiqiy DTM 189 ball to'liq blok testlari",
-      "Sertifikat simulyatori + Yozma ish (esse) tahlili",
-      "Shaxsiy mentor va haftalik o'sish hisoboti",
-      "100% imtiyoz kafolati yo'riqnomasi"
-    ] : [
-      "Доступ ко всем предметам на 3 месяца (Узбекский, Математика, История, Английский)",
-      "Полные блок-тесты ГЦТ на 189 баллов",
-      "Симулятор сертификата + проверка эссе",
-      "Персональный ментор и еженедельные отчеты",
-      "Руководство по 100% поступлению на грант"
-    ],
-    buttonStyle: 'outline',
-    popular: false,
-    desc: isUz ? "Abituriyentlar va repetitorlar uchun to'liq imkoniyatlar paketi" : "Полный пакет возможностей для абитуриентов и репетиторов"
-  }
-];
+// Plans, prices and feature lists come from src/data/plans.js (shared with the landing page).
+const getPlans = (isUz) => getPlanCards(isUz ? 'uz' : 'ru').map((card) => ({
+  id: card.id,
+  months: card.months,
+  title: card.name,
+  price: card.price,
+  period: card.period,
+  features: card.features,
+  popular: card.popular,
+  desc: card.desc,
+}));
 
 export default function PricingView({ lang }) {
   const isUz = lang === 'uz';
@@ -96,8 +42,8 @@ export default function PricingView({ lang }) {
               <h2 className="plan-name">{plan.title}</h2>
               <p className="plan-desc">{plan.desc}</p>
               <div className="plan-price-wrap">
-                <span className="plan-price">{plan.price === 0 ? '0' : plan.price.toLocaleString()}</span>
-                <span className="plan-period">UZS</span>
+                <span className="plan-price">{formatPrice(plan.price, isUz ? 'uz' : 'ru')}</span>
+                <span className="plan-period">UZS{plan.price === 0 ? '' : ` / ${plan.period}`}</span>
               </div>
             </div>
 
@@ -149,7 +95,7 @@ export default function PricingView({ lang }) {
         <div style={{ display: 'flex', alignItems: 'center', gap: '10px', marginBottom: '24px' }}>
           <Shield size={24} color="#2563EB" />
           <h3 style={{ fontSize: '20px', fontWeight: '800', color: '#0F172A', margin: 0, letterSpacing: '-0.5px' }}>
-            {isUz ? 'Xavfsizlik va Kafolat' : 'Безопасность и Гарантия'}
+            {isUz ? "To'lov va faollashtirish" : 'Оплата и активация'}
           </h3>
         </div>
         

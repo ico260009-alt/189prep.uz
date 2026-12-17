@@ -175,8 +175,8 @@ export default function AiTutorView({ lang, user, stats, onNavigate }) {
           </h2>
           <p style={{ fontSize: '16px', color: 'rgba(15, 23, 42, 0.6)', marginBottom: '36px', lineHeight: '1.6' }}>
             {isUz 
-              ? 'AI Ustoz xizmatidan foydalanish uchun Pro yoki Plus tarifiga obuna bo\'lishingiz kerak. Eng yaxshi natijalarga erishish uchun hoziroq obuna bo\'ling!'
-              : 'Для доступа к ИИ-наставнику вам необходим тариф Pro или Plus. Оформите подписку прямо сейчас для достижения лучших результатов!'}
+              ? 'AI Ustoz xizmatidan foydalanish uchun Pro obunasi (1 yoki 3 oylik) kerak. Eng yaxshi natijalarga erishish uchun hoziroq obuna bo\'ling!'
+              : 'Для доступа к ИИ-наставнику нужна подписка Pro (на 1 или 3 месяца). Оформите подписку прямо сейчас для достижения лучших результатов!'}
           </p>
           <button onClick={() => onNavigate('pricing')} style={{ width: '100%', padding: '16px', background: '#0F172A', color: '#FFFFFF', borderRadius: '16px', border: 'none', fontSize: '16px', fontWeight: '700', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '8px', transition: 'all 0.2s', boxShadow: '0 8px 16px -4px rgba(15, 23, 42, 0.2)' }}>
             <Sparkles size={20} />
