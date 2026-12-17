@@ -89,3 +89,22 @@
   .exam__side-close { display: inline-flex; }
   .exam__scrim { display: block; position: fixed; inset: 0; z-index: calc(var(--z-modal) - 1); background: var(--color-overlay); }
 }
+
+/* Practice: the same desk, the grid marks checked answers right or wrong */
+.qgrid__cell[data-result="correct"], .qlegend__key[data-result="correct"] { background: var(--color-success-wash); color: var(--color-success); box-shadow: inset 0 0 0 1px var(--color-success); }
+.qgrid__cell[data-result="wrong"], .qlegend__key[data-result="wrong"] { background: var(--color-error-wash); color: var(--color-error); box-shadow: inset 0 0 0 1px var(--color-error); }
+.practice__count { padding-inline: var(--space-md); }
+.practice__mark { margin-left: auto; flex-shrink: 0; }
+.option--correct .practice__mark { color: var(--color-success); }
+.option--wrong .practice__mark { color: var(--color-error); }
+.practice__result { align-items: flex-start; }
+.practice__explain { color: var(--color-ink-2); line-height: 1.6; }
+.practice__answer { color: var(--color-success); font-weight: 600; }
+.option[aria-disabled="true"] { cursor: default; }
+.option.option--correct { border-color: var(--color-success); box-shadow: inset 0 0 0 1px var(--color-success); }
+.option.option--correct .option__key { background: var(--color-success); border-color: var(--color-success); color: var(--color-cotton); }
+.option.option--wrong { border-color: var(--color-error); box-shadow: inset 0 0 0 1px var(--color-error); }
+.option.option--wrong .option__key { background: var(--color-error); border-color: var(--color-error); color: var(--color-cotton); }
+.option:has(.practice__mark) { grid-template-columns: 32px minmax(0, 1fr) auto; }
+.practice__mark { align-self: center; }
+@media (max-width: 60rem) { .exam__grid-toggle { order: 3; } }

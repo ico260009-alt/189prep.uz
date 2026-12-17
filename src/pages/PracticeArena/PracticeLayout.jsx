@@ -1,12 +1,10 @@
 import React, { useState, useEffect } from 'react';
-import {
-  FileText, HelpCircle, Calculator, Bookmark, LogOut,
-  Moon, ChevronLeft, ChevronRight, CheckCircle, XCircle, ArrowLeft
-} from 'lucide-react';
+import { Bookmark, LogOut, ChevronLeft, ChevronRight, CheckCircle, XCircle, Grid3x3, X } from 'lucide-react';
 import { supabase } from '../../lib/supabase';
 import MathText from '../../components/MathText';
-import { evaluateExpression } from '../../utils/safeCalculator';
-import '../ExamArena/ExamLayout.css'; // Reuse existing styles
+import Modal from '../../components/ui/Modal';
+import { LoadingState, ErrorState } from '../../components/ui/States';
+import '../ExamArena/Exam.css';
 
 export default function PracticeLayout({ user, config, retryIds, onExit }) {
   const [questions, setQuestions] = useState([]);
@@ -18,10 +16,11 @@ export default function PracticeLayout({ user, config, retryIds, onExit }) {
   const [checkedAnswers, setCheckedAnswers] = useState({}); // { questionId: boolean }
   const [bookmarks, setBookmarks] = useState(new Set()); // Set of questionIds
 
-  // Modals state
-  const [showCalculator, setShowCalculator] = useState(false);
   const [showBookmarks, setShowBookmarks] = useState(false);
-  const [calcInput, setCalcInput] = useState('');
+  const [showGrid, setShowGrid] = useState(false);
+  const [loadError, setLoadError] = useState('');
+  const [checkError, setCheckError] = useState('');
+  const [checking, setChecking] = useState(false);
 
   useEffect(() => {
     async function loadData() {
@@ -117,6 +116,7 @@ export default function PracticeLayout({ user, config, retryIds, onExit }) {
         setQuestions(qData);
       } catch (error) {
         console.error("Error loading questions", error);
+        setLoadError(error?.message || "Savollarni yuklab bo'lmadi");
       } finally {
         setLoading(false);
       }
@@ -168,8 +168,10 @@ export default function PracticeLayout({ user, config, retryIds, onExit }) {
     const currentQ = questions[currentIndex];
     const selectedOpt = answers[currentQ.id];
 
-    if (selectedOpt === undefined || checkedAnswers[currentQ.id] !== undefined || !sessionId) return;
+    if (selectedOpt === undefined || checkedAnswers[currentQ.id] !== undefined || !sessionId || checking) return;
 
+    setChecking(true);
+    setCheckError('');
     try {
       const tokenResult = await supabase.auth.getSession();
       const jwt = tokenResult.data.session?.access_token;
@@ -211,401 +213,263 @@ export default function PracticeLayout({ user, config, retryIds, onExit }) {
 
     } catch (err) {
       console.error("Error checking answer", err);
-      alert('Xatolik yuz berdi: ' + err.message);
-    }
-  };
-
-  const handleCalcClick = (val) => {
-    if (val === 'C') {
-      setCalcInput('');
-    } else if (val === '=') {
-      try {
-        const evaluated = evaluateExpression(calcInput);
-        setCalcInput(evaluated.toString());
-      } catch (e) {
-        setCalcInput('Error');
-      }
-    } else {
-      setCalcInput(prev => prev === 'Error' ? val : prev + val);
+      setCheckError('Javobni tekshirib bo\'lmadi: ' + err.message);
+    } finally {
+      setChecking(false);
     }
   };
 
   const jumpToQuestion = (index) => {
     setCurrentIndex(index);
     setShowBookmarks(false);
+    setShowGrid(false);
+    setCheckError('');
   };
 
   if (loading) {
-    return <div style={{ height: '100vh', display: 'flex', alignItems: 'center', justifyContent: 'center', background: 'rgba(15, 23, 42, 0.03)' }}>Yuklanmoqda...</div>;
+    return <div className="exam-state"><LoadingState label="Savollar yuklanmoqda…" /></div>;
   }
 
   const currentQ = questions[currentIndex];
   if (!currentQ) {
-    return <div style={{ height: '100vh', display: 'flex', alignItems: 'center', justifyContent: 'center', background: 'rgba(15, 23, 42, 0.03)' }}>
-      Savollar topilmadi. <button onClick={onExit} style={{ marginLeft: '12px', color: 'blue' }}>Ortga</button>
-    </div>;
+    return (
+      <div className="exam-state">
+        {loadError
+          ? <ErrorState title="Amaliyotni boshlab bo'lmadi" body={loadError} onRetry={onExit} retryLabel="Ortga qaytish" center />
+          : (
+            <div className="state state--center">
+              <p className="state__title">Savollar topilmadi</p>
+              <p className="state__body">Tanlangan shartlarga mos savol yo'q. Boshqa fan yoki qiyinlikni tanlab ko'ring.</p>
+              <button type="button" className="btn btn--primary" onClick={onExit}>Ortga qaytish</button>
+            </div>
+          )}
+      </div>
+    );
   }
 
   const isCurrentChecked = checkedAnswers[currentQ.id] !== undefined;
   const isCurrentCorrect = checkedAnswers[currentQ.id];
   const selectedCurrentOpt = answers[currentQ.id];
+  const currentAnswer = answers[currentQ.id];
+  const canCheck = !(currentAnswer === undefined || currentAnswer === '' || currentAnswer === '{}');
+  const checkedCount = Object.keys(checkedAnswers).length;
+  const correctCount = Object.values(checkedAnswers).filter(Boolean).length;
+  const progress = questions.length ? checkedCount / questions.length : 0;
+  const labels = ['A', 'B', 'C', 'D', 'E', 'F'];
+  const explanation = currentQ.explanation_uz || currentQ.explanation_ru || currentQ.explanation;
 
-  const progressPercent = ((Object.keys(checkedAnswers).length / questions.length) * 100).toFixed(0);
+  const go = (i) => { setCurrentIndex(i); setCheckError(''); };
+
+  const answerGrid = (
+    <>
+      <div className="exam__side-head">
+        <h2 className="t-small t-strong">Savollar</h2>
+        <span className="t-xs t-muted fig">{correctCount}/{checkedCount} to'g'ri</span>
+        <button type="button" className="btn btn--ghost btn--icon btn--sm exam__side-close" onClick={() => setShowGrid(false)} aria-label="Yopish"><X size={16} /></button>
+      </div>
+      <div className="qgrid" role="list">
+        {questions.map((q, i) => {
+          const checked = checkedAnswers[q.id];
+          return (
+            <button
+              key={q.id}
+              type="button"
+              role="listitem"
+              className="qgrid__cell fig"
+              data-result={checked === undefined ? undefined : checked ? 'correct' : 'wrong'}
+              data-flag={bookmarks.has(q.id) || undefined}
+              aria-current={i === currentIndex ? 'step' : undefined}
+              aria-label={`Savol ${i + 1}${checked === undefined ? '' : checked ? ", to'g'ri" : ", noto'g'ri"}${bookmarks.has(q.id) ? ', belgilangan' : ''}`}
+              onClick={() => jumpToQuestion(i)}
+            >
+              {i + 1}
+            </button>
+          );
+        })}
+      </div>
+      <ul className="qlegend list-plain t-xs t-muted">
+        <li><span className="qlegend__key" data-result="correct" /> To'g'ri</li>
+        <li><span className="qlegend__key" data-result="wrong" /> Noto'g'ri</li>
+        <li><span className="qlegend__key" data-flag /> Belgilangan</li>
+      </ul>
+    </>
+  );
 
   return (
-    <div className="exam-container">
-      {/* Left Sidebar */}
-      <aside className="exam-sidebar">
-        <div className="exam-logo-area">
-          <div style={{ fontSize: '20px', fontWeight: '900', color: '#2563EB', letterSpacing: '-0.5px' }}>
-            189<span style={{ color: '#0F172A' }}>PREP</span>
+    <div className="exam practice">
+      <header className="exam__bar">
+        <div className="exam__id">
+          <span className="wordmark__seal" aria-hidden="true">189</span>
+          <div className="exam__title">
+            <span className="t-strong truncate">{config?.subject || 'Amaliyot'}</span>
+            <span className="t-xs t-muted">Amaliyot: javob darhol tekshiriladi</span>
           </div>
         </div>
-        <nav className="exam-nav">
-          <button className="exam-nav-item active"><FileText size={18} /> Amaliyot</button>
-
-          <button className="exam-nav-item mobile-only-nav" onClick={() => {
-            const grid = document.querySelector('.exam-grid-section');
-            if (grid) grid.scrollIntoView({ behavior: 'smooth', block: 'start' });
-          }}>
-            <HelpCircle size={18} /> Savollar
+        <div className="exam__timer practice__count" aria-label={`${checkedCount} ta savol tekshirildi, jami ${questions.length}`}>
+          <span className="fig t-strong">{checkedCount}/{questions.length}</span>
+          <span className="meter exam__meter" aria-hidden="true"><span style={{ '--v': progress }} /></span>
+        </div>
+        <div className="exam__tools">
+          <button type="button" className="btn btn--ghost btn--sm" onClick={() => setShowBookmarks(true)}>
+            <Bookmark size={16} aria-hidden="true" /> <span className="exam__tool-label">Belgilanganlar</span>{bookmarks.size > 0 && <span className="fig"> {bookmarks.size}</span>}
           </button>
-
-
-
-          <button className={`exam-nav-item ${showBookmarks ? 'active' : ''}`} onClick={() => setShowBookmarks(!showBookmarks)}>
-            <Bookmark size={18} /> Eslatmalar
-          </button>
-        </nav>
-        <div className="exam-sidebar-bottom">
-          <button className="exam-nav-item text-red" onClick={onExit} style={{ color: '#0F172A', width: '100%' }}>
-            <LogOut size={18} /> Chiqish
+          <button type="button" className="btn btn--ghost btn--sm" onClick={onExit}>
+            <LogOut size={16} aria-hidden="true" /> <span className="exam__tool-label">Chiqish</span>
           </button>
         </div>
-      </aside>
+      </header>
 
-      {/* Main Content Area */}
-      <main className="exam-main">
-        {/* Header */}
-        <header className="exam-header">
-          <div className="exam-header-title" style={{ display: 'flex', alignItems: 'center', gap: '16px' }}>
-            <button onClick={onExit} style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', background: 'rgba(15, 23, 42, 0.04)', border: 'none', borderRadius: '8px', padding: '8px', cursor: 'pointer', color: '#0F172A' }} title="Bosh sahifaga qaytish">
-              <ArrowLeft size={20} />
-            </button>
-            <span>{config?.subject || "Amaliyot"} <span className="exam-header-subtitle">| O'zlashtirish</span></span>
-          </div>
-          <div className="exam-header-actions">
-
-            <div className="exam-user-profile">
-              <div className="exam-avatar">
-                {((user?.full_name || user?.email || 'U').charAt(0)).toUpperCase()}
-              </div>
-              {user?.full_name || (user?.email ? user.email.split('@')[0] : 'Foydalanuvchi')}
+      <div className="exam__body">
+        <main className="exam__main">
+          <article className="exam__q" aria-labelledby="practice-q-title">
+            <div className="exam__q-head">
+              <h1 id="practice-q-title" className="t-muted">
+                Savol <span className="fig">{currentIndex + 1}</span> / <span className="fig">{questions.length}</span>
+                {currentQ.question_type === 'written' ? ' (yozma javob)' : currentQ.difficulty ? ` (${currentQ.difficulty})` : ''}
+              </h1>
+              <button type="button" className="btn btn--ghost btn--sm" aria-pressed={bookmarks.has(currentQ.id)} onClick={() => toggleBookmark(currentQ.id)}>
+                <Bookmark size={16} aria-hidden="true" fill={bookmarks.has(currentQ.id) ? 'currentColor' : 'none'} />
+                {bookmarks.has(currentQ.id) ? 'Belgilangan' : 'Belgilash'}
+              </button>
             </div>
-          </div>
-        </header>
 
-        {/* Question Area */}
-        <div className="exam-content-area">
-          <section className="exam-question-section">
-            {/* Progress Row */}
-            <div className="exam-progress-row">
-              <span className="exam-q-count">{currentIndex + 1} <span className="exam-q-total">/ {questions.length} savol</span></span>
-              <div className="exam-progress-dots">
-                {questions.slice(Math.max(0, currentIndex - 3), currentIndex + 5).map((q, i) => {
-                  const actualIndex = questions.indexOf(q);
-                  const isCurrent = actualIndex === currentIndex;
-                  const isAnswered = checkedAnswers[q.id] !== undefined;
+            <div className="exam__q-text t-strong"><MathText>{currentQ.text}</MathText></div>
+            {currentQ.image_url && <img src={currentQ.image_url} alt="Savol rasmi" className="exam__q-img" />}
+
+            {currentQ.question_type === 'multipart_ab' ? (
+              <div className="stack stack-sm exam-written-answer">
+                {['a', 'b'].map(part => {
+                  let cVal = { a: '', b: '' };
+                  try { if (currentAnswer) cVal = JSON.parse(currentAnswer); } catch { /* keep blank */ }
+                  let correctObj = { a: '', b: '' };
+                  try { if (currentQ.correct_answer_text) correctObj = JSON.parse(currentQ.correct_answer_text); } catch { /* keep blank */ }
                   return (
-                    <div key={q.id} className={`progress-dot ${isCurrent ? 'current' : isAnswered ? 'answered' : ''}`}>
-                      {actualIndex + 1}
+                    <div key={part} className="stack stack-sm">
+                      <label className="exam__ab">
+                        <span className="t-strong">{part})</span>
+                        <input
+                          type="text"
+                          className="input"
+                          placeholder={`${part.toUpperCase()} qism javobi`}
+                          value={cVal[part] || ''}
+                          disabled={isCurrentChecked}
+                          aria-invalid={isCurrentChecked && !isCurrentCorrect ? true : undefined}
+                          onChange={e => {
+                            const nVal = { ...cVal, [part]: e.target.value };
+                            setAnswers(prev => ({ ...prev, [currentQ.id]: JSON.stringify(nVal) }));
+                          }}
+                        />
+                      </label>
+                      {isCurrentChecked && !isCurrentCorrect && (
+                        <p className="help practice__answer">To'g'ri javob: {correctObj[part]}</p>
+                      )}
                     </div>
                   );
                 })}
-                {currentIndex < questions.length - 5 && <span style={{ color: 'rgba(15, 23, 42, 0.4)', letterSpacing: '2px' }}>...</span>}
-                <div className="progress-dot">{questions.length}</div>
               </div>
-              <span style={{ fontSize: '14px', fontWeight: 600, color: 'rgba(15, 23, 42, 0.5)' }}>{progressPercent}%</span>
-            </div>
-
-            {/* Progress Bar */}
-            <div className="exam-progress-bar-container">
-              <div className="exam-progress-bar">
-                <div className="exam-progress-fill" style={{ width: `${progressPercent}%` }}></div>
+            ) : currentQ.question_type === 'written' ? (
+              <div className="stack stack-sm exam-written-answer">
+                <label className="visually-hidden" htmlFor="practice-written">Javobingiz</label>
+                <textarea
+                  id="practice-written"
+                  className="textarea"
+                  placeholder="Javobingizni shu yerga kiriting…"
+                  value={currentAnswer || ''}
+                  onChange={(e) => setAnswers(prev => ({ ...prev, [currentQ.id]: e.target.value }))}
+                  disabled={isCurrentChecked}
+                  aria-invalid={isCurrentChecked && !isCurrentCorrect ? true : undefined}
+                />
+                {isCurrentChecked && !isCurrentCorrect && (
+                  <p className="help practice__answer">To'g'ri javob: {currentQ.correct_answer_text}</p>
+                )}
               </div>
-            </div>
-
-            {/* Question Card */}
-            <div className="exam-question-card">
-              <div className="exam-q-header">
-                <div className="exam-q-tags">
-                  <span className="exam-tag-q">Q{currentIndex + 1}</span>
-                  <span className="exam-tag-type">{currentQ.question_type === 'written' ? 'Yozma javob' : currentQ.difficulty || 'Normal'}</span>
-                </div>
-                <button className="exam-bookmark-btn" onClick={() => toggleBookmark(currentQ.id)}>
-                  <Bookmark size={16} fill={bookmarks.has(currentQ.id) ? "currentColor" : "none"} />
-                  Eslatmaga qo'shish
-                </button>
-              </div>
-
-              <div className="exam-q-text"><MathText>{currentQ.text}</MathText></div>
-
-              {currentQ.image_url && (
-                <img src={currentQ.image_url} alt="Savol rasmi" className="exam-q-image" />
-              )}
-
-              {currentQ.question_type === 'multipart_ab' ? (
-                <div className="exam-written-answer" style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
-                  {['a', 'b'].map(part => {
-                    let cVal = { a: '', b: '' };
-                    try { if(answers[currentQ.id]) cVal = JSON.parse(answers[currentQ.id]); } catch(e) {}
-                    let correctObj = { a: '', b: '' };
-                    try { if(currentQ.correct_answer_text) correctObj = JSON.parse(currentQ.correct_answer_text); } catch(e) {}
-                    
-                    return (
-                      <div key={part} style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
-                        <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
-                          <span style={{ fontWeight: 'bold', fontSize: '18px', textTransform: 'uppercase' }}>{part}:</span>
-                          <input 
-                            type="text"
-                            placeholder={`${part.toUpperCase()} qism javobi`}
-                            value={cVal[part] || ''}
-                            disabled={isCurrentChecked}
-                            onChange={e => {
-                              const nVal = { ...cVal, [part]: e.target.value };
-                              setAnswers(prev => ({ ...prev, [currentQ.id]: JSON.stringify(nVal) }));
-                            }}
-                            style={{ 
-                              flex: 1, padding: '16px', borderRadius: '12px', fontSize: '16px', outline: 'none',
-                              border: isCurrentChecked && isCurrentCorrect ? '2px solid #22C55E' : isCurrentChecked && !isCurrentCorrect ? '2px solid #EF4444' : '1px solid rgba(15, 23, 42, 0.2)',
-                              background: isCurrentChecked && isCurrentCorrect ? '#F0FDF4' : isCurrentChecked && !isCurrentCorrect ? '#FEF2F2' : 'white'
-                            }}
-                          />
-                        </div>
-                        {isCurrentChecked && !isCurrentCorrect && (
-                          <div style={{ color: '#22C55E', fontWeight: 'bold', marginLeft: '30px', fontSize: '14px' }}>
-                            To'g'ri javob: {correctObj[part]}
-                          </div>
-                        )}
-                      </div>
-                    );
-                  })}
-                </div>
-              ) : currentQ.question_type === 'written' ? (
-                <div className="exam-written-answer">
-                  <textarea
-                    placeholder="Javobingizni shu yerga kiriting..."
-                    value={answers[currentQ.id] || ''}
-                    onChange={(e) => setAnswers(prev => ({ ...prev, [currentQ.id]: e.target.value }))}
-                    disabled={isCurrentChecked}
-                    style={{
-                      width: '100%', minHeight: '100px', padding: '16px', borderRadius: '12px',
-                      border: isCurrentChecked && isCurrentCorrect ? '2px solid #22C55E' : isCurrentChecked && !isCurrentCorrect ? '2px solid #EF4444' : '1px solid rgba(15, 23, 42, 0.2)',
-                      fontSize: '16px', color: '#0F172A', resize: 'vertical',
-                      background: isCurrentChecked && isCurrentCorrect ? '#F0FDF4' : isCurrentChecked && !isCurrentCorrect ? '#FEF2F2' : 'white'
-                    }}
-                  />
-                  {isCurrentChecked && !isCurrentCorrect && (
-                    <div style={{ marginTop: '8px', color: '#22C55E', fontWeight: 'bold' }}>To'g'ri javob: {currentQ.correct_answer_text}</div>
-                  )}
-                </div>
-              ) : (
-                <div className="exam-options">
-                  {currentQ.options && Array.isArray(currentQ.options) && currentQ.options.map((opt, idx) => {
-                    const isSelected = selectedCurrentOpt === idx;
-                    const isCorrectAnswer = idx === currentQ.correct_option_index;
-
-                    let optionClass = 'exam-option';
-                    if (isSelected) optionClass += ' selected';
-
-                    // Reveal colors if checked
-                    if (isCurrentChecked) {
-                      if (isCorrectAnswer) optionClass += ' correct-option';
-                      else if (isSelected) optionClass += ' incorrect-option';
-                    }
-
-                    const labels = ['A', 'B', 'C', 'D', 'E'];
-                    return (
-                      <div key={idx}
-                        className={optionClass}
-                        onClick={() => handleSelectOption(currentQ.id, idx)}
-                        style={{
-                          pointerEvents: isCurrentChecked ? 'none' : 'auto',
-                          borderColor: isCurrentChecked && isCorrectAnswer ? '#22C55E' : isCurrentChecked && isSelected && !isCorrectAnswer ? '#0F172A' : ''
-                        }}
-                      >
-                        <div className="exam-radio" style={{ borderColor: isCurrentChecked && isCorrectAnswer ? '#22C55E' : isCurrentChecked && isSelected && !isCorrectAnswer ? '#0F172A' : '' }}>
-                          <div className="exam-radio-inner" style={{ background: isCurrentChecked && isCorrectAnswer ? '#22C55E' : isCurrentChecked && isSelected && !isCorrectAnswer ? '#0F172A' : '' }}></div>
-                        </div>
-                        <span className="exam-option-label">{labels[idx]}.</span>
-                        <span className="exam-option-text"><MathText>{opt}</MathText></span>
-
-                        {isCurrentChecked && isCorrectAnswer && <CheckCircle size={18} color="#22C55E" style={{ marginLeft: 'auto' }} />}
-                        {isCurrentChecked && isSelected && !isCorrectAnswer && <XCircle size={18} color="#0F172A" style={{ marginLeft: 'auto' }} />}
-                      </div>
-                    );
-                  })}
-                </div>
-              )}
-
-              {/* Check Answer Button */}
-              {!isCurrentChecked && (
-                <div style={{ marginTop: '24px', textAlign: 'right' }}>
-                  <button
-                    onClick={checkAnswer}
-                    disabled={answers[currentQ.id] === undefined || answers[currentQ.id] === '' || answers[currentQ.id] === '{}'}
-                    style={{
-                      padding: '12px 24px',
-                      background: (answers[currentQ.id] === undefined || answers[currentQ.id] === '' || answers[currentQ.id] === '{}') ? 'rgba(15, 23, 42, 0.1)' : '#2563EB',
-                      color: (answers[currentQ.id] === undefined || answers[currentQ.id] === '' || answers[currentQ.id] === '{}') ? 'rgba(15, 23, 42, 0.4)' : 'white',
-                      border: 'none',
-                      borderRadius: '8px',
-                      fontWeight: '600',
-                      cursor: (answers[currentQ.id] === undefined || answers[currentQ.id] === '' || answers[currentQ.id] === '{}') ? 'not-allowed' : 'pointer'
-                    }}
-                  >
-                    Javobni tekshirish
-                  </button>
-                </div>
-              )}
-
-              {/* Explanation Panel */}
-              {isCurrentChecked && (
-                <div style={{
-                  marginTop: '24px',
-                  padding: '20px',
-                  background: isCurrentCorrect ? '#F0FDF4' : 'rgba(15, 23, 42, 0.04)',
-                  border: `1px solid ${isCurrentCorrect ? '#BBF7D0' : 'rgba(15, 23, 42, 0.1)'}`,
-                  borderRadius: '12px'
-                }}>
-                  <h4 style={{ margin: '0 0 12px 0', display: 'flex', alignItems: 'center', gap: '8px', color: isCurrentCorrect ? '#166534' : '#991B1B' }}>
-                    {isCurrentCorrect ? <CheckCircle size={18} /> : <XCircle size={18} />}
-                    {isCurrentCorrect ? "To'g'ri javob!" : "Noto'g'ri javob."}
-                  </h4>
-                  <div style={{ color: 'rgba(15, 23, 42, 0.7)', lineHeight: '1.6' }}>
-                    <strong>Tushuntirish: </strong>
-                    {currentQ.explanation_uz || currentQ.explanation_ru || currentQ.explanation || "Bu savol uchun tushuntirish kiritilmagan."}
-                  </div>
-                  {/* AI badge */}
-                  {(!currentQ.explanation_uz || currentQ.explanation_uz.includes('AI')) && (
-                    <span style={{ display: 'inline-block', marginTop: '12px', fontSize: '11px', background: 'rgba(15, 23, 42, 0.1)', padding: '2px 8px', borderRadius: '12px', color: 'rgba(15, 23, 42, 0.6)' }}>
-                      вњЁ AI-drafted
-                    </span>
-                  )}
-                </div>
-              )}
-
-              <div className="exam-controls" style={{ marginTop: '32px' }}>
-                <button
-                  className="exam-btn-outline"
-                  disabled={currentIndex === 0}
-                  onClick={() => setCurrentIndex(prev => prev - 1)}
-                >
-                  <ChevronLeft size={16} /> Oldingi
-                </button>
-
-                <button
-                  className="exam-btn-primary"
-                  disabled={currentIndex === questions.length - 1}
-                  onClick={() => setCurrentIndex(prev => prev + 1)}
-                >
-                  Keyingi <ChevronRight size={16} />
-                </button>
-              </div>
-            </div>
-          </section>
-
-          {/* Right Panel (Grid) */}
-          <aside className="exam-right-panel">
-            <div className="exam-legend">
-              <div className="legend-item"><div className="legend-dot" style={{ background: '#22C55E' }}></div> To'g'ri</div>
-              <div className="legend-item"><div className="legend-dot" style={{ background: '#0F172A' }}></div> Noto'g'ri</div>
-              <div className="legend-item"><div className="legend-dot current"></div> Joriy savol</div>
-              <div className="legend-item"><div className="legend-dot bookmarked"></div> Eslatma</div>
-            </div>
-
-            <div className="exam-grid-section">
-              <div className="exam-grid-title">Savollar</div>
-              <div className="exam-grid">
-                {questions.map((q, i) => {
-                  const isCurrent = i === currentIndex;
-                  const isChecked = checkedAnswers[q.id] !== undefined;
-                  const isCorrect = checkedAnswers[q.id];
-                  const isBookmarked = bookmarks.has(q.id);
-
-                  let classes = 'grid-btn';
-                  if (isCurrent) classes += ' current';
-                  else if (isChecked) {
-                    if (isCorrect) classes += ' answered'; // green-ish in our css but we can inline override
-                  }
-                  if (isBookmarked) classes += ' bookmarked';
-
+            ) : (
+              <div className="exam__options" role="radiogroup" aria-labelledby="practice-q-title">
+                {Array.isArray(currentQ.options) && currentQ.options.map((opt, idx) => {
+                  const isSelected = selectedCurrentOpt === idx;
+                  const isCorrectOption = idx === currentQ.correct_option_index;
+                  let cls = 'option exam-option';
+                  if (isCurrentChecked && isCorrectOption) cls += ' option--correct';
+                  else if (isCurrentChecked && isSelected) cls += ' option--wrong';
                   return (
                     <button
-                      key={q.id}
-                      className={classes}
-                      onClick={() => setCurrentIndex(i)}
-                      style={{
-                        background: isChecked && !isCurrent ? (isCorrect ? '#DCFCE7' : '#FEE2E2') : '',
-                        borderColor: isChecked && !isCurrent ? (isCorrect ? '#22C55E' : '#0F172A') : '',
-                        color: isChecked && !isCurrent ? (isCorrect ? '#166534' : '#991B1B') : ''
-                      }}
+                      key={idx}
+                      type="button"
+                      role="radio"
+                      aria-checked={isSelected}
+                      aria-disabled={isCurrentChecked || undefined}
+                      className={cls}
+                      onClick={() => handleSelectOption(currentQ.id, idx)}
                     >
-                      {i + 1}
+                      <span className="option__key">{labels[idx]}</span>
+                      <span className="option__text"><MathText>{opt}</MathText></span>
+                      {isCurrentChecked && isCorrectOption && <CheckCircle size={18} className="practice__mark" aria-label="To'g'ri javob" />}
+                      {isCurrentChecked && isSelected && !isCorrectOption && <XCircle size={18} className="practice__mark" aria-label="Sizning javobingiz" />}
                     </button>
                   );
                 })}
               </div>
-            </div>
-          </aside>
-        </div>
+            )}
 
-        {/* Modals Overlay */}
-        {(showCalculator || showBookmarks) && (
-          <div style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, background: 'rgba(15, 23, 42, 0.4)', zIndex: 999, display: 'flex', alignItems: 'center', justifyContent: 'center' }} onClick={(e) => {
-            if (e.target === e.currentTarget) {
-              setShowCalculator(false);
-              setShowBookmarks(false);
-            }
-          }}>
+            {checkError && <p className="notice notice--error" role="alert">{checkError}</p>}
 
+            {!isCurrentChecked && (
+              <div className="cluster" style={{ justifyContent: 'flex-end' }}>
+                <button type="button" className="btn btn--primary" onClick={checkAnswer} disabled={!canCheck || checking}>
+                  {checking ? 'Tekshirilmoqda…' : 'Javobni tekshirish'}
+                </button>
+              </div>
+            )}
 
-            {/* Bookmarks Modal */}
-            {showBookmarks && (
-              <div style={{ background: 'white', padding: '24px', borderRadius: '16px', boxShadow: '0 20px 25px -5px rgba(0, 0, 0, 0.1)', width: '400px', maxHeight: '80vh', display: 'flex', flexDirection: 'column' }}>
-                <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '16px' }}>
-                  <h3 style={{ margin: 0, fontSize: '16px', color: '#0F172A', display: 'flex', alignItems: 'center', gap: '8px' }}><Bookmark size={18} color="#2563EB" /> Eslatmalar ({bookmarks.size})</h3>
-                  <button onClick={() => setShowBookmarks(false)} style={{ background: 'none', border: 'none', cursor: 'pointer', color: 'rgba(15, 23, 42, 0.4)' }}>вњ•</button>
-                </div>
-
-                <div style={{ overflowY: 'auto', flex: 1, paddingRight: '8px' }}>
-                  {bookmarks.size === 0 ? (
-                    <p style={{ color: 'rgba(15, 23, 42, 0.5)', textAlign: 'center', padding: '32px 0' }}>Hali hech qanday savol eslatmaga qo'shilmagan.</p>
-                  ) : (
-                    <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
-                      {questions.map((q, idx) => {
-                        if (!bookmarks.has(q.id)) return null;
-                        return (
-                          <button
-                            key={q.id}
-                            onClick={() => jumpToQuestion(idx)}
-                            style={{ display: 'flex', alignItems: 'flex-start', gap: '12px', padding: '12px', border: '1px solid rgba(15, 23, 42, 0.1)', borderRadius: '8px', background: 'white', cursor: 'pointer', textAlign: 'left' }}
-                          >
-                            <span style={{ background: '#2563EB', color: 'white', padding: '4px 8px', borderRadius: '4px', fontSize: '12px', fontWeight: 'bold' }}>Q{idx + 1}</span>
-                            <span style={{ fontSize: '14px', color: '#0F172A', lineHeight: '1.4', overflow: 'hidden', display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical' }}>
-                              {q.text}
-                            </span>
-                          </button>
-                        );
-                      })}
-                    </div>
-                  )}
+            {isCurrentChecked && (
+              <div className={`notice ${isCurrentCorrect ? 'notice--success' : 'notice--error'} practice__result`} role="status">
+                {isCurrentCorrect ? <CheckCircle size={18} aria-hidden="true" /> : <XCircle size={18} aria-hidden="true" />}
+                <div className="stack stack-sm">
+                  <p className="t-strong">{isCurrentCorrect ? "To'g'ri javob" : "Noto'g'ri javob"}</p>
+                  <div className="practice__explain">
+                    <span className="t-strong">Tushuntirish: </span>
+                    {explanation ? <MathText>{explanation}</MathText> : 'Bu savol uchun tushuntirish kiritilmagan.'}
+                  </div>
                 </div>
               </div>
             )}
+          </article>
+
+          <div className="exam__controls">
+            <button type="button" className="btn" disabled={currentIndex === 0} onClick={() => go(currentIndex - 1)}>
+              <ChevronLeft size={16} aria-hidden="true" /> Oldingi
+            </button>
+            <button type="button" className="btn exam__grid-toggle" onClick={() => setShowGrid(true)} aria-expanded={showGrid}>
+              <Grid3x3 size={16} aria-hidden="true" /> Savollar
+            </button>
+            <button type="button" className="btn btn--primary" disabled={currentIndex === questions.length - 1} onClick={() => go(currentIndex + 1)}>
+              Keyingi <ChevronRight size={16} aria-hidden="true" />
+            </button>
           </div>
+        </main>
+
+        {showGrid && <div className="exam__scrim" onClick={() => setShowGrid(false)} aria-hidden="true" />}
+        <aside className="exam__side" data-open={showGrid || undefined} aria-label="Savollar ro'yxati">
+          {answerGrid}
+        </aside>
+      </div>
+
+      <Modal open={showBookmarks} onClose={() => setShowBookmarks(false)} title={`Belgilanganlar (${questions.filter(q => bookmarks.has(q.id)).length})`}>
+        {questions.some(q => bookmarks.has(q.id)) ? (
+          <ul className="list-plain stack stack-sm">
+            {questions.map((q, idx) => bookmarks.has(q.id) && (
+              <li key={q.id}>
+                <button type="button" className="menu__item" onClick={() => jumpToQuestion(idx)}>
+                  <span className="fig t-strong">{idx + 1}</span>
+                  <span className="clamp-2">{q.text}</span>
+                </button>
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <p className="t-muted">Bu amaliyotda hali belgilangan savol yo'q.</p>
         )}
-      </main>
+      </Modal>
     </div>
   );
 }
