@@ -86,10 +86,14 @@ export default function ExamLayout({ user, testId, customConfig, onExamComplete,
   const [pauseTimeLeft, setPauseTimeLeft] = useState(5 * 60); // 5 minutes max
 
   // A-Level Specific State
-  const [currentPaperIndex, setCurrentPaperIndex] = useState(0);
+  // Each paper is submitted to the server (and graded there) as soon as it is finished, so
+  // a refresh during the break resumes at the next paper with earlier results kept.
+  const [savedALevel] = useState(() => (customConfig?.isALevel ? readCached(progressKey(getExamKey(testId, customConfig))) : null));
+  const [currentPaperIndex, setCurrentPaperIndex] = useState(() => savedALevel?.alevelPaperIndex || 0);
   const [isALevelBreak, setIsALevelBreak] = useState(false);
   const [allALevelAnswers, setAllALevelAnswers] = useState({});
   const [allALevelQuestions, setAllALevelQuestions] = useState([]);
+  const [allALevelResults, setAllALevelResults] = useState(() => savedALevel?.allALevelResults || []);
   const [isAiGrading, setIsAiGrading] = useState(false);
 
   // Essay Specific State
@@ -284,8 +288,10 @@ export default function ExamLayout({ user, testId, customConfig, onExamComplete,
       currentIndex,
       allALevelAnswers: customConfig?.isALevel ? allALevelAnswers : undefined,
       allALevelQuestions: customConfig?.isALevel ? allALevelQuestions : undefined,
+      alevelPaperIndex: customConfig?.isALevel ? currentPaperIndex : undefined,
+      allALevelResults: customConfig?.isALevel ? allALevelResults : undefined,
     });
-  }, [sessionId, answers, currentIndex, loading, testId, customConfig, allALevelAnswers, allALevelQuestions]);
+  }, [sessionId, answers, currentIndex, loading, testId, customConfig, allALevelAnswers, allALevelQuestions, currentPaperIndex, allALevelResults]);
 
   // Timer logic for Exam
   useEffect(() => {
@@ -375,85 +381,88 @@ export default function ExamLayout({ user, testId, customConfig, onExamComplete,
     if (submitting || isAiGrading) return;
 
     if (customConfig && customConfig.isALevel) {
-      // Save current paper's data
-      const newAllAnswers = { ...allALevelAnswers, ...answers };
-      const newAllQuestions = [...allALevelQuestions, ...questions];
-
-      setAllALevelAnswers(newAllAnswers);
-      setAllALevelQuestions(newAllQuestions);
-
-      if (currentPaperIndex < customConfig.papers.length - 1) {
-        setIsALevelBreak(true);
-        return; // wait for user to continue
-      } else {
-        // Last paper! Grade everything
-        setIsAiGrading(true);
-        let finalScore = 0;
-        let finalAnswers = { ...newAllAnswers };
-
-        for (const q of newAllQuestions) {
-          if (q.question_type === 'written') {
-            const userAns = (finalAnswers[q.id] || '').toString().trim();
-            const correctAns = (q.correct_answer_text || '').toString().trim();
-            if (userAns !== '' && correctAns !== '') {
-              try {
-                const res = await fetch('/api/grade-answer', {
-                  method: 'POST',
-                  headers: { 
-                    'Content-Type': 'application/json',
-                    'Authorization': 'Bearer ' + ((await supabase.auth.getSession()).data.session?.access_token || '')
-                  },
-                  body: JSON.stringify({ userAnswer: userAns, correctAnswer: correctAns, questionText: q.text })
-                });
-                const data = await res.json();
-                if (data.isCorrect) finalScore += q.points || 1;
-              } catch (e) {
-                console.error("AI grading failed", e);
-                // Fallback to strict match
-                if (userAns.toLowerCase() === correctAns.toLowerCase()) finalScore += q.points || 1;
-              }
-            }
-          } else {
-            if (finalAnswers[q.id] === q.correct_option_index) {
-              finalScore += q.points || 1;
-            }
-          }
-        }
-
-        try {
-          // You could optionally insert multiple sessions, but we'll insert one for the overall config
-          const resultObj = {
-            subject: { name: `A-Level Mathematics (${customConfig.level}) - ${customConfig.combo}`, id: customConfig.papers[0].id },
-            questions: newAllQuestions.map(q => ({
-              ...q,
-              correct: q.question_type === 'written' ? q.correct_answer_text : (q.options ? q.options[q.correct_option_index] : '')
-            })),
-            answers: Object.fromEntries(
-              Object.entries(finalAnswers).map(([qid, ansVal]) => {
-                const q = newAllQuestions.find(item => item.id === qid);
-                if (!q) return [qid, null];
-                if (q.question_type === 'written') return [qid, ansVal];
-                return [qid, q.options ? q.options[ansVal] : null];
-              })
-            ),
-            correctCount: finalScore,
-            earnedBall: finalScore,
-            maxBall: newAllQuestions.reduce((sum, q) => sum + (q.points || 1), 0),
-            timeSpent: "A-Level Time"
-          };
-          setShowReviewModal(false);
-          const examKey = getExamKey(testId, customConfig);
-          writeCached(resultKey(examKey), { examResult: resultObj });
-          localStorage.removeItem(progressKey(examKey));
-          // Hand the result off to App, which will persist it and navigate to /exam/results
-          onExamComplete(resultObj);
-        } catch (error) {
-          alert('Xatolik yuz berdi');
-        } finally {
-          setIsAiGrading(false);
-        }
+      // Submit THIS paper to the server, which grades it against the stored answer keys
+      // (written answers are checked for mathematical equivalence there) and saves the
+      // session and attempts. The browser never has the answer keys, so grading here
+      // always produced 0 and nothing was saved (audit E1).
+      setIsAiGrading(true);
+      let paperData;
+      try {
+        const jwt = (await supabase.auth.getSession()).data.session?.access_token || '';
+        const response = await fetch('/api/submit-exam', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${jwt}` },
+          body: JSON.stringify({ sessionId, answers }),
+        });
+        paperData = await response.json().catch(() => ({}));
+        if (!response.ok) throw new Error(paperData.error || 'Failed to submit paper');
+      } catch (error) {
+        console.error(error);
+        setIsAiGrading(false);
+        alert('Xatolik yuz berdi: ' + error.message);
         return;
       }
+
+      const newResults = [...allALevelResults, {
+        paperId: customConfig.papers[currentPaperIndex]?.id,
+        score: Number(paperData.score) || 0,
+        maxScore: Number(paperData.maxScore) || 0,
+        gradedQuestions: paperData.gradedQuestions || [],
+        answers,
+      }];
+      const newAllAnswers = { ...allALevelAnswers, ...answers };
+      const newAllQuestions = [...allALevelQuestions, ...questions];
+      setAllALevelResults(newResults);
+      setAllALevelAnswers(newAllAnswers);
+      setAllALevelQuestions(newAllQuestions);
+      const examKey = getExamKey(testId, customConfig);
+
+      if (currentPaperIndex < customConfig.papers.length - 1) {
+        // Remember progress so a refresh during the break continues with the next paper.
+        writeCached(progressKey(examKey), {
+          sessionId: null, answers: {}, currentIndex: 0,
+          alevelPaperIndex: currentPaperIndex + 1, allALevelResults: newResults,
+          allALevelAnswers: newAllAnswers, allALevelQuestions: newAllQuestions,
+        });
+        setIsAiGrading(false);
+        setShowReviewModal(false); // otherwise the submit dialog stays open over the next paper
+        setIsALevelBreak(true);
+        return; // wait for user to continue
+      }
+
+      // Last paper: combine the server-graded results of every paper.
+      const allGraded = newResults.flatMap(r => r.gradedQuestions);
+      const mergedAnswers = Object.assign({}, ...newResults.map(r => r.answers));
+      const earned = Number(newResults.reduce((sum, r) => sum + r.score, 0).toFixed(1));
+      const max = Number(newResults.reduce((sum, r) => sum + r.maxScore, 0).toFixed(1));
+      const resultObj = {
+        subject: { name: `A-Level Mathematics (${customConfig.level}) - ${customConfig.combo}`, id: customConfig.papers[0].id, system: 'alevel' },
+        questions: allGraded,
+        answers: Object.fromEntries(
+          Object.entries(mergedAnswers).map(([qid, ansVal]) => {
+            const q = allGraded.find(item => item.id === qid);
+            if (!q) return [qid, null];
+            if (q.question_type === 'written') return [qid, ansVal];
+            let opts = q.options;
+            if (typeof opts === 'string') {
+              try { opts = JSON.parse(opts); } catch (e) { opts = null; }
+            }
+            return [qid, opts ? opts[ansVal] : null];
+          })
+        ),
+        correctCount: allGraded.filter(q => q.is_correct).length,
+        earnedBall: earned,
+        maxBall: max,
+        testScore: earned,
+        timeSpent: "A-Level Time"
+      };
+      setShowReviewModal(false);
+      writeCached(resultKey(examKey), { examResult: resultObj });
+      localStorage.removeItem(progressKey(examKey));
+      setIsAiGrading(false);
+      // Hand the result off to App, which will persist it and navigate to /exam/results
+      onExamComplete(resultObj);
+      return;
     }
 
     // Normal non-ALevel submit
