@@ -83,21 +83,30 @@ export default function AdminSecurity() {
 
   async function handleAddIp(e) {
     e.preventDefault();
-    if (!newIp) return;
-    
-    try {
-      await supabase.from('ip_blacklist').insert({ ip_address: newIp, reason: newReason });
-      setNewIp('');
-      setNewReason('');
-      loadBlacklist();
-    } catch (e) {
-      alert("Xatolik yoki IP allaqachon mavjud");
+    const ip = newIp.trim();
+    if (!ip) return;
+    // IPv4 or IPv6 literal only - the blacklist is matched against the request IP.
+    if (!/^(\d{1,3}\.){3}\d{1,3}$|^[0-9a-fA-F:]+$/.test(ip)) {
+      alert("IP manzil noto'g'ri formatda");
+      return;
     }
+    const { error } = await supabase.from('ip_blacklist').insert({ ip_address: ip, reason: newReason.trim() || null });
+    if (error) {
+      alert(error.code === '23505' ? 'Bu IP allaqachon bloklangan' : 'Xatolik: ' + error.message);
+      return;
+    }
+    setNewIp('');
+    setNewReason('');
+    loadData();
   }
 
   async function handleRemoveIp(id) {
-    await supabase.from('ip_blacklist').delete().eq('id', id);
-    loadBlacklist();
+    const { error } = await supabase.from('ip_blacklist').delete().eq('id', id);
+    if (error) {
+      alert('Xatolik: ' + error.message);
+      return;
+    }
+    loadData();
   }
 
   return (
