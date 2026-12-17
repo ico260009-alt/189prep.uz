@@ -1,4 +1,4 @@
-import React, { useEffect, useRef } from 'react';
+import React, { useEffect, useId, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { X } from 'lucide-react';
 
@@ -7,6 +7,7 @@ import { X } from 'lucide-react';
 export default function Modal({ open, onClose, title, children, footer, width, dismissible = true, labelClose = 'Yopish' }) {
   const ref = useRef(null);
   const lastFocus = useRef(null);
+  const titleId = useId();
 
   useEffect(() => {
     if (!open) return undefined;
@@ -37,9 +38,9 @@ export default function Modal({ open, onClose, title, children, footer, width, d
   if (!open) return null;
   return createPortal(
     <div className="modal-backdrop" onMouseDown={(e) => { if (dismissible && e.target === e.currentTarget) onClose?.(); }}>
-      <div className="modal" role="dialog" aria-modal="true" aria-labelledby="modal-title" ref={ref} tabIndex={-1} style={width ? { '--modal-w': width } : undefined}>
+      <div className="modal" role="dialog" aria-modal="true" aria-labelledby={titleId} ref={ref} tabIndex={-1} style={width ? { '--modal-w': width } : undefined}>
         <div className="modal__head">
-          <h2 id="modal-title" className="t-title">{title}</h2>
+          <h2 id={titleId} className="t-title">{title}</h2>
           {dismissible && (
             <button type="button" className="btn btn--ghost btn--icon btn--sm" onClick={onClose} aria-label={labelClose}><X size={18} /></button>
           )}

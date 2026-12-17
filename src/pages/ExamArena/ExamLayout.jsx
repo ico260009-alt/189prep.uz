@@ -1,13 +1,13 @@
 import React, { useState, useEffect } from 'react';
 import {
-  FileText, HelpCircle, Bookmark, LogOut,
-  ChevronLeft, ChevronRight, Pause, Flag, ShieldAlert, HeadphonesIcon, ArrowLeft,
-  PanelLeftClose, PanelLeftOpen, Clock, AlertCircle
+  Bookmark, LogOut, ChevronLeft, ChevronRight, Pause, Play, Flag, Clock, AlertCircle, Grid3x3
 } from 'lucide-react';
 import { supabase } from '../../lib/supabase';
 import HighlightableText from '../../components/exam/HighlightableText';
 import MathText from '../../components/MathText';
-import './ExamLayout.css';
+import Modal from '../../components/ui/Modal';
+import { LoadingState } from '../../components/ui/States';
+import './Exam.css';
 
 // A stable, per-exam key so progress/result caching never collides between different
 // tests/practice sets, and survives exactly as long as it should (see clearExamCache).
@@ -74,7 +74,9 @@ export default function ExamLayout({ user, testId, customConfig, onExamComplete,
 
   // Modals state
   const [showBookmarks, setShowBookmarks] = useState(false);
-  const [isSidebarCollapsed, setIsSidebarCollapsed] = useState(false);
+  const [showGrid, setShowGrid] = useState(false);
+  const [showExitConfirm, setShowExitConfirm] = useState(false);
+  const [examNotice, setExamNotice] = useState(null); // { tone: 'error' | 'success' | 'warning', text }
   const [showReviewModal, setShowReviewModal] = useState(false);
   
   const [showErrorReport, setShowErrorReport] = useState(false);
@@ -320,7 +322,7 @@ export default function ExamLayout({ user, testId, customConfig, onExamComplete,
         if (prev <= 1) {
           clearInterval(pauseTimer);
           setIsPaused(false);
-          alert("Pauza vaqti tugadi (5 daqiqa). Imtihon avtomatik davom etadi.");
+          setExamNotice({ tone: 'warning', text: 'Pauza vaqti tugadi (5 daqiqa). Taymer yana ishlayapti.' });
           return 0;
         }
         return prev - 1;
@@ -399,7 +401,7 @@ export default function ExamLayout({ user, testId, customConfig, onExamComplete,
       } catch (error) {
         console.error(error);
         setIsAiGrading(false);
-        alert('Xatolik yuz berdi: ' + error.message);
+        setExamNotice({ tone: 'error', text: 'Javoblarni yuborib bo‘lmadi: ' + error.message + '. Internetni tekshirib, qayta topshiring.' });
         return;
       }
 
@@ -659,7 +661,7 @@ export default function ExamLayout({ user, testId, customConfig, onExamComplete,
       onExamComplete(resultObj);
     } catch (error) {
       console.error(error);
-      alert('Xatolik yuz berdi: ' + error.message);
+      setExamNotice({ tone: 'error', text: 'Javoblarni yuborib bo‘lmadi: ' + error.message + '. Javoblar saqlanib turibdi, qayta topshiring.' });
       setSubmitting(false);
     }
   };
@@ -676,12 +678,12 @@ export default function ExamLayout({ user, testId, customConfig, onExamComplete,
         message: reportMessage.trim()
       }]);
       if (error) throw error;
-      alert("Xabaringiz yuborildi. Rahmat!");
+      setExamNotice({ tone: 'success', text: 'Xabaringiz yuborildi. Rahmat!' });
       setShowErrorReport(false);
       setReportMessage('');
     } catch (err) {
       console.error(err);
-      alert("Xatolik yuz berdi: " + err.message);
+      setExamNotice({ tone: 'error', text: 'Xabarni yuborib bo‘lmadi: ' + err.message });
     } finally {
       setIsSubmittingReport(false);
     }
@@ -698,34 +700,42 @@ export default function ExamLayout({ user, testId, customConfig, onExamComplete,
   };
 
   if (loading) {
-    return <div style={{ height: '100vh', display: 'flex', alignItems: 'center', justifyContent: 'center', background: 'rgba(15, 23, 42, 0.03)' }}>Yuklanmoqda...</div>;
+    return <div className="exam-state"><LoadingState label="Savollar yuklanmoqda…" /></div>;
   }
 
   if (isAiGrading) {
-    return <div style={{ height: '100vh', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', background: 'rgba(15, 23, 42, 0.03)' }}>
-      <h2 style={{ color: '#0F172A', marginBottom: '8px' }}>AI tekshirmoqda...</h2>
-      <p style={{ color: 'rgba(15, 23, 42, 0.6)' }}>Yozma javoblaringiz sun'iy intellekt tomonidan baholanmoqda.</p>
-    </div>;
+    return (
+      <div className="exam-state">
+        <div className="state state--center" role="status" aria-live="polite">
+          <span className="spinner spinner--lg" aria-hidden="true" />
+          <p className="state__title">Javoblar tekshirilmoqda</p>
+          <p className="state__body">Esse sun’iy intellekt tomonidan baholanmoqda. Bu bir necha soniya oladi.</p>
+        </div>
+      </div>
+    );
   }
 
   if (isALevelBreak) {
     return (
-      <div style={{ height: '100vh', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', background: '#F8FAFC' }}>
-        <h2 style={{ fontSize: '32px', color: '#0F172A', marginBottom: '16px' }}>Tanaffus vaqti</h2>
-        <p style={{ fontSize: '18px', color: '#334155', maxWidth: '500px', textAlign: 'center', marginBottom: '32px' }}>
-          Siz {customConfig?.papers[currentPaperIndex]?.title} qismini yakunladingiz. Keyingi qismga o'tishga tayyor bo'lganingizda pastdagi tugmani bosing.
-        </p>
-        <button
-          onClick={() => {
-            setAnswers({}); // clear local answers for next paper
-            setCurrentIndex(0);
-            setIsALevelBreak(false);
-            setCurrentPaperIndex(prev => prev + 1);
-          }}
-          style={{ padding: '16px 32px', background: '#2563EB', color: 'white', borderRadius: '8px', border: 'none', cursor: 'pointer', fontSize: '18px', fontWeight: 'bold' }}
-        >
-          Keyingi qismga o'tish
-        </button>
+      <div className="exam-state">
+        <div className="state state--center">
+          <h1 className="t-page">Tanaffus vaqti</h1>
+          <p className="state__body">
+            {customConfig?.papers[currentPaperIndex]?.title} qismi yakunlandi. Tayyor bo‘lganingizda keyingi qismni boshlang.
+          </p>
+          <button
+            type="button"
+            className="btn btn--primary btn--lg"
+            onClick={() => {
+              setAnswers({}); // clear local answers for next paper
+              setCurrentIndex(0);
+              setIsALevelBreak(false);
+              setCurrentPaperIndex(prev => prev + 1);
+            }}
+          >
+            Keyingi qismga o'tish
+          </button>
+        </div>
       </div>
     );
   }
@@ -735,608 +745,422 @@ export default function ExamLayout({ user, testId, customConfig, onExamComplete,
     const isSessionError = testInfo?.error &&
       (testInfo.error.toLowerCase().includes('expired') || testInfo.error.toLowerCase().includes('invalid'));
     return (
-      <div className="exam-layout">
-        <div className="exam-error">
-            <h2>{isSessionError ? 'Sessiya muddati tugagan' : 'Savollar topilmadi'}</h2>
-            <p>
-              {isSessionError
-                ? 'Imtihon sessiyasi muddati tugagan. Yangi sessiya boshlash uchun qayta urinib ko\'ring.'
-                : testInfo?.error
-                  ? `Xato: ${testInfo.error}`
-                  : 'Ushbu test uchun hali savollar kiritilmagan yoki yuklashda xatolik yuz berdi.'}
-            </p>
-            <div style={{ display: 'flex', gap: '12px', justifyContent: 'center', marginTop: '12px' }}>
-              {isSessionError && (
-                <button
-                  onClick={() => {
-                    const examKey = getExamKey(testId, customConfig);
-                    clearExamCache(examKey);
-                    setTestInfo(null);
-                    setQuestions([]);
-                    setLoading(true);
-                    setRetryCount(c => c + 1);
-                  }}
-                  className="btn-primary"
-                >
-                  Qayta urinish
-                </button>
-              )}
-              <button onClick={handleExit} className="btn-secondary" style={{ marginTop: 0 }}>Orqaga qaytish</button>
-            </div>
+      <div className="exam-state">
+        <div className="state state--center">
+          <p className="state__title">{isSessionError ? 'Sessiya muddati tugagan' : 'Savollar topilmadi'}</p>
+          <p className="state__body">
+            {isSessionError
+              ? 'Imtihon sessiyasi muddati tugagan. Yangi sessiya boshlash uchun qayta urinib ko‘ring.'
+              : testInfo?.error
+                ? `Xato: ${testInfo.error}`
+                : 'Bu test uchun hali savollar kiritilmagan yoki yuklashda xatolik bo‘ldi.'}
+          </p>
+          <div className="cluster" style={{ justifyContent: 'center' }}>
+            {isSessionError && (
+              <button
+                type="button"
+                className="btn btn--primary"
+                onClick={() => {
+                  const examKey = getExamKey(testId, customConfig);
+                  clearExamCache(examKey);
+                  setTestInfo(null);
+                  setQuestions([]);
+                  setLoading(true);
+                  setRetryCount(c => c + 1);
+                }}
+              >
+                Qayta urinish
+              </button>
+            )}
+            <button type="button" onClick={handleExit} className="btn">Orqaga qaytish</button>
+          </div>
         </div>
       </div>
     );
   }
 
-
-
-  const progressPercent = ((Object.keys(answers).length / questions.length) * 100).toFixed(0);
+  const answeredCount = Object.keys(answers).length;
+  const unansweredCount = questions.length - answeredCount;
+  const progressPercent = Math.round((answeredCount / questions.length) * 100);
   const timerPercent = testInfo ? ((timeLeft / (testInfo.duration_minutes * 60)) * 100) : 100;
+  const lowTime = timeLeft <= 5 * 60;
+  const pauseBlocked = !isPaused && (pauseCount >= 2 || pauseTimeLeft <= 0);
+
+  const dtmSection = () => {
+    const mains = (testInfo.subject || '').split('|');
+    const main1 = mains[0] || '1-asosiy fan';
+    const main2 = mains[1] || '2-asosiy fan';
+    if (currentIndex < 10) return 'Majburiy: ona tili';
+    if (currentIndex < 20) return 'Majburiy: matematika';
+    if (currentIndex < 30) return 'Majburiy: O‘zbekiston tarixi';
+    if (currentIndex < 60) return `Asosiy fan: ${main1}`;
+    if (currentIndex < 90) return `Asosiy fan: ${main2}`;
+    return 'DTM testi';
+  };
+
+  const parseAB = (qid) => {
+    let cVal = { a: '', b: '' };
+    try { if (answers[qid]) cVal = JSON.parse(answers[qid]); } catch { /* keep empty */ }
+    return cVal;
+  };
+
+  const answerGrid = (onPick, showCurrent) => (
+    <div className="qgrid" role="list">
+      {questions.map((q, i) => {
+        const isCurrent = showCurrent && i === currentIndex;
+        const isAnswered = answers[q.id] !== undefined;
+        const isBookmarked = bookmarks.has(q.id);
+        const state = isAnswered ? 'javob berilgan' : 'javob berilmagan';
+        return (
+          <button
+            key={q.id}
+            type="button"
+            role="listitem"
+            className="qgrid__cell fig"
+            data-answered={isAnswered || undefined}
+            data-flag={isBookmarked || undefined}
+            aria-current={isCurrent ? 'step' : undefined}
+            aria-label={`${i + 1}-savol, ${state}${isBookmarked ? ', belgilangan' : ''}`}
+            onClick={() => onPick(i)}
+          >
+            {i + 1}
+          </button>
+        );
+      })}
+    </div>
+  );
+
+  const legend = (
+    <ul className="qlegend list-plain t-xs t-muted">
+      <li><span className="qlegend__key" data-answered="true" aria-hidden="true" /> Javob berilgan</li>
+      <li><span className="qlegend__key" aria-hidden="true" /> Javob berilmagan</li>
+      <li><span className="qlegend__key" data-flag="true" aria-hidden="true" /> Belgilangan</li>
+    </ul>
+  );
 
   return (
-    <div className="exam-container">
+    <div className="exam">
+      <header className="exam__bar">
+        <div className="exam__id">
+          <span className="wordmark__seal" aria-hidden="true">189</span>
+          <div className="exam__title">
+            <span className="t-strong truncate">{testInfo?.title || testInfo?.subject || 'Imtihon'}</span>
+            {testInfo?.exam_system === 'dtm' && !testInfo?.pdf_url && <span className="t-xs t-muted">{dtmSection()}</span>}
+          </div>
+        </div>
 
-
-      {/* Left Sidebar */}
-      <aside className={`exam-sidebar ${isSidebarCollapsed ? 'collapsed' : ''}`}>
-        <div className="exam-logo-area">
-          <div
-            style={{
-              display: 'flex',
-              alignItems: 'center',
-              gap: '4px',
-              cursor: 'pointer',
-              justifyContent: isSidebarCollapsed ? 'center' : 'flex-start'
+        <div className="exam__timer" data-low={lowTime || undefined} role="timer" aria-label={`Qolgan vaqt ${formatTime(timeLeft)}`}>
+          <Clock size={16} aria-hidden="true" />
+          <span className="fig exam__time">{formatTime(timeLeft)}</span>
+          <button
+            type="button"
+            className="btn btn--icon btn--ghost btn--sm"
+            onClick={() => {
+              if (pauseBlocked) return;
+              if (!isPaused) setPauseCount(prev => prev + 1);
+              setIsPaused(!isPaused);
             }}
+            disabled={pauseBlocked}
+            aria-pressed={isPaused}
+            aria-label={isPaused ? 'Davom ettirish' : `Pauza (qolgan: ${Math.max(0, 2 - pauseCount)} marta, ${Math.floor(pauseTimeLeft / 60)} daqiqa)`}
+            title={pauseBlocked ? 'Pauza limiti tugagan (2 marta, 5 daqiqa)' : undefined}
           >
-            <img
-              src="/logo-189.png"
-              alt="189 Logo"
-              style={{ height: '38px', width: 'auto', objectFit: 'contain' }}
-            />
-            {!isSidebarCollapsed && (
-              <span style={{ fontSize: '24px', fontWeight: '900', letterSpacing: '-0.8px', color: '#0F172A' }}>
-                PREP
-              </span>
-            )}
-          </div>
-        </div>
-        <nav className="exam-nav">
-          <button className="exam-nav-item active" title={isSidebarCollapsed ? 'Imtihon' : ''}>
-            <FileText size={18} /> {!isSidebarCollapsed && 'Imtihon'}
+            {isPaused ? <Play size={16} /> : <Pause size={16} />}
           </button>
-          
-          <button className={`exam-nav-item ${showErrorReport ? 'active' : ''}`} title={isSidebarCollapsed ? 'Xatolik haqida' : ''} onClick={() => setShowErrorReport(true)}>
-            <HelpCircle size={18} /> {!isSidebarCollapsed && 'Xatolik haqida'}
-          </button>
-
-          <button className={`exam-nav-item ${showBookmarks ? 'active' : ''}`} title={isSidebarCollapsed ? 'Eslatma' : ''} onClick={() => setShowBookmarks(!showBookmarks)}>
-            <Bookmark size={18} /> {!isSidebarCollapsed && 'Eslatma'}
-          </button>
-        </nav>
-        <div className="exam-sidebar-bottom">
-          <button className="exam-nav-item text-red" onClick={handleExit} style={{ color: '#0F172A', width: '100%' }} title={isSidebarCollapsed ? 'Chiqish' : ''}>
-            <LogOut size={18} /> {!isSidebarCollapsed && 'Chiqish'}
-          </button>
+          <span className="meter exam__meter" aria-hidden="true"><span style={{ '--v': Math.max(0, Math.min(1, timerPercent / 100)) }} /></span>
         </div>
 
-        {/* Collapse Toggle Button */}
-        <button
-          onClick={() => setIsSidebarCollapsed(!isSidebarCollapsed)}
-          className="exam-sidebar-collapse-btn"
-          title={isSidebarCollapsed ? 'Panelni ochish' : 'Panelni yopish'}
-        >
-          {isSidebarCollapsed ? <ChevronRight size={18} /> : <ChevronLeft size={18} />}
-        </button>
-      </aside>
+        <div className="exam__tools">
+          <button type="button" className="btn btn--ghost btn--sm" onClick={() => setShowBookmarks(true)}>
+            <Bookmark size={16} aria-hidden="true" /> <span className="exam__tool-label">Belgilanganlar</span>{bookmarks.size > 0 && <span className="fig"> {bookmarks.size}</span>}
+          </button>
+          <button type="button" className="btn btn--ghost btn--sm" onClick={() => setShowErrorReport(true)}>
+            <AlertCircle size={16} aria-hidden="true" /> <span className="exam__tool-label">Xato haqida</span>
+          </button>
+          <button type="button" className="btn btn--ghost btn--sm" onClick={() => setShowExitConfirm(true)}>
+            <LogOut size={16} aria-hidden="true" /> <span className="exam__tool-label">Chiqish</span>
+          </button>
+        </div>
+      </header>
 
-      {/* Main Content Area */}
-      <main className="exam-main">
-        {/* Header */}
-        <header className="exam-header">
-          <div className="exam-header-title">
-            {testInfo?.subject || "Fan nomi"} <span className="exam-header-subtitle">| 10-sinf</span>
+      {examNotice && (
+        <div className={`notice notice--${examNotice.tone} exam__paused`} role={examNotice.tone === 'error' ? 'alert' : 'status'}>
+          <p>{examNotice.text}</p>
+          <button type="button" className="btn btn--ghost btn--sm" style={{ marginLeft: 'auto' }} onClick={() => setExamNotice(null)}>Yopish</button>
+        </div>
+      )}
+
+      {isPaused && (
+        <div className="notice notice--warning exam__paused" role="status">
+          <Pause size={16} aria-hidden="true" />
+          <p>Pauza. Taymer to‘xtagan. Pauza vaqti qoldi: <span className="fig">{formatTime(pauseTimeLeft)}</span></p>
+        </div>
+      )}
+
+      {testInfo?.pdf_url ? (
+        <div className="exam__pdf">
+          <div className="exam__paper">
+            <iframe src={testInfo.pdf_url} title="Imtihon varaqasi" />
           </div>
-          <div className="exam-header-actions">
-            <div className="exam-user-profile">
-              <div className="exam-avatar">
-                {((user?.full_name || user?.email || 'U').charAt(0)).toUpperCase()}
-              </div>
-              {user?.full_name || (user?.email ? user.email.split('@')[0] : 'Foydalanuvchi')}
-            </div>
-          </div>
-        </header>
-
-        {/* Question Area */}
-        <div className="exam-content-area" style={testInfo?.pdf_url ? { display: 'flex', flexDirection: window.innerWidth < 768 ? 'column' : 'row', gap: '24px', height: 'calc(100vh - 80px)' } : {}}>
-
-          {testInfo?.pdf_url && (
-            <div style={{ flex: '1.5', height: '100%', borderRadius: '16px', overflow: 'hidden', border: '1px solid rgba(15,23,42,0.1)' }}>
-              <iframe src={testInfo.pdf_url} style={{ width: '100%', height: '100%', border: 'none' }} title="Exam Paper" />
-            </div>
-          )}
-
-          <section className="exam-question-section" style={testInfo?.pdf_url ? { flex: '1', height: '100%', overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: '16px', padding: '16px' } : {}}>
-
-            {testInfo?.pdf_url ? (
-              // PDF Mode: Show all inputs in a scrolling list
-              <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
-                <div style={{ position: 'sticky', top: 0, background: 'white', padding: '12px 0', zIndex: 10, borderBottom: '1px solid #E2E8F0', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                  <h3 style={{ fontSize: '18px', color: '#0F172A', margin: 0 }}>
-                    Javoblar varaqasi
-                  </h3>
-                  <div style={{ background: '#EFF6FF', padding: '6px 12px', borderRadius: '8px', color: '#2563EB', fontWeight: 'bold', display: 'flex', alignItems: 'center', gap: '8px' }}>
-                    <Clock size={16} />
-                    {formatTime(timeLeft)}
+          <section className="exam__sheet" aria-label="Javoblar varaqasi">
+            <h2 className="t-title t-strong">Javoblar varaqasi</h2>
+            <ol className="list-plain stack">
+              {questions.map((q, idx) => (
+                <li key={q.id} className="exam__sheet-row">
+                  <div className="t-strong">
+                    {q.text && q.text.replace(/<[^>]+>/g, '').trim() !== '' ? <MathText>{q.text}</MathText> : `Savol ${idx + 1}`}
                   </div>
-                </div>
-                {questions.map((q, idx) => (
-                  <div key={q.id} style={{ background: '#F8FAFC', padding: '16px', borderRadius: '12px', border: '1px solid #E2E8F0' }}>
-                    <div style={{ fontWeight: 'bold', color: '#0F172A', marginBottom: '8px', display: 'flex', alignItems: 'center' }}>
-                      {q.text && q.text.replace(/<[^>]+>/g, '').trim() !== '' ? (
-                        <MathText>{q.text}</MathText>
-                      ) : (
-                        `Savol ${idx + 1}`
-                      )}
-                    </div>
-                    {q.question_type === 'multipart_ab' ? (
-                      <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
-                        {['a', 'b'].map(part => {
-                          let cVal = { a: '', b: '' };
-                          try { if(answers[q.id]) cVal = JSON.parse(answers[q.id]); } catch(e) {}
-                          return (
-                            <div key={part} style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                              <span style={{ fontWeight: 'bold', textTransform: 'uppercase' }}>{part}:</span>
-                              <input 
-                                type="text"
-                                placeholder={`${part.toUpperCase()} qism javobi`}
-                                value={cVal[part] || ''}
-                                onChange={e => {
-                                  const nVal = { ...cVal, [part]: e.target.value };
-                                  setAnswers(prev => ({ ...prev, [q.id]: JSON.stringify(nVal) }));
-                                }}
-                                style={{ flex: 1, padding: '8px 12px', borderRadius: '8px', border: '1px solid rgba(15,23,42,0.2)', outline: 'none' }}
-                              />
-                            </div>
-                          );
-                        })}
-                      </div>
-                    ) : q.question_type === 'written' ? (
-                      <textarea
-                        placeholder="Javobingizni shu yerga kiriting..."
-                        value={answers[q.id] || ''}
-                        onChange={(e) => setAnswers(prev => ({ ...prev, [q.id]: e.target.value }))}
-                        style={{ width: '100%', minHeight: '80px', padding: '12px', borderRadius: '8px', border: '1px solid rgba(15, 23, 42, 0.2)', fontSize: '15px', resize: 'vertical' }}
-                      />
-                    ) : (
-                      <div className="exam-options" style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
-                        {q.options && Array.isArray(q.options) && q.options.map((opt, oIdx) => {
-                          const isSelected = answers[q.id] === oIdx;
-                          return (
-                            <button
-                              key={oIdx}
-                              onClick={() => handleSelectOption(q.id, oIdx)}
-                              style={{
-                                padding: '8px 16px', borderRadius: '8px', fontWeight: 'bold', fontSize: '16px', cursor: 'pointer', border: isSelected ? '2px solid #2563EB' : '1px solid #CBD5E1', background: isSelected ? '#EFF6FF' : 'white', color: isSelected ? '#2563EB' : '#334155'
-                              }}
-                            >
-                              {String.fromCharCode(65 + oIdx)}
-                            </button>
-                          );
-                        })}
-                      </div>
-                    )}
-                  </div>
-                ))}
-                <button
-                  onClick={() => setShowReviewModal(true)}
-                  style={{ marginTop: '24px', padding: '16px', background: '#16A34A', color: 'white', border: 'none', borderRadius: '12px', fontSize: '18px', fontWeight: 'bold', cursor: 'pointer' }}
-                >
-                  Imtihonni yakunlash
-                </button>
-              </div>
-            ) : (
-              // Standard Mode: One question at a time
-              <>
-                {/* Progress Row */}
-                <div className="exam-progress-row">
-                  <span className="exam-q-count">{currentIndex + 1} <span className="exam-q-total">/ {questions.length} savol</span></span>
-                  <div className="exam-progress-dots">
-                    {questions.slice(Math.max(0, currentIndex - 3), currentIndex + 5).map((q, i) => {
-                      const actualIndex = questions.indexOf(q);
-                      const isCurrent = actualIndex === currentIndex;
-                      const isAnswered = answers[q.id] !== undefined;
-                      return (
-                        <div key={q.id} className={`progress-dot ${isCurrent ? 'current' : isAnswered ? 'answered' : ''}`}>
-                          {actualIndex + 1}
-                        </div>
-                      );
-                    })}
-                    {currentIndex < questions.length - 5 && <span style={{ color: 'rgba(15, 23, 42, 0.4)', letterSpacing: '2px' }}>...</span>}
-                    <div className="progress-dot">{questions.length}</div>
-                  </div>
-                  <span style={{ fontSize: '14px', fontWeight: 600, color: 'rgba(15, 23, 42, 0.5)' }}>{progressPercent}%</span>
-                </div>
-
-                {/* Progress Bar */}
-                <div className="exam-progress-bar-container">
-                  <div className="exam-progress-bar">
-                    <div className="exam-progress-fill" style={{ width: `${progressPercent}%` }}></div>
-                  </div>
-                </div>
-
-                {/* DTM Subject Label */}
-                {testInfo?.exam_system === 'dtm' && (
-                  <div style={{ marginBottom: '16px', background: 'rgba(37, 99, 235, 0.1)', color: '#1E40AF', padding: '12px 20px', borderRadius: '12px', fontSize: '18px', fontWeight: 'bold', display: 'flex', alignItems: 'center', justifyContent: 'center', border: '1px solid rgba(37, 99, 235, 0.2)' }}>
-                    {(() => {
-                      const mains = (testInfo.subject || '').split('|');
-                      const main1 = mains[0] || '1-Asosiy fan';
-                      const main2 = mains[1] || '2-Asosiy fan';
-                      if (currentIndex >= 0 && currentIndex < 10) return 'Majburiy Ona tili';
-                      if (currentIndex >= 10 && currentIndex < 20) return 'Majburiy Matematika';
-                      if (currentIndex >= 20 && currentIndex < 30) return "Majburiy O'zbekiston tarixi";
-                      if (currentIndex >= 30 && currentIndex < 60) return `Asosiy fan: ${main1}`;
-                      if (currentIndex >= 60 && currentIndex < 90) return `Asosiy fan: ${main2}`;
-                      return 'DTM Testi';
-                    })()}
-                  </div>
-                )}
-
-                {/* Question Card */}
-                {currentQ && (
-                  <div className={`exam-question-card ${currentQ.question_type === 'essay' ? 'essay-card' : ''}`} style={currentQ.question_type === 'essay' ? { border: '2px solid #8B5CF6' } : {}}>
-                  <div className="exam-q-header" style={currentQ.question_type === 'essay' ? { marginBottom: '16px' } : {}}>
-                    <div className="exam-q-tags">
-                      <span className="exam-tag-q" style={currentQ.question_type === 'essay' ? { background: '#8B5CF6', color: 'white' } : {}}>
-                        {currentQ.question_type === 'essay' ? 'Esse Yozish' : `Q${currentIndex + 1}`}
-                      </span>
-                      {currentQ.question_type !== 'essay' && (
-                        <span className="exam-tag-type">{currentQ.question_type === 'written' ? 'Yozma javob' : 'Bir javobli'}</span>
-                      )}
-                    </div>
-                    {currentQ.question_type === 'essay' && (
-                      <span style={{ fontSize: '13px', color: '#64748B', fontWeight: '500' }}>Yakuniy Bosqich</span>
-                    )}
-                    {currentQ.question_type !== 'essay' && (
-                      <button className="exam-bookmark-btn" onClick={() => toggleBookmark(currentQ.id)}>
-                        <Bookmark size={16} fill={bookmarks.has(currentQ.id) ? "currentColor" : "none"} />
-                        Eslatmaga qo'shish
-                      </button>
-                    )}
-                  </div>
-
-                  {currentQ.question_type === 'essay' ? (
-                    <>
-                      <h3 style={{ fontSize: '18px', fontWeight: 'bold', color: '#0F172A', marginBottom: '8px' }}>
-                        Mavzu: {currentQ.text}
-                      </h3>
-                      <p style={{ fontSize: '14px', color: '#64748B', marginBottom: '16px' }}>
-                        Fikringizni erkin bayon qiling. Imtihonni yakunlaganingizda ushbu esse AI tomonidan baholanadi va umumiy ballingizga qo'shiladi.
-                      </p>
-                    </>
-                  ) : (
-                    <HighlightableText text={currentQ.text} id={currentQ.id} className="exam-q-text" />
-                  )}
-
-                  {currentQ.image_url && (
-                    <img src={currentQ.image_url} alt="Savol rasmi" className="exam-q-image" />
-                  )}
-
-                  {currentQ.question_type === 'essay' ? (
-                    <div className="exam-written-answer">
-                      <textarea
-                        placeholder="Esse matnini shu yerga yozing..."
-                        value={answers[currentQ.id] || ''}
-                        onChange={(e) => setAnswers(prev => ({ ...prev, [currentQ.id]: e.target.value }))}
-                        style={{ width: '100%', minHeight: '300px', padding: '16px', borderRadius: '12px', border: '1px solid rgba(139, 92, 246, 0.3)', fontSize: '15px', color: '#0F172A', outline: 'none', resize: 'vertical' }}
-                      />
-                    </div>
-                  ) : currentQ.question_type === 'multipart_ab' ? (
-                    <div className="exam-written-answer" style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
+                  {q.question_type === 'multipart_ab' ? (
+                    <div className="stack stack-sm exam-written-answer">
                       {['a', 'b'].map(part => {
-                        let cVal = { a: '', b: '' };
-                        try { if(answers[currentQ.id]) cVal = JSON.parse(answers[currentQ.id]); } catch(e) {}
+                        const cVal = parseAB(q.id);
                         return (
-                          <div key={part} style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
-                            <span style={{ fontWeight: 'bold', fontSize: '18px', textTransform: 'uppercase' }}>{part}:</span>
-                            <input 
+                          <label key={part} className="exam__ab">
+                            <span className="fig">{part})</span>
+                            <input
+                              className="input"
                               type="text"
-                              placeholder={`${part.toUpperCase()} qism javobi`}
                               value={cVal[part] || ''}
+                              aria-label={`${idx + 1}-savol, ${part} qism javobi`}
                               onChange={e => {
                                 const nVal = { ...cVal, [part]: e.target.value };
-                                setAnswers(prev => ({ ...prev, [currentQ.id]: JSON.stringify(nVal) }));
+                                setAnswers(prev => ({ ...prev, [q.id]: JSON.stringify(nVal) }));
                               }}
-                              style={{ flex: 1, padding: '16px', borderRadius: '12px', border: '1px solid rgba(15, 23, 42, 0.2)', fontSize: '16px', outline: 'none' }}
                             />
-                          </div>
+                          </label>
                         );
                       })}
                     </div>
-                  ) : currentQ.question_type === 'written' ? (
+                  ) : q.question_type === 'written' ? (
                     <div className="exam-written-answer">
                       <textarea
-                        placeholder="Javobingizni shu yerga kiriting..."
-                        value={answers[currentQ.id] || ''}
-                        onChange={(e) => setAnswers(prev => ({ ...prev, [currentQ.id]: e.target.value }))}
-                        style={{ width: '100%', minHeight: '100px', padding: '16px', borderRadius: '12px', border: '1px solid rgba(15, 23, 42, 0.2)', fontSize: '16px', color: '#0F172A', resize: 'vertical' }}
+                        className="textarea"
+                        aria-label={`${idx + 1}-savol javobi`}
+                        value={answers[q.id] || ''}
+                        onChange={(e) => setAnswers(prev => ({ ...prev, [q.id]: e.target.value }))}
                       />
                     </div>
                   ) : (
-                    <div className="exam-options">
-                      {currentQ.options && Array.isArray(currentQ.options) && currentQ.options.map((opt, idx) => {
-                        const letter = String.fromCharCode(65 + idx);
-                        const isSelected = answers[currentQ.id] === idx;
-                        return (
-                          <div
-                            key={idx}
-                            className={`exam-option ${isSelected ? 'selected' : ''}`}
-                            onClick={() => handleSelectOption(currentQ.id, idx)}
-                          >
-                            <div className="exam-radio">
-                              <div className="exam-radio-inner"></div>
-                            </div>
-                            <span className="exam-option-label">{letter}.</span>
-                            <div className="exam-option-text">
-                              <MathText>{opt}</MathText>
-                            </div>
-                          </div>
-                        );
-                      })}
+                    <div className="groove" role="group" aria-label={`${idx + 1}-savol variantlari`}>
+                      {q.options && Array.isArray(q.options) && q.options.map((opt, oIdx) => (
+                        <button key={oIdx} type="button" aria-pressed={answers[q.id] === oIdx} onClick={() => handleSelectOption(q.id, oIdx)}>
+                          {String.fromCharCode(65 + oIdx)}
+                        </button>
+                      ))}
                     </div>
                   )}
-                </div>
-              )}
-
-                <div className="exam-controls">
-                  <button
-                    className="exam-btn-outline"
-                    disabled={currentIndex === 0}
-                    onClick={() => setCurrentIndex(prev => prev - 1)}
-                  >
-                    <ChevronLeft size={16} /> Oldingi savol
-                  </button>
-
-                  <button
-                    className="exam-btn-primary"
-                    disabled={currentIndex === questions.length - 1}
-                    onClick={() => setCurrentIndex(prev => prev + 1)}
-                  >
-                    Keyingi <ChevronRight size={16} />
-                  </button>
-                  
-                  <button 
-                    className="btn-submit-exam mobile-only-submit"
-                    onClick={() => setShowReviewModal(true)} 
-                    disabled={submitting}
-                    style={{ background: '#10B981', color: 'white', borderColor: '#10B981', width: '100%', marginTop: '8px' }}
-                  >
-                    <Flag size={16} /> Imtihonni yakunlash
-                  </button>
-                </div>
-              </>
-            )}
+                </li>
+              ))}
+            </ol>
+            <button type="button" className="btn btn--primary btn--lg btn--block btn-submit-exam" onClick={() => setShowReviewModal(true)} disabled={submitting}>
+              <Flag size={16} aria-hidden="true" /> Imtihonni yakunlash
+            </button>
           </section>
-
-          {/* Grid Section for standard mode */}
-          {!testInfo?.pdf_url && (
-            <aside className="exam-right-panel">
-              <div className="exam-grid-header" style={{ padding: '24px 24px 0 24px' }}>
-                <h3 className="exam-grid-title" style={{ margin: '0' }}>Savollar jadvali</h3>
-              </div>
-              <div className="exam-timer-box">
-                <div className="timer-label">Qolgan vaqt</div>
-                <div className="timer-display">
-                  <div className="timer-time">{formatTime(timeLeft)}</div>
-                  <button
-                    className="timer-pause"
-                    onClick={() => {
-                      if (!isPaused && pauseCount >= 2) {
-                        alert("Siz pauza qilish limitini tugatdingiz (Max: 2 marta).");
-                        return;
-                      }
-                      if (!isPaused && pauseTimeLeft <= 0) {
-                        alert("Sizning pauza vaqtingiz tugagan (Max: 5 daqiqa).");
-                        return;
-                      }
-                      if (!isPaused) setPauseCount(prev => prev + 1);
-                      setIsPaused(!isPaused);
-                    }}
-                    disabled={!isPaused && (pauseCount >= 2 || pauseTimeLeft <= 0)}
-                    style={{ opacity: (!isPaused && (pauseCount >= 2 || pauseTimeLeft <= 0)) ? 0.5 : 1 }}
-                    title={`Pauza qolgan: ${2 - pauseCount} marta, ${Math.floor(pauseTimeLeft / 60)} daqiqa`}
-                  >
-                    <Pause size={18} fill={isPaused ? "currentColor" : "none"} />
-                  </button>
-                </div>
-                <div className="timer-progress">
-                  <div className="timer-progress-fill" style={{ width: `${timerPercent}%` }}></div>
-                </div>
-              </div>
-
-              <div className="exam-legend">
-                <div className="legend-item"><div className="legend-dot answered"></div> Javob berilgan</div>
-                <div className="legend-item"><div className="legend-dot current"></div> Joriy savol</div>
-                <div className="legend-item"><div className="legend-dot unanswered"></div> Javob berilmagan</div>
-                <div className="legend-item"><div className="legend-dot bookmarked"></div> Eslatma</div>
-              </div>
-
-              <div className="exam-grid-section">
-                <div className="exam-grid">
-                  {questions.map((q, i) => {
-                    const isCurrent = i === currentIndex;
-                    const isAnswered = answers[q.id] !== undefined;
-                    const isBookmarked = bookmarks.has(q.id);
-
-                    let classes = 'grid-btn';
-                    if (isCurrent) classes += ' current';
-                    else if (isAnswered) classes += ' answered';
-                    if (isBookmarked) classes += ' bookmarked';
-
-                    return (
-                      <button key={q.id} className={classes} onClick={() => setCurrentIndex(i)}>
-                        {i + 1}
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-
-              <div className="exam-submit-section">
-                <button className="btn-submit-exam" onClick={() => setShowReviewModal(true)} disabled={submitting}>
-                  <Flag size={16} /> Imtihonni yakunlash
-                </button>
-              </div>
-            </aside>
-          )}
         </div>
+      ) : (
+        <div className="exam__body">
+          <main className="exam__main">
+            <div className="exam__progress">
+              <span className="t-small"><span className="fig t-strong">{currentIndex + 1}</span> <span className="t-muted">/ {questions.length}</span></span>
+              <span className="meter" aria-hidden="true"><span style={{ '--v': progressPercent / 100 }} /></span>
+              <span className="t-xs t-muted"><span className="fig">{answeredCount}</span> javob berilgan</span>
+            </div>
 
-        <footer className="exam-footer">
-          <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-            <ShieldAlert size={14} /> Imtihon davomida oynani yopish yoki sahifani tark etish natijalaringizga ta'sir qilishi mumkin.
-          </div>
-          <div className="exam-footer-right">
-            <HeadphonesIcon size={14} /> Texnik yordam
-          </div>
-        </footer>
+            {currentQ && (
+              <article className="exam__q" aria-labelledby={`q-${currentQ.id}`}>
+                <div className="exam__q-head">
+                  <h1 id={`q-${currentQ.id}`} className="t-small t-muted">
+                    {currentQ.question_type === 'essay' ? 'Esse' : `${currentIndex + 1}-savol`}
+                    {currentQ.question_type === 'written' && ', yozma javob'}
+                    {currentQ.question_type === 'multipart_ab' && ', a va b qismlar'}
+                  </h1>
+                  {currentQ.question_type !== 'essay' && (
+                    <button type="button" className="btn btn--ghost btn--sm" aria-pressed={bookmarks.has(currentQ.id)} onClick={() => toggleBookmark(currentQ.id)}>
+                      <Bookmark size={16} fill={bookmarks.has(currentQ.id) ? 'currentColor' : 'none'} aria-hidden="true" />
+                      {bookmarks.has(currentQ.id) ? 'Belgilangan' : 'Belgilash'}
+                    </button>
+                  )}
+                </div>
 
-        {/* Modals Overlay */}
-        {showBookmarks && (
-          <div style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, background: 'rgba(15, 23, 42, 0.4)', zIndex: 999, display: 'flex', alignItems: 'center', justifyContent: 'center' }} onClick={(e) => {
-            if (e.target === e.currentTarget) {
-              setShowBookmarks(false);
-            }
-          }}>
-            {/* Bookmarks Modal */}
-            <div className="fade-in-up" style={{ background: '#FFFFFF', borderRadius: '16px', padding: '24px', width: '100%', maxWidth: '400px', maxHeight: '80vh', display: 'flex', flexDirection: 'column' }}>
-              <h3 style={{ margin: '0 0 16px 0', fontSize: '18px', color: '#0F172A', display: 'flex', alignItems: 'center', gap: '8px' }}>
-                <Bookmark size={20} className="text-blue" />
-                Eslatmalar ({bookmarks.size})
-              </h3>
-              
-              <div style={{ flex: 1, overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: '8px' }}>
-                {bookmarks.size === 0 ? (
-                  <p style={{ color: 'rgba(15, 23, 42, 0.5)', textAlign: 'center', padding: '24px 0' }}>Sizda eslatmalar yo'q.</p>
+                {currentQ.question_type === 'essay' ? (
+                  <div className="stack stack-sm">
+                    <p className="exam__q-text t-strong">Mavzu: {currentQ.text}</p>
+                    <p className="t-small t-muted">Fikringizni erkin bayon qiling. Topshirganingizdan keyin esse AI tomonidan taxminiy baholanadi. Bu baho test ballidan alohida ko‘rsatiladi.</p>
+                  </div>
                 ) : (
-                  Array.from(bookmarks).map(qid => {
-                    const qIndex = questions.findIndex(q => q.id === qid);
-                    if (qIndex === -1) return null;
-                    return (
-                      <button 
-                        key={qid}
-                        onClick={() => jumpToQuestion(qIndex)}
-                        style={{ padding: '12px', background: '#F8FAFC', border: '1px solid rgba(15, 23, 42, 0.1)', borderRadius: '8px', textAlign: 'left', cursor: 'pointer', display: 'flex', justifyContent: 'space-between', alignItems: 'center', color: '#0F172A', fontWeight: '500' }}
-                      >
-                        <span>{qIndex + 1}-savol</span>
-                        <ChevronRight size={16} className="text-muted" />
-                      </button>
-                    );
-                  })
+                  <HighlightableText text={currentQ.text} id={currentQ.id} className="exam__q-text exam-q-text" />
                 )}
-              </div>
-              
-              <button 
-                onClick={() => setShowBookmarks(false)}
-                style={{ marginTop: '16px', padding: '12px', background: 'transparent', border: '1px solid rgba(15, 23, 42, 0.2)', borderRadius: '8px', color: '#0F172A', cursor: 'pointer', fontWeight: '600' }}
-              >
-                Yopish
+
+                {currentQ.image_url && <img src={currentQ.image_url} alt={`${currentIndex + 1}-savol rasmi`} className="exam__q-img" />}
+
+                {currentQ.question_type === 'essay' ? (
+                  <div className="exam-written-answer field">
+                    <label className="visually-hidden" htmlFor={`a-${currentQ.id}`}>Esse matni</label>
+                    <textarea id={`a-${currentQ.id}`} className="textarea exam__essay" value={answers[currentQ.id] || ''} onChange={(e) => setAnswers(prev => ({ ...prev, [currentQ.id]: e.target.value }))} />
+                    <p className="help fig">{(answers[currentQ.id] || '').trim().split(/\s+/).filter(Boolean).length} so‘z</p>
+                  </div>
+                ) : currentQ.question_type === 'multipart_ab' ? (
+                  <div className="exam-written-answer stack">
+                    {['a', 'b'].map(part => {
+                      const cVal = parseAB(currentQ.id);
+                      return (
+                        <label key={part} className="exam__ab">
+                          <span className="fig t-strong">{part})</span>
+                          <input
+                            className="input"
+                            type="text"
+                            aria-label={`${part} qism javobi`}
+                            value={cVal[part] || ''}
+                            onChange={e => {
+                              const nVal = { ...cVal, [part]: e.target.value };
+                              setAnswers(prev => ({ ...prev, [currentQ.id]: JSON.stringify(nVal) }));
+                            }}
+                          />
+                        </label>
+                      );
+                    })}
+                  </div>
+                ) : currentQ.question_type === 'written' ? (
+                  <div className="exam-written-answer">
+                    <label className="visually-hidden" htmlFor={`a-${currentQ.id}`}>Javobingiz</label>
+                    <textarea id={`a-${currentQ.id}`} className="textarea" value={answers[currentQ.id] || ''} onChange={(e) => setAnswers(prev => ({ ...prev, [currentQ.id]: e.target.value }))} />
+                  </div>
+                ) : (
+                  <div className="exam__options" role="radiogroup" aria-labelledby={`q-${currentQ.id}`}>
+                    {currentQ.options && Array.isArray(currentQ.options) && currentQ.options.map((opt, idx) => {
+                      const isSelected = answers[currentQ.id] === idx;
+                      return (
+                        <button
+                          key={idx}
+                          type="button"
+                          role="radio"
+                          aria-checked={isSelected}
+                          className="option exam-option"
+                          onClick={() => handleSelectOption(currentQ.id, idx)}
+                        >
+                          <span className="option__key" aria-hidden="true">{String.fromCharCode(65 + idx)}</span>
+                          <span className="option__text"><MathText>{opt}</MathText></span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
+              </article>
+            )}
+
+            <div className="exam__controls">
+              <button type="button" className="btn" disabled={currentIndex === 0} onClick={() => setCurrentIndex(prev => prev - 1)}>
+                <ChevronLeft size={16} aria-hidden="true" /> Oldingi
+              </button>
+              <button type="button" className="btn btn--primary" disabled={currentIndex === questions.length - 1} onClick={() => setCurrentIndex(prev => prev + 1)}>
+                Keyingi <ChevronRight size={16} aria-hidden="true" />
+              </button>
+              <button type="button" className="btn exam__grid-toggle" aria-expanded={showGrid} onClick={() => setShowGrid(v => !v)}>
+                <Grid3x3 size={16} aria-hidden="true" /> Savollar
               </button>
             </div>
-          </div>
-        )}
+          </main>
 
-        {showErrorReport && (
-          <div style={{ position: 'fixed', inset: 0, background: 'rgba(15, 23, 42, 0.4)', zIndex: 1000, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '16px' }} onClick={(e) => {
-            if(e.target === e.currentTarget) setShowErrorReport(false);
-          }}>
-            <div className="fade-in-up" style={{ background: '#FFFFFF', borderRadius: '16px', padding: '24px', width: '100%', maxWidth: '400px', boxShadow: '0 20px 25px -5px rgba(0, 0, 0, 0.1), 0 10px 10px -5px rgba(0, 0, 0, 0.04)' }}>
-              <h3 style={{ margin: '0 0 16px 0', fontSize: '18px', color: '#0F172A', display: 'flex', alignItems: 'center', gap: '8px' }}>
-                <AlertCircle size={20} className="text-red" />
-                Xatolik haqida xabar berish
-              </h3>
-              <p style={{ fontSize: '14px', color: 'rgba(15, 23, 42, 0.6)', marginBottom: '16px', lineHeight: '1.5' }}>
-                Savolda yoki testda qandaydir xatolik topdingizmi? Bizga xabar bering!
-                {questions[currentIndex] && <strong style={{ display: 'block', marginTop: '4px', color: '#0F172A' }}>Joriy savol: {currentIndex + 1}-savol</strong>}
-              </p>
-              <textarea 
-                value={reportMessage}
-                onChange={e => setReportMessage(e.target.value)}
-                placeholder="Xatolik nima ekanligini batafsil yozing..."
-                style={{ width: '100%', minHeight: '100px', padding: '12px', borderRadius: '8px', border: '1px solid rgba(15, 23, 42, 0.2)', fontSize: '14px', color: '#0F172A', marginBottom: '16px', resize: 'vertical' }}
-              />
-              <div style={{ display: 'flex', gap: '12px', justifyContent: 'flex-end' }}>
-                <button 
-                  onClick={() => setShowErrorReport(false)}
-                  style={{ padding: '8px 16px', background: 'transparent', border: '1px solid rgba(15, 23, 42, 0.2)', borderRadius: '8px', color: '#0F172A', cursor: 'pointer', fontWeight: '600' }}
-                >
-                  Bekor qilish
-                </button>
-                <button 
-                  onClick={submitErrorReport}
-                  disabled={isSubmittingReport || !reportMessage.trim()}
-                  style={{ padding: '8px 16px', background: '#2563EB', border: 'none', borderRadius: '8px', color: 'white', cursor: (isSubmittingReport || !reportMessage.trim()) ? 'not-allowed' : 'pointer', fontWeight: '600', opacity: (isSubmittingReport || !reportMessage.trim()) ? 0.5 : 1 }}
-                >
-                  {isSubmittingReport ? 'Yuborilmoqda...' : 'Yuborish'}
-                </button>
-              </div>
+          {showGrid && <div className="exam__scrim" onClick={() => setShowGrid(false)} aria-hidden="true" />}
+          <aside className="exam__side" data-open={showGrid || undefined} aria-label="Savollar jadvali">
+            <div className="exam__side-head">
+              <h2 className="t-small t-strong">Savollar</h2>
+              <span className="t-xs t-muted"><span className="fig">{progressPercent}%</span> bajarildi</span>
+              <button type="button" className="btn btn--ghost btn--sm exam__side-close" onClick={() => setShowGrid(false)}>Yopish</button>
             </div>
-          </div>
+            {answerGrid((i) => { setCurrentIndex(i); setShowGrid(false); }, true)}
+            {legend}
+            <button type="button" className="btn btn--primary btn--block btn-submit-exam" onClick={() => setShowReviewModal(true)} disabled={submitting}>
+              <Flag size={16} aria-hidden="true" /> Imtihonni yakunlash
+            </button>
+            <p className="help">Sahifani yopsangiz, javoblar shu qurilmada 6 soat saqlanadi.</p>
+          </aside>
+        </div>
+      )}
+
+      <Modal open={showBookmarks} onClose={() => setShowBookmarks(false)} title={`Belgilangan savollar (${bookmarks.size})`} width="420px">
+        {bookmarks.size === 0 ? (
+          <p className="t-muted">Belgilangan savol yo‘q. Savol yonidagi “Belgilash”ni bosing.</p>
+        ) : (
+          <ul className="list-plain stack stack-sm">
+            {Array.from(bookmarks).map(qid => {
+              const qIndex = questions.findIndex(q => q.id === qid);
+              if (qIndex === -1) return null;
+              return (
+                <li key={qid}>
+                  <button type="button" className="menu__item" onClick={() => jumpToQuestion(qIndex)}>
+                    {qIndex + 1}-savol <ChevronRight size={16} aria-hidden="true" style={{ marginLeft: 'auto' }} />
+                  </button>
+                </li>
+              );
+            })}
+          </ul>
         )}
+      </Modal>
 
-        {/* Review Modal */}
-        {showReviewModal && (
-          <div style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, background: 'rgba(15, 23, 42, 0.8)', zIndex: 1000, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-            <div style={{ background: 'white', padding: '32px', borderRadius: '16px', boxShadow: '0 20px 25px -5px rgba(0, 0, 0, 0.1)', width: '90%', maxWidth: '700px', maxHeight: '90vh', display: 'flex', flexDirection: 'column' }}>
-              <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '24px' }}>
-                <h2 style={{ margin: 0, fontSize: '20px', color: '#0F172A', fontWeight: 'bold' }}>Imtihonni Yuborishdan Oldin Ko'zdan Kechirish</h2>
-                <button onClick={() => setShowReviewModal(false)} style={{ background: 'none', border: 'none', cursor: 'pointer', color: 'rgba(15, 23, 42, 0.4)' }}>вњ•</button>
-              </div>
-
-              <div className="exam-legend" style={{ marginBottom: '24px', justifyContent: 'center' }}>
-                <div className="legend-item"><div className="legend-dot answered"></div> Javob berilgan</div>
-                <div className="legend-item"><div className="legend-dot unanswered"></div> Javob berilmagan</div>
-                <div className="legend-item"><div className="legend-dot bookmarked"></div> Eslatma</div>
-              </div>
-
-              <div style={{ overflowY: 'auto', padding: '4px', flex: 1 }}>
-                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(48px, 1fr))', gap: '12px' }}>
-                  {questions.map((q, i) => {
-                    const isAnswered = answers[q.id] !== undefined;
-                    const isBookmarked = bookmarks.has(q.id);
-
-                    let classes = 'grid-btn';
-                    if (isAnswered) classes += ' answered';
-                    if (isBookmarked) classes += ' bookmarked';
-
-                    return (
-                      <button
-                        key={q.id}
-                        className={classes}
-                        onClick={() => {
-                          setCurrentIndex(i);
-                          setShowReviewModal(false);
-                        }}
-                      >
-                        {i + 1}
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-
-              <div style={{ marginTop: '32px', display: 'flex', gap: '16px', justifyContent: 'flex-end', borderTop: '1px solid rgba(15, 23, 42, 0.1)', paddingTop: '24px' }}>
-                <button onClick={() => setShowReviewModal(false)} style={{ padding: '12px 24px', borderRadius: '8px', border: '1px solid rgba(15, 23, 42, 0.1)', background: 'white', color: 'rgba(15, 23, 42, 0.5)', fontWeight: 'bold', cursor: 'pointer' }}>
-                  Davom etish
-                </button>
-                <button onClick={handleSubmit} disabled={submitting} className="btn-submit-exam" style={{ margin: 0, width: 'auto', padding: '12px 24px' }}>
-                  {submitting ? 'Yuborilmoqda...' : 'Tasdiqlash va Yuborish'}
-                </button>
-              </div>
-            </div>
-          </div>
+      <Modal
+        open={showErrorReport}
+        onClose={() => setShowErrorReport(false)}
+        title="Xato haqida xabar berish"
+        width="460px"
+        footer={(
+          <>
+            <button type="button" className="btn btn--ghost" onClick={() => setShowErrorReport(false)}>Bekor qilish</button>
+            <button type="button" className="btn btn--primary" onClick={submitErrorReport} disabled={isSubmittingReport || !reportMessage.trim()}>
+              {isSubmittingReport ? 'Yuborilmoqda…' : 'Yuborish'}
+            </button>
+          </>
         )}
+      >
+        <div className="field">
+          <label className="label" htmlFor="err-report">{questions[currentIndex] ? `${currentIndex + 1}-savol: nima noto‘g‘ri?` : 'Nima noto‘g‘ri?'}</label>
+          <textarea id="err-report" className="textarea" value={reportMessage} onChange={e => setReportMessage(e.target.value)} />
+          <p className="help">Xabar administratorga savol raqami bilan boradi.</p>
+        </div>
+      </Modal>
 
-      </main>
+      <Modal
+        open={showExitConfirm}
+        onClose={() => setShowExitConfirm(false)}
+        title="Imtihondan chiqasizmi?"
+        width="440px"
+        footer={(
+          <>
+            <button type="button" className="btn btn--ghost" onClick={() => setShowExitConfirm(false)}>Davom etish</button>
+            <button type="button" className="btn btn--danger" onClick={handleExit}>Chiqish</button>
+          </>
+        )}
+      >
+        <p className="t-muted">Chiqsangiz, bu urinishdagi javoblar o‘chiriladi va natija saqlanmaydi.</p>
+      </Modal>
+
+      <Modal
+        open={showReviewModal}
+        onClose={() => setShowReviewModal(false)}
+        title="Topshirishdan oldin tekshiring"
+        width="640px"
+        dismissible={!submitting}
+        footer={(
+          <>
+            <button type="button" className="btn btn--ghost" onClick={() => setShowReviewModal(false)} disabled={submitting}>Davom etish</button>
+            <button type="button" onClick={handleSubmit} disabled={submitting} className="btn btn--primary btn-submit-exam">
+              {submitting ? 'Yuborilmoqda…' : 'Topshirish'}
+            </button>
+          </>
+        )}
+      >
+        <div className="stack">
+          {examNotice?.tone === 'error' && <div className="notice notice--error" role="alert"><p>{examNotice.text}</p></div>}
+          <p>
+            <span className="fig t-strong">{answeredCount}</span> ta savolga javob berilgan
+            {unansweredCount > 0 && <>, <span className="fig t-strong">{unansweredCount}</span> tasi bo‘sh</>}.
+            {unansweredCount > 0 ? ' Bo‘sh savolni ochish uchun raqamini bosing.' : ''}
+          </p>
+          {legend}
+          {answerGrid((i) => { setCurrentIndex(i); setShowReviewModal(false); }, false)}
+          <p className="help">Topshirgandan keyin javoblarni o‘zgartirib bo‘lmaydi.</p>
+        </div>
+      </Modal>
     </div>
   );
 }

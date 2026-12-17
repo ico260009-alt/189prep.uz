@@ -3,6 +3,7 @@ import { PlayCircle, Clock, BookOpen, Lock, Star, FileCheck, Users } from 'lucid
 import { LoadingState, EmptyState } from '../../../components/ui/States';
 import { supabase } from '../../../lib/supabase';
 import { isSubscriptionActive } from '../../../lib/entitlements';
+import { formatDayTime } from '../../../lib/format';
 import ALevelConfigModal from './ALevelConfigModal';
 import CertificateModal from '../../../components/exam/CertificateModal';
 
@@ -129,7 +130,7 @@ export default function MocksView({ lang, user, onStartExam, onNavigate }) {
     ['pro', 'Pro'],
     ['solved', isUz ? 'Ishlanganlar' : 'Пройденные'],
   ];
-  const fmtWhen = (d) => d.toLocaleString(isUz ? 'uz-UZ' : 'ru-RU', { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' });
+  const fmtWhen = (d) => formatDayTime(d, lang);
   const hasPremium = isSubscriptionActive(user, new Date());
 
   return (

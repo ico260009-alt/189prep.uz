@@ -365,15 +365,16 @@ def alevel_checks(browser):
     ctx.close()
 
 
-with sync_playwright() as p:
-    browser = p.chromium.launch()
-    for fn in (profile_checks, presence_checks, admin_online_checks, admin_renewal_checks, pricing_checks, alevel_checks):
-        try:
-            fn(browser)
-        except Exception as e:  # report and carry on with the other groups
-            check(fn.__name__ + " ran to completion", False, repr(e)[:1200])
-    browser.close()
+if __name__ == "__main__":
+    with sync_playwright() as p:
+        browser = p.chromium.launch()
+        for fn in (profile_checks, presence_checks, admin_online_checks, admin_renewal_checks, pricing_checks, alevel_checks):
+            try:
+                fn(browser)
+            except Exception as e:  # report and carry on with the other groups
+                check(fn.__name__ + " ran to completion", False, repr(e)[:1200])
+        browser.close()
 
-failed = [r for r in RESULTS if not r[1]]
-print(f"\n{len(RESULTS) - len(failed)} passed, {len(failed)} failed")
-sys.exit(1 if failed else 0)
+    failed = [r for r in RESULTS if not r[1]]
+    print(f"\n{len(RESULTS) - len(failed)} passed, {len(failed)} failed")
+    sys.exit(1 if failed else 0)

@@ -315,3 +315,4 @@ body { font-feature-settings: "ss01" off; }
 .essay-mistake ins { text-decoration: none; color: var(--color-success); }
 .spinner--on-ink { border-color: color-mix(in oklab, var(--color-board-type) 35%, transparent); border-top-color: var(--color-board-type); }
 @media (max-width: 60rem) { .essay-layout { grid-template-columns: minmax(0, 1fr); } }
+.table th.num { font-family: inherit; }

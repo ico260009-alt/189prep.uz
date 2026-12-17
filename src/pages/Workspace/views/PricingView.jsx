@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { Send } from 'lucide-react';
 import { getPlanCards, formatPrice, tierLabel } from '../../../data/plans';
 import { isSubscriptionActive } from '../../../lib/entitlements';
+import { formatDay } from '../../../lib/format';
 
 
 // Subscription: the student's current access first, then the two Pro durations.
@@ -17,7 +18,7 @@ export default function PricingView({ lang, user }) {
 
   const active = isSubscriptionActive(user);
   const until = user?.subscription_until ? new Date(user.subscription_until) : null;
-  const fmt = (d) => d.toLocaleDateString(isUz ? 'uz-UZ' : 'ru-RU', { day: 'numeric', month: 'long', year: 'numeric' });
+  const fmt = (d) => formatDay(d, code, { year: true });
 
   return (
     <div className="page fade-in">

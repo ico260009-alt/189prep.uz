@@ -3,6 +3,7 @@ import { ArrowRight, Bot, ListChecks } from 'lucide-react';
 import { LoadingState, EmptyState } from '../../../components/ui/States';
 import NotificationsDropdown from '../../../components/NotificationsDropdown';
 import { supabase } from '../../../lib/supabase';
+import { formatDay } from '../../../lib/format';
 
 export default function DashboardView({ lang, user, onNavigate, stats }) {
   const [daysLeft, setDaysLeft] = useState(0);
@@ -164,7 +165,7 @@ export default function DashboardView({ lang, user, onNavigate, stats }) {
   const ru = lang === 'ru';
   const unit = ru ? 'балл' : 'ball';
   const last = recentActivity[0];
-  const fmtDate = (d) => new Date(d).toLocaleDateString(ru ? 'ru-RU' : 'uz-UZ', { day: 'numeric', month: 'long' });
+  const fmtDate = (d) => formatDay(d, lang);
 
   return (
     <div className="page fade-in">
