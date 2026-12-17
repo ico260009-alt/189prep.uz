@@ -45,8 +45,8 @@ Screenshots: `landing`, `landing-faq-open`, `landing-lang-menu`.
   - The mockup is fake UI showing a real-looking username.
   - 83 clickable non-buttons: FAQ and cards are `div`s.
   - Buttons fall back to Arial.
-  - Pricing and FAQ claim Payme/Click/Uzum and automatic activation (S1).
-  - The Plus plan doesn't exist in the data (S2).
+  - ~~Pricing and FAQ claim Payme/Click/Uzum and automatic activation (S1).~~ Resolved: the FAQ now describes the manual Telegram payment.
+  - ~~The Plus plan doesn't exist in the data (S2).~~ Resolved: migration 003 allows `plus`.
   - Dead Leaderboard and Analytics sections.
   - Cyrillic "м" typo.
   - Generic SaaS look.
@@ -306,8 +306,8 @@ Screenshot: `free-pricing`.
   - Paid buttons open `t.me/maxmuraliyev`.
 - **Design problems:**
   - Not in the sidebar.
-  - The claimed payment methods don't exist (S1).
-  - The Plus tier is impossible in the data (S2).
+  - ~~The claimed payment methods don't exist (S1).~~ Resolved: the info cards describe the Telegram payment and manual activation.
+  - ~~The Plus tier is impossible in the data (S2).~~ Resolved (migration 003). Plus and Pro grant the same access.
   - Features are not implemented (S3).
 - **Must preserve:** prices (if still current) and the manual Telegram purchase path until checkout exists.
 - **UX opportunities:**
@@ -327,7 +327,7 @@ Screenshot: `free-profile`.
   - Admin-only "toggleAdminPro" button.
   - Password reset button.
 - **Design problems:**
-  - **Save always shows an error** (`ProfileView.jsx:84`).
+  - ~~**Save always shows an error** (`ProfileView.jsx:84`).~~ Resolved: success shows "Ma'lumotlar saqlandi!" and updates the app state; errors get specific messages.
   - 6 inputs with visually present but unlinked labels, and 6 small targets.
   - The password reset is meaningless.
   - The admin self-grant is exposed in the student UI.
@@ -368,7 +368,7 @@ Screenshots: `exam-question`, `exam-written-question`, `exam-review-modal`, `gua
   - The PDF layout uses `window.innerWidth`.
   - "Texnik yordam" is not a link.
   - Small targets in the strip.
-  - A-Level scoring is broken (E1).
+  - ~~A-Level scoring is broken (E1).~~ Resolved: each paper is graded and saved by `/api/submit-exam`.
 - **Must preserve:**
   - Server-issued sessions without answers.
   - Timer and pause rules.
@@ -422,14 +422,14 @@ Screenshots: `admin-dashboard`, `admin-foydalanuvchilar`, `admin-testlar`, `admi
 
 | Tab | Purpose and functionality | Problems | Must preserve |
 |---|---|---|---|
-| Boshqaruv paneli | Totals, today's sign-ups, tests taken, online now (presence), 7-day activity bars, recent sign-ups | Bars show percentages, not counts; depends on the presence leak (A2) | KPIs, activity, recent users |
+| Boshqaruv paneli | Totals, today's sign-ups, tests taken, online now (presence), 7-day activity bars, recent sign-ups | Bars show percentages, not counts; online count comes from presence (now user IDs only, A2 resolved) | KPIs, activity, recent users |
 | Foydalanuvchilar | Search, list users, change tier/role/expiry, suspend | "Plus" option violates the database CHECK (S2); role toggles when the badge is clicked; unpaginated; 3 unlabelled inputs | Tier/expiry management, suspend, role |
 | Testlar | Mock CRUD (system, subject, premium, hidden, schedule, paper, PDF upload, essay topic) and question manager (manual edit, PDF/image AI import via `/parse-pdf`, `/api/detect-boxes`, `/api/parse-cropped`, xlsx import/export, bulk select/delete) | `/parse-pdf` broken in production (B1); heavy libraries in the main bundle; large component | All authoring and import paths |
 | Analitika (QA) | Question quality stats, revenue from `transactions` | Revenue is always empty (S6); no `<h1>` | Question QA metrics |
 | Hisobotlar | User error reports (`error_reports`) with status | No `<h1>` | Triage workflow |
 | Xabarnomalar | Send notifications to users | No `<h1>` | Broadcast and targeted send |
 | Audit jurnali | `admin_audit_logs` viewer | Unpaginated; unlabelled filter | Audit trail |
-| Xavfsizlik | IP blacklist, login logs, live sessions from presence | Relies on the presence data leak; 2 unlabelled inputs | Blacklist, login logs |
+| Xavfsizlik | IP blacklist, login logs, live sessions from presence | Live sessions now show details from the latest login log ("oxirgi kirish") instead of presence data; guests show as "Mehmon"; 2 unlabelled inputs | Blacklist, login logs |
 | Sozlamalar | Platform settings form | **Save is a mock**; 3 unlabelled inputs | Decide which settings are real |
 
 Admin-wide:

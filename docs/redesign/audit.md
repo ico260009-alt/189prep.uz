@@ -1,6 +1,6 @@
 # 189prep.uz: pre-redesign audit
 
-Read-only audit, December 2026. No application code was changed.
+Read-only audit, December 2026. The audit itself changed no application code. The critical issues it found have since been fixed: see [§15 Resolution status](#15-resolution-status-pre-redesign-fixes-december-2026).
 
 Companion documents:
 - [page-inventory.md](./page-inventory.md): every route, page by page
@@ -440,6 +440,331 @@ See [technical-constraints.md](./technical-constraints.md) for the full contract
 - No tests; the README is the Vite template; stray files in the root
 - HighlightableText mutates the React DOM; `window.innerWidth` read at render
 - Duplicate React keys in recent activity
+
+## 15. Resolution status: pre-redesign fixes (December 2026)
+
+The critical security, exam-integrity and functional issues were fixed before any redesign work. Nothing was deployed. **Migrations 003 and 004 must be applied to the production database before the new `server.js` is deployed** (see "Deployment order" below).
+
+### Summary
+
+| Audit ref | Issue | Status |
+|---|---|---|
+| E2 | Premium exams reachable through the `create_exam_session` RPC | **Resolved** |
+| B2 | Practice RPCs leak premium/hidden questions | **Resolved** for `create_practice_session`, `generate_random_practice_session`, `get_question_metadata`; `get_practice_questions` not changed (see limitations) |
+| — | Bookmarks could be used to read any question's answer key | **Resolved** (found during this work) |
+| — | Profile self-insert could set `role = 'admin'` or a paid tier | **Resolved** (found during this work) |
+| I1 | Paid AI endpoints open to free accounts | **Resolved** |
+| I2 | `grade-answer` trusted the client's answer key | **Resolved** |
+| I3 | AI tutor accepted arbitrary history roles | **Resolved** |
+| I4 | 10 s timeout killed AI calls | **Resolved** (60 s for AI, PDF and submit routes) |
+| E5 | `grade-essay` crashed without `essayType` | **Resolved** |
+| A2 | Presence broadcast every visitor's IP, email, name and user agent | **Resolved**; user IDs remain visible on the public channel (see limitations) |
+| A3 | Presence runtime error on every load | **Resolved** |
+| A1, A4 | Telegram login blocked by CSP; non-timing-safe HMAC | **Resolved in code**; bot domain and env values must be checked in production |
+| — | Shared server Supabase client kept the last Telegram user's session | **Resolved** (found during this work) |
+| E1 | A-Level always scored 0 and was never saved | **Resolved** |
+| — | Attempts persistence: option A saved as NULL, empty answers graded correct, practice submits always rejected, auto-submit lost at 00:00, session and attempts saved non-atomically | **Resolved** (found during this work) |
+| — | A-Level: submit dialog stayed open over the next paper | **Resolved** (found by the browser check) |
+| Profile P0 | Save always showed an error | **Resolved** |
+| S2 | "Plus" tier impossible in the database | **Resolved** |
+| S5 | Inconsistent client premium checks | **Resolved** |
+| S1 | Misleading payment descriptions | **Resolved** in the app; **the public offer (legal page) still needs your decision** |
+| E3, S3, S6, B1, E4, E8 and others | Not in scope for this phase | Open |
+
+### How it was verified
+
+| Check | Result |
+|---|---|
+| `npm test`: 43 unit, 46 API (Express app against an in-memory Supabase fake; Groq and Gemini stubbed), 38 database (migrations 001–004 on a throwaway PostgreSQL 16 with Supabase role and `auth.uid()` stubs) | **127 passed, 0 failed** |
+| The same API tests against the original `server.js` | 25 fail, so the tests do detect the original bugs |
+| The DB security tests against migrations 001 + 002 only | Fail (the premium bypass is reproduced); pass with 003 |
+| `tests/e2e/verify_fixes.py`: Playwright on the Vite dev server, with Supabase, the API and the realtime socket faked | **22 passed, 0 failed** |
+| `npx vite build` | Succeeds (also checked at the intermediate client commit) |
+| `oxlint` | 0 errors; no new warnings in changed code beyond pre-existing ones |
+| `npm audit --omit=dev` | 14 advisories (2 critical, 6 high) in **existing** dependencies; not changed (see "Needs your approval") |
+| Secret scan of the new code | No secrets. The only key in the source is the existing publishable anon key in `src/lib/supabase.js`. Tests use dummy keys. |
+
+---
+
+### Phase 1: Security
+
+#### 1. Premium examination authorization bypass (E2)
+
+- **Root cause:** `create_exam_session` was granted to every signed-in user and did not check `is_premium`, `is_hidden`, the availability window or suspension. Only `/api/start-exam` checked premium, and the RPC could be called directly with the publishable key.
+- **Files changed:**
+  - `supabase/migrations/003_security_entitlements.sql`
+  - `server.js` (`/api/start-exam`)
+  - `tests/db/security.test.js`
+  - `tests/api/server.test.js`
+- **Solution:**
+  - New SQL helpers: `has_active_subscription()` (tier `plus`/`pro`, `subscription_until` in the future, not suspended) and `can_access_test()`.
+  - `create_exam_session` now:
+    - raises `Account suspended`, `Test not found` (missing or hidden), `Test is not available at this time` and `Premium subscription required`;
+    - resumes an existing in-progress session first, so a user whose subscription lapses mid-exam can finish.
+  - Admins keep full access.
+  - `/api/start-exam` checks the same things. It maps RPC errors to 403/404 instead of 500.
+- **Tests:**
+  - DB, calling the RPC as each kind of user:
+    - free, expired, plus, pro, suspended, admin;
+    - hidden, premium and scheduled tests;
+    - resume.
+  - API: the same matrix through `/api/start-exam`.
+- **Result:** free and expired users get "Premium subscription required"; plus, pro and admin succeed; hidden tests are not found for non-admins.
+- **Remaining limitations:** the migration was written against `001_full_schema.sql`. The production schema appears to differ: `bookmarks.note_text` is used by the app but missing from 001. Review 003 against production before applying it.
+
+#### 2. Direct access to paid AI functionality (I1, I2, I3, I4, E5)
+
+- **Root cause:**
+  - `/api/ai-tutor`, `/api/analyze-progress` and `/api/grade-essay` only required a login. The paywall existed only in the React views.
+  - `/api/grade-answer` graded against a `correctAnswer` taken from the request.
+- **Files changed:**
+  - `lib/entitlements.js`, `shared/entitlements.js`
+  - `server.js`
+  - `vercel.json` (`maxDuration: 60`)
+  - `supabase/migrations/003_security_entitlements.sql` (`test_sessions.essay_graded_at`)
+  - `src/pages/ExamArena/ExamLayout.jsx` (sends `sessionId` with exam essays)
+  - `tests/api/server.test.js`, `tests/unit/entitlements.test.js`
+- **Solution:**
+  - `requirePaidSubscription` middleware on the tutor and progress analysis. It returns 403 with `subscription_required` or `account_unavailable`.
+  - `grade-essay`:
+    - Plus/Pro users: unlimited.
+    - Free users: one grading per own exam session (the in-exam essay is part of the free mock). This is claimed atomically through `essay_graded_at` and released again if the AI call fails.
+    - The topic and rubric come from the exam, not the request.
+    - A missing `essayType` no longer crashes it.
+  - Tutor:
+    - `history` must be an array of at most 50 items.
+    - Only `user` and `assistant` roles are kept, so a fake `system` turn is dropped.
+    - Context is capped.
+  - `grade-answer`:
+    - Only for the caller's completed exam session and a written question in that test.
+    - The client's answer key is ignored.
+  - AI, PDF and submit routes get a 60 s timeout instead of 10 s.
+- **Tests:**
+  - Anonymous → 401.
+  - Free, expired, suspended, and free-with-a-future-date → 403, with no AI call made.
+  - Plus and Pro → 200.
+  - Free user's essay: allowed once per own session, refused for someone else's session, refused a second time.
+  - Tutor role filtering.
+  - `grade-answer` oracle attempts → refused.
+- **Result:** all pass. The AI providers are not called for refused requests (asserted through the fetch stub).
+- **Remaining limitations:** the AI rate limiter is still per IP and in memory without `REDIS_URL` (B3).
+
+#### 3. Supabase RLS and realtime channel exposure (B2 and new findings)
+
+- **Root cause:**
+  - The practice RPCs and `get_question_metadata` did not filter premium or hidden tests.
+  - The bookmarks policy allowed inserting a bookmark for *any* question id. Because `questions` are readable for bookmarked rows, a student could read any answer key, including premium ones.
+  - The profile INSERT policy allowed `role`, `subscription_tier` and `is_suspended` to be set freely.
+  - `is_admin()` was not executable by `anon`, so anonymous queries on any RLS table errored.
+- **Files changed:** `supabase/migrations/003_security_entitlements.sql`, `tests/db/security.test.js`.
+- **Solution:**
+  - `can_access_test()` and `was_served_question()` filter `generate_random_practice_session`, `create_practice_session` (which raises an error if nothing is left) and `get_question_metadata`.
+  - Bookmark INSERT and UPDATE are allowed only for questions the user was actually served (an exam session, a practice session, an attempt, or an existing bookmark). Reading, deleting and editing notes still work.
+  - Self-insert of a profile must be `role = 'user'`, tier `free`, no expiry, not suspended.
+  - `GRANT EXECUTE ON is_admin() TO anon`.
+- **Realtime review:**
+  - `global_online` is the only public broadcast/presence channel (see item 4).
+  - The admin views subscribe to `postgres_changes` on `ip_blacklist`, `login_logs`, `admin_audit_logs`, `profiles` and `test_sessions`. Supabase applies RLS to `postgres_changes`, and these tables are admin-only or own-row-only.
+- **Tests:**
+  - RLS is enabled and forced on every public table.
+  - Anonymous users read 0 rows from 13 private tables.
+  - Users cannot read others' profiles, sessions or attempts.
+  - Bookmark escalation (insert, and re-pointing an existing bookmark) is refused.
+  - Practice RPCs return only accessible questions.
+  - Profile self-insert as admin or pro is refused.
+- **Result:** all pass.
+- **Remaining limitations:**
+  - `get_practice_questions` was not changed: it is not called by the app, and changing its signature is out of scope.
+  - Supabase "Realtime Authorization" (private channels) must be enabled in the dashboard to restrict who may join `global_online` at all.
+
+#### 4. Private visitor information (A2, A3)
+
+- **Root cause:** every visitor, including guests, joined the public `global_online` presence channel and broadcast their email, full name, IP address (looked up through api.ipify.org) and user agent. Anyone with the publishable key could subscribe and read them.
+- **Files changed:**
+  - `src/lib/presence.js`, `src/App.jsx`
+  - `src/pages/Admin/views/AdminSecurity.jsx`
+  - `tests/unit/client-fixes.test.js`, `tests/e2e/verify_fixes.py`
+- **Solution:**
+  - The presence payload is now only `{online_at, user_id}`; guests get `user_id: null` and a random key. The ipify call is removed.
+  - The admin "live sessions" table shows name, email and IP from the RLS-protected `profiles` and latest `login_logs`, which only admins can read.
+  - A StrictMode guard stops the double subscription that caused the error on every page load.
+- **Tests:**
+  - Unit: the payload has exactly those keys, and App.jsx contains no ipify or user-agent code.
+  - Browser: the realtime `track` message was captured from the WebSocket. It contains only `online_at` and `user_id`, with no email, name or user agent, and no ipify request was made.
+- **Result:** all pass.
+- **Remaining limitations:** user IDs (UUIDs) of signed-in users are still visible to anyone who joins the channel, and the online count includes anyone. Closing that needs private channels (see "Needs your approval").
+
+#### 5. Telegram authentication (A1, A4)
+
+- **Root cause:**
+  - Both CSPs (`vercel.json` and Helmet) blocked `telegram.org` scripts and the `oauth.telegram.org` frame, so the widget could not load in production.
+  - The HMAC comparison used `!==`, and `auth_date` was not checked, so a captured payload worked forever.
+  - The server signed the Telegram user in on the shared module-level Supabase client, which then carried that user's session for later requests on the same instance.
+- **Files changed:**
+  - `lib/telegramAuth.js`, `server.js`, `vercel.json`
+  - `tests/unit/telegram-auth.test.js`, `tests/api/server.test.js`, `tests/unit/client-fixes.test.js`
+- **Solution:**
+  - Telegram's documented algorithm:
+    - key = SHA-256(bot token);
+    - HMAC-SHA-256 over the sorted `key=value` lines;
+    - hex digest compared with `crypto.timingSafeEqual`.
+  - `auth_date` may be at most 24 h old and 5 min in the future. Non-scalar fields are rejected.
+  - Sign-in uses a throwaway client with session persistence off.
+  - Both CSPs allow `https://telegram.org` (script) and `https://oauth.telegram.org` (frame).
+- **Tests:**
+  - The HMAC is checked against an independent implementation.
+  - Forged, tampered, expired, future-dated and malformed payloads are refused (400/401).
+  - A valid payload signs in.
+  - The response CSP header contains both origins.
+- **Result:** all pass.
+- **Remaining limitations, which cannot be verified from here:**
+  - The bot's domain must be set to the production domain in BotFather (`/setdomain`).
+  - `TELEGRAM_BOT_TOKEN` (server) and `VITE_TELEGRAM_BOT_USERNAME` (build) must be set in Vercel. The widget falls back to `placeholder_bot` if the latter is missing.
+
+---
+
+### Phase 2: Examination integrity
+
+#### 6. A-Level scoring (E1)
+
+- **Root cause:**
+  - The A-Level path graded in the browser using `correct_option_index` and `correct_answer_text`. `/api/get-exam-questions` deliberately strips those fields, so every attempt scored 0.
+  - It never called `/api/submit-exam`, so no session was completed and no attempts were saved.
+  - `correctCount` was set to the score.
+- **Files changed:**
+  - `src/pages/ExamArena/ExamLayout.jsx`
+  - `server.js` (`/api/submit-exam`, Gemini equivalence)
+  - `lib/scoring.js`
+  - `tests/unit/scoring.test.js`, `tests/api/server.test.js`, `tests/e2e/verify_fixes.py`
+- **Solution:**
+  - Each paper is submitted to `/api/submit-exam` when it is finished.
+  - The server grades it against the stored keys. For A-Level only, written answers that don't match the key exactly are checked for mathematical equivalence by Gemini. A provider failure falls back to the exact-match result.
+  - The final result sums the server scores and maximums of all papers, and `correctCount` counts correct questions.
+  - Progress, including finished papers' results, is cached, so a refresh during the break resumes at the next paper.
+  - The browser check also found that the submit dialog stayed open over paper 2; it is now closed before the break.
+- **Tests:**
+  - API: an A-Level paper is graded against the stored keys (exact match, Gemini equivalence for the rest, option A as `0`), and its attempts are stored.
+  - Unit: a grader that throws, or says no, keeps the exact-match result; blank answers never reach the grader.
+  - Browser: a two-paper exam was run end to end. Option A was sent as `0` and the written answer as text; both papers were submitted; the result was 8 of 12 with 2 correct; no `/api/grade-answer` calls and no alerts.
+- **Result:** all pass.
+- **Remaining limitations:**
+  - A refresh during the break skips the break screen and goes straight to the next paper.
+  - `ALevelConfigModal` still always picks the first variant (E14).
+
+#### 7. Attempt persistence
+
+- **Root cause:**
+  - The session update and the attempts insert were separate writes, so a failure could leave a completed session with no attempts.
+  - MCQ option A (index `0`) was stored as `NULL`.
+  - An empty-string answer could match an empty key.
+  - Practice sessions (`expires_at` NULL) were always rejected as expired.
+  - The timer's auto-submit at 00:00 arrived after `expires_at` and was rejected.
+  - DTM position points were applied to practice sessions.
+- **Files changed:**
+  - `supabase/migrations/004_exam_submission.sql`
+  - `server.js`, `lib/scoring.js`
+  - `tests/db/submission.test.js`, `tests/api/server.test.js`, `tests/unit/scoring.test.js`
+- **Solution:**
+  - `finalize_exam_submission()`: a service-role-only SQL function that completes the session and inserts every attempt in one transaction. It accepts a submission up to 60 s after `expires_at` and refuses a second submission.
+  - If 004 is not yet applied, the server falls back to sequential writes with the same checks.
+  - `serializeAnswer` keeps `0`. Empty answers are never correct.
+  - Practice sessions have no deadline and use each question's own points.
+- **Tests:**
+  - DB: an atomic write, a rollback on a bad attempt row, a replay, expiry with and without grace, another user's session, and anon/authenticated users unable to call the function.
+  - API: grading and persistence, replay → 400, grace period, a practice submit, the missing-function fallback, and a DB failure → 500.
+- **Result:** all pass.
+- **Remaining limitations:** the exam timer is still enforced by the client; the server only enforces the deadline plus 60 s (E8).
+
+#### 8. Scoring rules tested against the exam requirements
+
+`lib/scoring.js` is now the single server implementation. It is tested in `tests/unit/scoring.test.js` against the rules in `technical-constraints.md` §6:
+- DTM: 1–30 = 1.1, 31–60 = 3.1, 61–90 = 2.1, maximum 189.
+- Milliy sertifikat 75-point scaling.
+- Multipart A/B half credit.
+- Written answers: comma-separated alternatives, case-insensitive.
+- MCQ by index or by option text.
+- Ona tili essay: 75 − (24 − raw)·2, clamped to 0–75.
+
+All pass.
+
+- **Remaining limitation:** Milliy sertifikat sessions still **store** the raw score; the 75-point value is computed for display (E3). Changing the stored value would change historical data, so it needs your decision.
+
+---
+
+### Phase 3: Functional fixes
+
+#### 9 and 10. Profile save error
+
+- **Root cause:** after a successful `update_my_profile`, `ProfileView` called `onUpdateProfile`, which was never defined. The ReferenceError was caught by the same `catch` that reports failures, so every save showed an error alert even though the data was saved. The app's user object was also not refreshed.
+- **Files changed:**
+  - `src/pages/Workspace/views/ProfileView.jsx`, `src/pages/Workspace/WorkspaceLayout.jsx`
+  - `src/App.jsx`, `src/lib/profileForm.js`
+  - `tests/unit/client-fixes.test.js`, `tests/e2e/verify_fixes.py`
+- **Solution:**
+  - The success message is shown, then the saved fields are passed to `App` through `onProfileUpdated`, which is wired through `WorkspaceLayout`. A failure in that update can no longer turn a save into an error.
+  - Inputs are cleaned to match the SQL validation: spaces and dashes are removed from the phone, and an empty value becomes NULL.
+  - Database errors map to specific messages in Uzbek and Russian ("Telefon raqam formati noto'g'ri…").
+- **Tests:**
+  - Unit: helpers and wiring.
+  - Browser, success: "Ma'lumotlar saqlandi!" shown, no alert, and the RPC received `+998901234567` from `+998 90 123-45-67`.
+  - Browser, error: the friendly phone message is shown and no success message.
+- **Result:** all pass.
+- **Remaining limitations:** Profile still uses `alert()` for errors. Replacing it is a UI change for the redesign.
+
+#### 11. Plus subscription/database mismatch (S2, S5)
+
+- **Root cause:**
+  - The UI sold Plus, and AdminUsers offered it, but `subscription_tier` allowed only `free`/`pro`, so setting Plus failed.
+  - The client views each checked premium differently.
+- **Files changed:**
+  - `supabase/migrations/003_security_entitlements.sql`
+  - `shared/entitlements.js`, `src/lib/entitlements.js`
+  - `MocksView.jsx`, `AiTutorView.jsx`, `EssayReviewView.jsx`, `ProgressView.jsx`
+  - `src/App.jsx` (`is_suspended` on the user object)
+- **Solution:**
+  - The CHECK constraint allows `free`, `plus` and `pro`.
+  - One rule, `isSubscriptionActive()`, is used by the server and all four views, and its SQL twin is `has_active_subscription()`.
+- **Tests:**
+  - DB: `plus` is accepted, other values are refused, and Plus can start premium exams.
+  - Unit: the subscription matrix.
+  - Static check: all four views use the shared rule.
+- **Result:** all pass.
+- **Remaining limitations:** Plus and Pro grant identical access, because nothing in the code distinguishes them. Whether they should differ is a product decision.
+
+#### 12. Misleading payment descriptions (S1)
+
+- **Root cause:** the pricing info cards and the FAQ (uz/ru) promised Payme/Click/Uzum payments, "1 minute online" payment and automatic activation. In reality the paid buttons open the admin's Telegram chat and an admin sets the tier by hand.
+- **Files changed:**
+  - `src/pages/Workspace/views/PricingView.jsx`, `src/data/translations.js`
+  - `tests/unit/client-fixes.test.js`, `tests/e2e/verify_fixes.py`
+- **Solution:**
+  - The cards now explain that online payment is not connected yet, payment is arranged with the admin on Telegram, and the admin activates the plan after confirming payment.
+  - The FAQ says the same.
+  - Layout, icons and the Telegram link are unchanged. No payment integration was added.
+- **Tests:**
+  - A static scan of `src/` for Payme, Uzum, Click, "avtomatik faollash", "активируются автоматически" and "1 daqiqada onlayn" (the legal page is excluded, see below).
+  - Browser: the `/pricing` text and the Telegram link.
+- **Result:** all pass.
+- **Remaining limitations:** `LegalPage.jsx` (the public offer, §3–5) still describes Click/Payme and automatic activation. It is a legal document, so I did not edit it.
+
+---
+
+### Deployment order
+
+1. Apply `003_security_entitlements.sql`, then `004_exam_submission.sql`, to a staging copy of the production database first, because production may differ from `001` (see item 1).
+2. Deploy the server and client together. The new client needs the new server for A-Level submission and essay `sessionId`.
+3. Check the Telegram bot domain and environment values, then try a Telegram login on the production domain.
+
+If 004 is missing, submit-exam falls back to non-atomic writes. If 003 is missing, free in-exam essay grading fails closed (the claim column does not exist) and the database-level premium checks are absent.
+
+### Needs your approval (not changed)
+
+1. **Public offer text** (`LegalPage.jsx` §3–5) still promises Click/Payme and automatic activation. It needs legal wording from you.
+2. **Milliy sertifikat stored scores** (E3): should new sessions store the 75-scaled value? Historical rows would then mix scales unless migrated.
+3. **Advertised but missing features** (S3): 24/7 mentors, personal mentor, the "1 free simulation" limit, the national leaderboard. Remove them from the copy, or build them?
+4. **Plus vs Pro entitlements:** keep them identical, or define the differences?
+5. **Realtime private channels:** enable Supabase Realtime Authorization and make `global_online` private (dashboard setting plus a small client change), so only signed-in users can join and user IDs are not public.
+6. **Dependency upgrades:** `npm audit` reports advisories in `react-router`/`react-router-dom`, `compression`, `body-parser`, `qs`, `proxy-addr` (Express chain), `dompurify`, `shell-quote` (via `concurrently`, dev script), `ip-address` and `katex`/`rehype-katex`/`remark-math`. Most have non-breaking fixes (`npm audit fix`), but upgrading changes the lockfile and needs a regression pass.
 
 ---
 
