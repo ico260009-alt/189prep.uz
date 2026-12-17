@@ -202,6 +202,61 @@ def admin_online_checks(browser):
     ctx.close()
 
 
+def admin_renewal_checks(browser):
+    admin = {**PROFILE, "role": "admin"}
+    other = "99999999-0000-4000-8000-000000000009"
+    active_user = {**PROFILE, "id": other, "full_name": "Aziza Karimova", "email": "aziza@example.com",
+                   "subscription_tier": "pro", "subscription_until": "2099-01-31T10:00:00Z",
+                   "created_at": "2026-01-02T00:00:00Z"}
+    calls, dialogs = [], []
+
+    def profiles(route):
+        single = "vnd.pgrst.object" in (route.request.headers.get("accept") or "")
+        route.fulfill(status=200, content_type="application/json",
+                      body=json.dumps(admin if single else [admin, active_user]))
+
+    def rpc(route):
+        body = json.loads(route.request.post_data or "{}")
+        calls.append(body)
+        if len(calls) == 2 and not body.get("p_allow_recent"):
+            return route.fulfill(status=400, content_type="application/json", body=json.dumps(
+                {"code": "P0001", "message": "recent_renewal: this user was renewed less than 10 minutes ago"}))
+        route.fulfill(status=200, content_type="application/json", body=json.dumps(
+            {"basis": "extend_active", "new_until": "2099-02-28T10:00:00+00:00", "months": body.get("p_months")}))
+
+    ctx = new_context(browser, {"/rest/v1/profiles": profiles, "/rest/v1/rpc/admin_renew_subscription": rpc})
+    ctx.add_init_script("localStorage.setItem('admin_activeView', JSON.stringify('users'));")
+    page = ctx.new_page()
+    page.on("dialog", lambda d: (dialogs.append(d.message), d.accept()))
+    page.goto(BASE + "/admin")
+    page.wait_for_selector("text=Aziza Karimova", timeout=20000)
+    page.locator("button[title=\"Batafsil ma'lumot\"]").nth(1).click()
+    page.wait_for_selector("text=Obunani Boshqarish", timeout=10000)
+    submit = page.locator("form button[type=submit]")
+    check("admin renewal: nothing is preselected and Save is disabled", submit.is_disabled())
+
+    page.locator("form select").select_option("pro_monthly")
+    preview = page.inner_text("[data-testid=renewal-preview]")
+    check("admin renewal: preview extends an active subscription from its expiry (calendar month, clamped)",
+          "joriy muddat tugashidan (2099-01-31)" in preview and "2099-02-28" in preview, preview)
+
+    submit.dblclick()
+    page.wait_for_timeout(1200)
+    check("admin renewal: a double click sends one renewal", len(calls) == 1, str(calls))
+    check("admin renewal: the call carries the user, the term and a request id",
+          bool(calls) and calls[0].get("p_user_id") == other and calls[0].get("p_months") == 1
+          and re.fullmatch(r"[0-9a-f-]{36}", calls[0].get("p_request_id") or "") is not None, str(calls[:1]))
+
+    page.locator("form select").select_option("pro_quarterly")
+    submit.click()
+    page.wait_for_timeout(1500)
+    check("admin renewal: a renewal within 10 minutes asks for confirmation, then retries with the same id",
+          len(calls) == 3 and calls[2].get("p_allow_recent") is True
+          and calls[1]["p_request_id"] == calls[2]["p_request_id"] != calls[0]["p_request_id"]
+          and any("10 daqiqa" in m for m in dialogs), str(calls))
+    ctx.close()
+
+
 def pricing_checks(browser):
     ctx = new_context(browser)
     page = ctx.new_page()
@@ -310,7 +365,7 @@ def alevel_checks(browser):
 
 with sync_playwright() as p:
     browser = p.chromium.launch()
-    for fn in (profile_checks, presence_checks, admin_online_checks, pricing_checks, alevel_checks):
+    for fn in (profile_checks, presence_checks, admin_online_checks, admin_renewal_checks, pricing_checks, alevel_checks):
         try:
             fn(browser)
         except Exception as e:  # report and carry on with the other groups

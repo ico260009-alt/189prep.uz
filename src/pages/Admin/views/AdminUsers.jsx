@@ -1,10 +1,19 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { Search, ShieldAlert, Trash2, Ban, RefreshCcw, UserCircle, CreditCard, X, BarChart2, Filter, Key, Mail, Activity, Monitor, MapPin, Database } from 'lucide-react';
 import { supabase } from '../../../lib/supabase';
-import { PLANS, planExpiry, tierLabel } from '../../../data/plans';
+import { tierLabel } from '../../../data/plans';
+import { renewalExpiry, tashkentDate, endOfTashkentDay } from '../../../../shared/subscriptionRenewal.js';
 
-const toDateInput = (d) => (d ? new Date(d).toISOString().split('T')[0] : '');
+// Subscription actions in the admin form. Renewals go through the database function
+// admin_renew_subscription() (migration 006), which applies the renewal policy atomically.
+const PLAN_ACTIONS = {
+  pro_monthly: { kind: 'renew', months: 1 },
+  pro_quarterly: { kind: 'renew', months: 3 },
+  free: { kind: 'cancel' },
+  manual: { kind: 'manual' },
+};
+const newRequestId = () => crypto.randomUUID();
 
 export default function AdminUsers() {
   const [users, setUsers] = useState([]);
@@ -18,8 +27,13 @@ export default function AdminUsers() {
   // Modals state
   const [selectedUser, setSelectedUser] = useState(null);
   const [activeTab, setActiveTab] = useState('overview'); // overview, analytics, security
-  const [newPlan, setNewPlan] = useState('free');
+  const [newPlan, setNewPlan] = useState('');
   const [newPlanExpiry, setNewPlanExpiry] = useState('');
+  const [isSavingPlan, setIsSavingPlan] = useState(false);
+  // One id per intended renewal: a double click or a retry re-sends the same id, and the
+  // database applies it only once. A new id is issued after each completed renewal.
+  const renewalRequestId = useRef(newRequestId());
+  const savingRef = useRef(false); // synchronous guard: state updates land too late for a fast double click
   
   // User details state
   const [userDetails, setUserDetails] = useState({
@@ -101,29 +115,55 @@ export default function AdminUsers() {
 
   const handleChangePlan = async (e) => {
     e.preventDefault();
-    if (!selectedUser) return;
-    
+    if (!selectedUser || savingRef.current) return;
+    const action = PLAN_ACTIONS[newPlan];
+    if (!action) return;
+
+    savingRef.current = true;
+    setIsSavingPlan(true);
     try {
-      // newPlan is a plan id from src/data/plans.js: 'free', 'pro_monthly' or 'pro_quarterly'.
-      // Both paid plans store tier 'pro'; only the expiry differs.
-      const plan = PLANS.find(p => p.id === newPlan) || PLANS[0];
-      const updateData = { subscription_tier: plan.tier };
-      if (plan.tier !== 'free') {
-        updateData.subscription_until = newPlanExpiry
-          ? new Date(newPlanExpiry).toISOString()
-          : planExpiry(plan.id).toISOString();
+      let updated;
+      if (action.kind === 'renew') {
+        const renew = (allowRecent) => supabase.rpc('admin_renew_subscription', {
+          p_user_id: selectedUser.id,
+          p_months: action.months,
+          p_request_id: renewalRequestId.current,
+          p_allow_recent: allowRecent,
+        });
+        let { data, error } = await renew(false);
+        if (error && /recent_renewal/.test(error.message || '')) {
+          if (!window.confirm("Bu foydalanuvchi obunasi 10 daqiqa ichida allaqachon uzaytirilgan. Yana uzaytirilsinmi?")) return;
+          ({ data, error } = await renew(true));
+        }
+        if (error) throw error;
+        const row = Array.isArray(data) ? data[0] : data;
+        updated = { subscription_tier: 'pro', subscription_until: row.new_until };
+        renewalRequestId.current = newRequestId();
+        alert(`Obuna uzaytirildi: ${tashkentDate(row.new_until)} gacha.`);
+      } else if (action.kind === 'cancel') {
+        if (!window.confirm("Obuna bekor qilinib, foydalanuvchi Bepul ta'rifga o'tkazilsinmi?")) return;
+        updated = { subscription_tier: 'free', subscription_until: null };
+        const { error } = await supabase.from('profiles').update(updated).eq('id', selectedUser.id);
+        if (error) throw error;
+        alert("Foydalanuvchi Bepul ta'rifga o'tkazildi.");
       } else {
-        updateData.subscription_until = null;
+        // Manual correction of the expiry date (mistakes, compensation). Valid through the
+        // end of the chosen day, Tashkent time.
+        if (!newPlanExpiry) return alert('Sanani tanlang.');
+        updated = { subscription_tier: 'pro', subscription_until: endOfTashkentDay(newPlanExpiry).toISOString() };
+        const { error } = await supabase.from('profiles').update(updated).eq('id', selectedUser.id);
+        if (error) throw error;
+        alert('Muddat tuzatildi.');
       }
 
-      const { error } = await supabase.from('profiles').update(updateData).eq('id', selectedUser.id);
-      if (error) throw error;
-      
-      alert("Ta'rif muvaffaqiyatli o'zgartirildi!");
       fetchUsers();
-      setSelectedUser({...selectedUser, subscription_tier: plan.tier, subscription_until: updateData.subscription_until});
+      setSelectedUser({ ...selectedUser, ...updated });
+      setNewPlan('');
     } catch (err) {
       alert("Xatolik: " + err.message);
+    } finally {
+      savingRef.current = false;
+      setIsSavingPlan(false);
     }
   };
 
@@ -145,10 +185,10 @@ export default function AdminUsers() {
   const openUserDetails = async (user) => {
     setSelectedUser(user);
     setActiveTab('overview');
-    // Existing paid users (tier 'pro' or legacy 'plus') open on "Pro" with their current
-    // expiry, so saving without changes keeps it.
-    setNewPlan(user.subscription_tier && user.subscription_tier !== 'free' ? 'pro_monthly' : 'free');
-    setNewPlanExpiry(toDateInput(user.subscription_until));
+    // No action is preselected, so saving never renews by accident.
+    setNewPlan('');
+    setNewPlanExpiry(tashkentDate(user.subscription_until));
+    renewalRequestId.current = newRequestId();
     
     setDetailsLoading(true);
     try {
@@ -336,24 +376,38 @@ export default function AdminUsers() {
                       <div className="admin-card">
                         <h3>Obunani Boshqarish</h3>
                         <form onSubmit={handleChangePlan}>
+                          <p style={{ fontSize: '13px', color: '#475569', margin: '0 0 12px' }}>
+                            Hozirgi: <strong>{tierLabel(selectedUser.subscription_tier)}</strong>
+                            {selectedUser.subscription_until ? `, ${tashkentDate(selectedUser.subscription_until)} gacha` : ''}
+                          </p>
                           <div style={{ marginBottom: '16px' }}>
-                            <label style={{ display: 'block', marginBottom: '8px', fontSize: '14px', fontWeight: '500' }}>Yangi Ta'rif</label>
-                            <select value={newPlan} onChange={(e) => { setNewPlan(e.target.value); setNewPlanExpiry(toDateInput(planExpiry(e.target.value))); }} style={{ width: '100%', padding: '10px', borderRadius: '8px', border: '1px solid #CBD5E1', outline: 'none' }}>
-                              <option value="free">Bepul (Free)</option>
-                              <option value="pro_monthly">Pro — 1 oy</option>
-                              <option value="pro_quarterly">Pro — 3 oy</option>
+                            <label style={{ display: 'block', marginBottom: '8px', fontSize: '14px', fontWeight: '500' }}>Amal</label>
+                            <select value={newPlan} onChange={(e) => setNewPlan(e.target.value)} style={{ width: '100%', padding: '10px', borderRadius: '8px', border: '1px solid #CBD5E1', outline: 'none' }}>
+                              <option value="">— Tanlang —</option>
+                              <option value="pro_monthly">Pro — 1 oy (to'lov)</option>
+                              <option value="pro_quarterly">Pro — 3 oy (to'lov)</option>
+                              <option value="free">Bepul ta'rifga o'tkazish</option>
+                              <option value="manual">Muddatni qo'lda tuzatish</option>
                             </select>
-                            {selectedUser.subscription_tier === 'plus' && (
-                              <p style={{ fontSize: '12px', color: '#64748b', margin: '6px 0 0' }}>Hozirgi ta'rif: Pro (eski Plus). Saqlansa, "Pro" deb yoziladi; muddati o'zgarmaydi.</p>
-                            )}
                           </div>
-                          {newPlan !== 'free' && (
+                          {PLAN_ACTIONS[newPlan]?.kind === 'renew' && (() => {
+                            const preview = renewalExpiry(selectedUser, PLAN_ACTIONS[newPlan].months);
+                            return (
+                              <p data-testid="renewal-preview" style={{ fontSize: '13px', color: '#334155', background: '#F1F5F9', padding: '10px', borderRadius: '8px', margin: '0 0 16px' }}>
+                                {preview.basis === 'extend_active'
+                                  ? `Obuna faol: yangi muddat joriy muddat tugashidan (${tashkentDate(preview.startsAt)}) qo'shiladi.`
+                                  : 'Faol obuna yo\'q: yangi muddat bugundan boshlanadi.'}
+                                <br />Yangi tugash sanasi: <strong>{tashkentDate(preview.newUntil)}</strong> (saqlash paytida qayta hisoblanadi)
+                              </p>
+                            );
+                          })()}
+                          {newPlan === 'manual' && (
                             <div style={{ marginBottom: '24px' }}>
-                              <label style={{ display: 'block', marginBottom: '8px', fontSize: '14px', fontWeight: '500' }}>Amal qilish muddati (tanlangan ta'rifdan hisoblanadi, o'zgartirish mumkin)</label>
+                              <label style={{ display: 'block', marginBottom: '8px', fontSize: '14px', fontWeight: '500' }}>Amal qilish muddati (shu kun oxirigacha, Toshkent vaqti)</label>
                               <input type="date" value={newPlanExpiry} onChange={(e) => setNewPlanExpiry(e.target.value)} style={{ width: '100%', padding: '10px', borderRadius: '8px', border: '1px solid #CBD5E1', outline: 'none' }} />
                             </div>
                           )}
-                          <button type="submit" style={{ width: '100%', padding: '10px', background: '#2563EB', border: 'none', borderRadius: '8px', color: 'white', fontWeight: '600', cursor: 'pointer' }}>Saqlash</button>
+                          <button type="submit" disabled={!newPlan || isSavingPlan} style={{ width: '100%', padding: '10px', background: '#2563EB', border: 'none', borderRadius: '8px', color: 'white', fontWeight: '600', cursor: !newPlan || isSavingPlan ? 'not-allowed' : 'pointer', opacity: !newPlan || isSavingPlan ? 0.6 : 1 }}>{isSavingPlan ? 'Saqlanmoqda...' : 'Saqlash'}</button>
                         </form>
                       </div>
 

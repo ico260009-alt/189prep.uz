@@ -9,6 +9,8 @@
 // PRICES (UZS): 1 month 99,000; 3 months 199,000. Confirmed by the business owner
 // (December 2026). Change them only here - every pricing screen reads this list.
 
+import { addCalendarMonths } from '../../shared/subscriptionRenewal.js';
+
 export const PLANS = [
   { id: 'free', tier: 'free', months: 0, price: 0 },
   { id: 'pro_monthly', tier: 'pro', months: 1, price: 99000 },
@@ -95,13 +97,13 @@ export function getPlanCards(lang) {
   });
 }
 
-// Expiry for a newly activated paid plan: `months` calendar months from `from`.
+// Expiry of a paid plan started at `from`: calendar months in Tashkent time, clamped to
+// the end of shorter months (31 Jan + 1 month = end of February). Renewals of an active
+// subscription start from its current expiry - see shared/subscriptionRenewal.js.
 export function planExpiry(planId, from = new Date()) {
   const plan = PLANS.find((p) => p.id === planId);
   if (!plan || plan.months === 0) return null;
-  const d = new Date(from.getTime());
-  d.setMonth(d.getMonth() + plan.months);
-  return d;
+  return addCalendarMonths(from, plan.months);
 }
 
 // Label for a stored subscription_tier. 'plus' is the legacy name of the same paid access.
