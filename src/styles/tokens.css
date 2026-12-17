@@ -32,4 +32,6 @@
   --color-overlay: oklch(21% 0.012 38 / 0.45);
   --shadow-pop: 0 12px 32px -12px oklch(var(--shade) / 0.35), 0 0 0 1px oklch(var(--shade) / 0.12);
   --control-h: 40px; --control-h-lg: 48px; --sidebar-w: 248px; --topbar-h: 60px; --container-app: 1200px; --measure: 68ch;
+  /* sRGB twins of the Coral tokens for the result sheet's PNG export (html2canvas 1.4 cannot parse oklch) */
+  --cert-paper: #fbf8f4; --cert-ink: #2a221d; --cert-muted: #6b625b; --cert-rule: #ddd5cc; --cert-signal: #b4553f; --cert-white: #ffffff;
 }

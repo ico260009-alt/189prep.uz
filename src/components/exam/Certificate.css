@@ -1,13 +1,12 @@
 /* Hallmark · shape: app screen · theme: Coral · result sheet: a printable page in the paper's own sRGB block · v2.0.0
  * critique: P4 H4 E4 S4 R4 V4 · weakest: S, the sheet is a fixed 1000px page scaled to fit
- * waive 48: the sheet declares its own sRGB tokens because html2canvas 1.4 cannot parse oklch() */
+ * the sheet uses the sRGB --cert-* tokens from tokens.css because html2canvas 1.4 cannot parse oklch() */
 
 .cert {
-  /* sRGB twins of the Coral tokens, for the PNG export */
-  --cert-paper: #fbf8f4; --cert-ink: #2a221d; --cert-muted: #6b625b; --cert-rule: #ddd5cc; --cert-signal: #b4553f; --cert-white: #ffffff;
   width: 1000px; height: 707px; position: relative; box-sizing: border-box; padding: 56px 72px;
   background: var(--cert-paper); color: var(--cert-ink); font-family: var(--font-display); transform-origin: top left;
 }
+.cert-frame :focus-visible { outline: 2px solid var(--color-focus); outline-offset: 2px; }
 .cert-frame { margin-top: var(--space-md); display: flex; justify-content: center; overflow: hidden; }
 .cert__border { position: absolute; inset: 24px; border: 2px solid var(--cert-ink); border-radius: 4px; pointer-events: none; }
 .cert__border::after { content: ""; position: absolute; inset: 6px; border: 1px solid var(--cert-rule); border-radius: 2px; }

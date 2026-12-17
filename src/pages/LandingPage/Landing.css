@@ -64,7 +64,8 @@
 .sheet__flag { display: inline-flex; align-items: center; gap: var(--space-2xs); }
 .sheet__submit { pointer-events: none; }
 .sheet__submit.is-pressing { box-shadow: 0 0 0 3px color-mix(in oklab, var(--color-accent) 55%, transparent); }
-.result-card, .tutor-card { position: absolute; display: flex; flex-direction: column; gap: var(--space-2xs); padding: var(--space-md); width: min(260px, 48%); opacity: 0; transform: translateY(12px); transition: opacity var(--dur-long) var(--ease-out), transform var(--dur-long) var(--ease-out); }
+.result-card, .tutor-card { position: absolute; display: flex; flex-direction: column; gap: var(--space-2xs); padding: var(--space-md); width: min(260px, 48%); transition: opacity var(--dur-long) var(--ease-out), transform var(--dur-long) var(--ease-out); }
+.js .result-card:not(.is-on), .js .tutor-card:not(.is-on) { opacity: 0; transform: translateY(12px); }
 .result-card { right: 0; top: 28%; }
 .tutor-card { right: 6%; bottom: var(--space-md); }
 .result-card.is-on, .tutor-card.is-on { opacity: 1; transform: none; }
@@ -73,7 +74,7 @@
 .desk-scene__caption { margin-top: var(--space-sm); }
 @media (max-width: 60rem) {
   .desk-scene { padding-bottom: 0; display: flex; flex-direction: column; gap: var(--space-sm); }
-  .result-card, .tutor-card { position: static; width: auto; opacity: 1; transform: none; }
+  .result-card, .tutor-card, .js .result-card:not(.is-on), .js .tutor-card:not(.is-on) { position: static; width: auto; opacity: 1; transform: none; }
 }
 @media (prefers-reduced-motion: reduce) {
   .site-bar, .result-card, .tutor-card, .l-steps li { transition: none; }

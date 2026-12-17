@@ -7,6 +7,9 @@ import 'katex/dist/katex.min.css'
 import './styles/app.css'
 import App from './App.jsx'
 
+// Styles hide reveal and drawer states only under .js, so nothing is invisible if the script fails.
+document.documentElement.classList.add('js')
+
 class ErrorBoundary extends React.Component {
   constructor(props) {
     super(props);
