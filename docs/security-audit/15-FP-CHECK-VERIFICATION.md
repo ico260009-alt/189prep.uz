@@ -1135,6 +1135,13 @@ Each item still has a hardening recommendation in [13](13-SECURITY-ROADMAP.md).
   13. applied
 - **Gates:** 1 P, **2 F**, **3 F**, **4 F**, 5 N/A, 6 P.
 - **Verdict:** **SEC-22 FALSE POSITIVE** as a vulnerability. It is kept as an open question for the owner.
+- **Information supplied (2026-12-18), verdict final:** the owner approved reading the deployment
+  configuration. The live bundle's only Supabase origin, the Vercel project and the project's own API
+  logs identify `huypttxfusayjkacsuod` as production; `fleiexbcgxrfsfyjrdbn` is a stale fallback that the
+  production build does not use. (The "0 tests / 0 questions" above came from the planner's row
+  estimates; exact counts on 2026-12-18 were 14 mock tests and 496 questions.) No attacker path exists,
+  so the gates are unchanged: **SEC-22 FALSE POSITIVE** — documentation inconsistency, resolved in
+  `docs/security-remediation/09-PRODUCTION-MIGRATION-RECORD.md` §1.
 
 ## Exploit-chain check
 
