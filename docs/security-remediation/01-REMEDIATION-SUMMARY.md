@@ -5,10 +5,11 @@ two further weaknesses. All of them are now fixed in the repository, each with r
 tests that fail on the audited code and pass on the fixed code, and an independent
 post-patch validation run with no findings and no gaps.
 
-**Production readiness: Repository fixes complete; production deployment blocked.**
-The fixes in the database (migration 008) protect users only once a person applies 008 to
-the production Supabase project, and the repository documents two different projects as
-production. Nothing was applied or deployed (rules of engagement).
+**Production readiness: database migrated and verified; server deployment pending — production not yet secured.**
+On 2026-12-18, with the owner's approval, the production project was identified
+(`huypttxfusayjkacsuod`), backed up, and migrations 007 + 008 were applied and verified there
+(09-PRODUCTION-MIGRATION-RECORD.md). The remediated server (this branch) is not deployed; nothing
+was changed on Vercel.
 
 ## What changed
 

@@ -122,6 +122,10 @@ known advisories.
 Every confirmed vulnerability (SEC-01, 01b, 02, 03, 04, 07) and the two additional
 weaknesses (SEC-13, 18) are fixed in the repository and verified by executable tests that
 fail before and pass after. The database fixes take effect only once migration 008 is
-applied to the correct production project, which is unidentified (07, B1/B2).
+applied to the correct production project.
 
-**Production readiness: Repository fixes complete; production deployment blocked.**
+**Update 2026-12-18:** the production project was identified (`huypttxfusayjkacsuod`), backed up, and
+migrations 007 + 008 were applied and verified there (09-PRODUCTION-MIGRATION-RECORD.md). The remediated
+server is not deployed yet (07, B3).
+
+**Production readiness: database migrated and verified; server deployment pending — production not yet secured.**

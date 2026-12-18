@@ -4,19 +4,19 @@
 
 | # | Risk | Why it blocks | What resolves it |
 |---|---|---|---|
-| B1 | **Production Supabase project is not identified** (SEC-22). `docs/redesign/prod-backup/README.md:3` names `huypttxfusayjkacsuod` as "the database behind https://189prep.uz"; `docs/redesign/auth-registration.md:3`, `EXECUTION_PROGRESS.md:14` and the frontend fallback `src/lib/supabase.js:3` name `fleiexbcgxrfsfyjrdbn`. | Migration 008 must not be applied to a guessed project. | The owner confirms the project from the Vercel production environment (`VITE_SUPABASE_URL`), and records it in one document. |
-| B2 | **Migration 008 is not applied anywhere.** Every database-side fix (SEC-01/01b, 03, 04, 06, 07, 08, 13, 18 in SQL, 20) protects production only after it is applied. | Until then production keeps the audited behaviour. The new server alone closes SEC-02, the API half of SEC-07/18, SEC-09/15/16/17/21, and fails closed for SEC-03. | Procedure in 04: backup → staging rehearsal → apply → deploy server. |
-| B3 | Deployment order: server before 008 → free essay grading answers 503 and custom-test results withhold all keys (safe, but a visible degradation). | Product impact. | Apply 008 first. |
-| B4 | `SUPABASE_SECRET_KEY` must be set in **every** deployed environment, previews included, or the API answers 503 by design (SEC-15). | Preview deployments without it stop working. | Check the Vercel env before deploying. |
+| B1 | ~~Production Supabase project is not identified (SEC-22).~~ **Resolved 2026-12-18:** `huypttxfusayjkacsuod` (Supabase project "test"), confirmed from the live bundle, the Vercel project and the project's own API logs (09 §1). Stale references to `fleiexbcgxrfsfyjrdbn` remain in `src/lib/supabase.js:3` (fallback, unused while the env var is set), `docs/redesign/auth-registration.md:3`, `EXECUTION_PROGRESS.md:14`. | — | Optionally remove the stale fallback/docs in a separate change. |
+| B2 | ~~Migration 008 is not applied anywhere.~~ **Resolved 2026-12-18:** 007 (prerequisite) and 008 applied to production after a verified backup; schema verified byte-exact, no row changed (09). | — | — |
+| B3 | **The remediated server is not deployed.** Production runs `main` @ `73a26fe`. Until this branch is merged and deployed: SEC-02, the API half of SEC-07/18, the server side of SEC-03 and SEC-04, SEC-09/15/16/17/21 and the custom-test seal in submit-exam (SEC-01) stay open; a sealed key or a suspended account makes the live check-answer return 500 instead of 403. | Production is not secured until this is done. | Review and merge the PR, let Vercel deploy `main`, then verify on production (09 §5 lists what to watch). The order is now correct (database first). |
+| B4 | `SUPABASE_SECRET_KEY` must be set in every deployed environment or the API answers 503 by design (SEC-15). | — | **Checked 2026-12-18:** set for production and preview in Vercel. |
 
 ## Production configuration (not in the repository)
 
 | Setting | Finding |
 |---|---|
 | Supabase Auth "Confirm email" ON | SEC-04: with it OFF, a squatter could confirm-less sign up with a reserved address before the real Telegram user; the server never deletes a confirmed account (by design), so that victim would get 409 until an admin removes the squat. |
-| Leaked-password protection ON | SEC-05 |
-| `REDIS_URL` set | SEC-10: shared rate limits across instances (a warning is logged without it) |
-| `TURNSTILE_SECRET_KEY` set | registration CAPTCHA (existing control) |
+| Leaked-password protection ON | SEC-05. **Still disabled (Supabase advisor, 2026-12-18).** |
+| `REDIS_URL` set | SEC-10: shared rate limits across instances (a warning is logged without it). **Not set in Vercel (checked 2026-12-18).** |
+| `TURNSTILE_SECRET_KEY` / `VITE_TURNSTILE_SITE_KEY` or Supabase Auth CAPTCHA | registration CAPTCHA (existing control). **Neither Turnstile variable is set in Vercel (checked 2026-12-18)**, so the widget is not rendered; protection then depends on Supabase Auth → Bot and Abuse Protection → CAPTCHA, which could not be inspected. |
 | Observe the CSP Report-Only header, then enforce it | SEC-11 (Telegram widget could not be loaded from the sandbox) |
 
 ## Residual risks accepted or deferred
@@ -40,6 +40,8 @@
 
 ## What local tests cannot show
 
-Local tests prove the code and the SQL. They do not prove production is secure: the
-production project, its applied migrations, its Auth settings and its environment variables
-were not inspected or changed (rules of engagement).
+Local tests prove the code and the SQL. On 2026-12-18 the production database was identified,
+backed up and migrated (007 + 008) with the owner's approval, and verified (09). The production
+server, its Auth settings ("Confirm email", CAPTCHA) and the live behaviour after deployment
+have not been verified: production is not secured until the remediated server is deployed and
+checked.
