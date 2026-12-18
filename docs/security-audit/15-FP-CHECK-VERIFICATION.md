@@ -238,11 +238,14 @@ All six gates pass (see the matrix).
   - a check that `pageBase64`/`imageBase64` is present.
 - No role check exists in `server.js`. The undeployed edge-function twin does check admin, which documents the intent.
 - Environment: Vercel's 4.5 MB body cap limits the image size but does not block the call.
+- API contract: `authMiddleware` only verifies the JWT and sets `req.user`. It makes no role decision, so a role check would have to be in the route.
+- Cross-references: a variant search of the Express routes found no other admin-only route served without a role check. The other admin writes go through PostgREST, where `is_admin()` RLS applies. `/parse-pdf` is not routed on Vercel (SEC-17).
 
 **2. Exploitability.**
 - The attacker controls the image body.
 - Bounds: N/A. The rate limit caps volume per account, but accounts are free (Telegram accounts are pre-confirmed).
 - Race: N/A.
+- Adversarial: "the endpoints are hidden in the admin UI" fails, because the attacker calls the API directly. "The edge function checks admin" fails, because that function is not deployed; Express is the live path. "`aiLimiter` stops abuse" fails, because it limits rate per account, not who may call.
 
 **3. Impact.**
 - This is a **privilege escalation** to an admin-only capability, with real cost: platform-paid Gemini calls and quota exhaustion that denies the admin import.
@@ -257,6 +260,7 @@ All six gates pass (see the matrix).
   ```
 - **Executable:** a non-admin gets **200 from both endpoints, with 2 Gemini calls** (stubbed provider).
 - **Negative:** an anonymous caller gets 401 with 0 Gemini calls.
+- **Verification:** the tests pass. They show attacker control (the request body), the trigger (a non-admin JWT) and the impact (paid Gemini calls). The negative test shows the only precondition: a valid account.
 
 **5. Devil's advocate.**
 1. Validation chain traced: only auth and the limiter.
@@ -273,7 +277,9 @@ All six gates pass (see the matrix).
 12. The role check is primary, not defense-in-depth.
 13. Applied fully.
 
-**Verdict:** all gates pass. **BUG SEC-02 TRUE POSITIVE** — no admin check on the Gemini import endpoints.
+**Gates:** 1 Process P, 2 Reachability P, 3 Real impact P, 4 PoC validation P, 5 Math bounds N/A, 6 Environment P.
+
+**Verdict:** **BUG SEC-02 TRUE POSITIVE** — no admin check on the Gemini import endpoints.
 
 ## SEC-03 — TRUE POSITIVE (standard)
 
@@ -285,11 +291,15 @@ All six gates pass (see the matrix).
 - Browser → Express (service role) → Groq.
 - Validation: session ownership; an essay question must be present; the `essay_graded_at` claim is atomic per session.
 - No per-user quota exists in SQL or Express.
+- API contract: `authorizeEssayGrading` (`server.js:1259-1291`) promises one grading per *session*, enforced by an atomic `essay_graded_at` claim. It makes no promise per user.
+- Environment: `aiLimiter` (30 per 15 min, per user, per instance) is the only other limit. Vercel adds nothing.
+- Cross-references: the only caller is `/api/grade-essay`. The existing tests (`server.test.js:181`, `:225-230`) cover the paid page and the one-per-session rule, not repeated sessions.
 
 **2. Exploitability.**
 - The attacker controls the essay text and session creation.
 - Bounds: a free user gets 1 grading per session and S sessions are unbounded, so gradings = S (bounded only by the per-instance `aiLimiter`, 30 per 15 min).
 - Race: N/A.
+- Adversarial: "one grading per session is intended" is true, but that design never contemplated unlimited sessions; the paid page refusal (`:181`) shows free users are not meant to have the feature. "`aiLimiter` bounds it" holds only per 15 min, and new accounts are free.
 
 **3. Impact.**
 - **Privilege escalation** to a paid feature, plus Groq cost.
@@ -308,6 +318,7 @@ All six gates pass (see the matrix).
 - **Negatives:**
   - the same session graded twice returns 403;
   - a free user with no session gets 403.
+- **Verification:** the tests pass. They show attacker control (session count and essay text), the trigger, and the impact (10 paid gradings). The negatives show the per-session claim works as designed, so the gap is its granularity.
 
 **5. Devil's advocate.**
 1. Validation chain traced.
@@ -323,6 +334,8 @@ All six gates pass (see the matrix).
 11. Real: a paid feature for free.
 12. Primary control.
 13. Applied fully.
+
+**Gates:** 1 Process P, 2 Reachability P, 3 Real impact P, 4 PoC validation P, 5 Math bounds P (gradings = S, unbounded in S), 6 Environment P.
 
 **Verdict:** **BUG SEC-03 TRUE POSITIVE** — unlimited free AI essay grading through per-session claims.
 
@@ -341,11 +354,17 @@ All six gates pass (see the matrix).
 - Victim: `/api/auth/telegram` → `admin.createUser` → the same trigger hits the unique conflict → 500 (`server.js:370-374`).
 - `removeUnconfirmedSquatter` searches by e-mail (`server.js:279-293`), so it never finds the squatter.
 - Environment: "Confirm email" does not matter, because the profile row is inserted at sign-up whether or not the address is confirmed.
+- API contract: Supabase's public `signUp` accepts arbitrary `options.data`, and it lands in `raw_user_meta_data`, which the trigger trusts.
+- Cross-references:
+  - `handle_new_user` is the only writer of `telegram_id` at sign-up.
+  - `removeUnconfirmedSquatter` is the only recovery path, and it misses this case.
+  - On the observed project, 007 is not applied (SEC-22), so the wider 001 rule may be the live one.
 
 **2. Exploitability.**
 - The attacker controls the metadata fully.
 - Bounds: 007's text regex `^[0-9]{1,15}$` accepts `0123`, and `::bigint` gives `123`. Proven by execution.
 - Race: N/A (the attacker must simply sign up first).
+- Adversarial: "007 validates the format" fails, because the leading-zero form passes and casts to the same number. "The squatter cleanup removes it" fails, because the lookup is by e-mail. "The victim can retry" fails, because every retry hits the same constraint.
 
 **3. Impact.**
 - **Targeted, permanent denial of sign-in** for the victim's main login method. It is not reclaimable without manual DB intervention, which meets the DoS-class criteria (permanent, not self-recovering).
@@ -361,8 +380,9 @@ All six gates pass (see the matrix).
   victim (Telegram id 123): POST /api/auth/telegram (valid signature)
             -> admin.createUser(tg_123@t.me) -> trigger -> UNIQUE(telegram_id) violation -> 500, every time
   ```
-- **Executable:** a squatter `tg_0123@t.me` gets `telegram_id = 123`; the real `tg_123@t.me` then fails with `duplicate key value violates unique constraint "profiles_telegram_id_key"`.
+- **Executable** (`audit-poc.test.mjs`, test `A1 (007)`): a squatter `tg_0123@t.me` gets `telegram_id = 123`; the real `tg_123@t.me` then fails with `duplicate key value violates unique constraint "profiles_telegram_id_key"`.
 - **Negative:** an unrelated id (456) signs up normally.
+- **Verification:** the tests pass. They show attacker control (sign-up metadata), the trigger (the victim's sign-in) and the impact (a unique-constraint failure on every attempt). The negative shows the precondition: the attacker must claim the id first.
 
 **5. Devil's advocate.**
 1. Traced from trigger to route.
@@ -379,6 +399,8 @@ All six gates pass (see the matrix).
 12. Primary control.
 13. Applied fully.
 
+**Gates:** 1 Process P, 2 Reachability P, 3 Real impact P, 4 PoC validation P, 5 Math bounds P (`0123` → 123 proven), 6 Environment P.
+
 **Verdict:** **BUG SEC-04 TRUE POSITIVE** — Telegram identity squatting locks the victim out of Telegram sign-in.
 
 ## SEC-07 — TRUE POSITIVE (standard)
@@ -391,15 +413,21 @@ All six gates pass (see the matrix).
 - It is not checked in `authMiddleware`, `get-exam-questions`, `submit-exam`, `start-practice`, `check-answer`, `grade-answer`, or the practice RPCs.
 - **Class:** access control (revocation not enforced).
 
-**1. Data flow.** Browser → Express → service role. Suspension is checked per route, so the routes that omit it are open.
+**1. Data flow.**
+- Trust boundary: browser → Express → service role. Suspension is checked per route, so the routes that omit it are open.
+- API contract: `authMiddleware` checks only the JWT. Supabase Auth does not know about `is_suspended`, so tokens and refresh tokens stay valid.
+- Environment: no Vercel or Supabase setting adds a suspension check.
+- Cross-references: the routes listed in Step 0 and the practice RPCs (`003:206-236`, `001:636-703`), which run as the user with no suspension check.
 
 **2. Exploitability.**
 - Attacker: a suspended user with a valid JWT. Supabase sessions stay valid after suspension because suspension is an app-level flag.
 - Bounds: N/A. Race: N/A.
+- Adversarial: "the JWT expires" fails, because the refresh token renews it and suspension does not revoke it. "Start-exam is blocked" holds only for new exams; an exam already in progress continues.
 
 **3. Impact.**
 - After an admin revokes access, the user still loads and submits exams and uses practice and free grading. This is **retained privilege after revocation**: an authorization failure, not robustness.
 - Severity is Low, because suspension blocks new exams and the user can only act on their own data.
+- Primary vs defense-in-depth: suspension is the **primary** moderation control, and it is not enforced on these routes.
 
 **4. PoC** (`api-poc.test.mjs`):
 - **Pseudocode:**
@@ -411,6 +439,7 @@ All six gates pass (see the matrix).
   ```
 - **Executable:** with an in-progress session, a suspended user gets `get-exam-questions` **200** and `submit-exam` **200** (score recorded).
 - **Negative:** the suspended user's `start-exam` returns **403**, while the active control user gets 200.
+- **Verification:** the tests pass. They show the precondition (a valid token after suspension) and the impact (exam loaded and submitted). The negative shows the one route that does check.
 
 **5. Devil's advocate.**
 1. Traced per route.
@@ -426,6 +455,8 @@ All six gates pass (see the matrix).
 11. Real but limited.
 12. Suspension is the primary moderation control.
 13. Applied fully.
+
+**Gates:** 1 Process P, 2 Reachability P, 3 Real impact P, 4 PoC validation P, 5 Math bounds N/A, 6 Environment P.
 
 **Verdict:** **BUG SEC-07 TRUE POSITIVE** — suspension is not enforced on most routes.
 
@@ -467,7 +498,7 @@ Each item still has a hardening recommendation in [13](13-SECURITY-ROADMAP.md).
 - **Phase 2.**
   - **Control:** the attacker chooses the credentials tried. **Bounds:** N/A. **Race:** N/A.
   - **Adversarial:** this needs a victim who reused a breached password *and* a successful guess within GoTrue's rate limits. The setting reduces this risk but does not create it.
-- **Phase 3.** Credential stuffing is a real class of attack, but this setting is **defense-in-depth**. The primary controls are intact: password rules, GoTrue rate limits, and Telegram as the main login.
+- **Phase 3 (real impact vs operational robustness).** Credential stuffing is a real class of attack, but this setting is **defense-in-depth**. The primary controls are intact: password rules, GoTrue rate limits, and Telegram as the main login.
 - **Phase 4.**
   - **Pseudocode:** `for (email, pw) in breach_list: POST /auth/v1/token?grant_type=password {email, pw}` → succeeds only where a user reused `pw`.
   - **Executable: skipped, with justification.** The only place to test this is the live Supabase Auth of the production project. Signing up or brute-forcing there is forbidden (rules of engagement: no real-user data, no active testing of production), and the local stub has no GoTrue. The evidence is the advisor output (read-only).
@@ -506,7 +537,8 @@ Each item still has a hardening recommendation in [13](13-SECURITY-ROADMAP.md).
   - **Environment:** RLS does not apply inside definer functions; the checks above are the controls.
   - **Cross-references:** the advisor list was compared with the migrations.
 - **Phase 2.** Attacker control: function arguments. Bounds: N/A. Race: N/A. Adversarial: "anon reaches privileged code" is true, but every function body refuses to act or returns only public data.
-- **Phase 3.** No information disclosure or privilege escalation. A hardening gap (least privilege).
+- **Phase 3 (real impact vs operational robustness).** No information disclosure or privilege escalation. A hardening gap (least privilege).
+  - **Primary vs defense-in-depth:** the checks inside each function are the primary control and hold. Revoking EXECUTE from anon would be defense-in-depth.
 - **Phase 4.**
   - **Pseudocode:** `anon: POST /rest/v1/rpc/<fn>` for each listed function → observe the result.
   - **Executable attempt** (`db-poc2.test.mjs`, with EXECUTE granted to anon as hosted Supabase does):
@@ -544,7 +576,8 @@ Each item still has a hardening recommendation in [13](13-SECURITY-ROADMAP.md).
   - **Environment:** RLS confines the update to the user's own rows.
   - **Cross-references:** notifications are only displayed back to the same user (`AdminNotifications.jsx` creates them; the user views their own).
 - **Phase 2.** The attacker controls the new text of their own rows only. Bounds: N/A. Race: N/A. Adversarial: there is no cross-user effect.
-- **Phase 3.** Self-only. It could be used to fake an "admin message" in a screenshot, which is social, not technical.
+- **Phase 3 (real impact vs operational robustness).** Self-only. It could be used to fake an "admin message" in a screenshot, which is social, not technical.
+  - **Primary vs defense-in-depth:** RLS row ownership is the primary control and holds. A column restriction would be defense-in-depth.
 - **Phase 4.**
   - **Pseudocode:** `PATCH /rest/v1/notifications?user_id=eq.<me> {title:"forged"}` → 204.
   - **Executable** (`audit-poc.test.mjs`): the owner's update succeeded and `title = 'forged'`.
@@ -578,7 +611,8 @@ Each item still has a hardening recommendation in [13](13-SECURITY-ROADMAP.md).
   - **Environment:** the Vercel invocation cost per call; no limiter.
   - **Cross-references:** there is no other writer of `client_auth`.
 - **Phase 2.** The attacker controls only the timing of calls. Bounds: rows grow linearly with calls (one row per call). Race: N/A. Adversarial: the attacker cannot write rows for other users.
-- **Phase 3.** Forged entries affect only the caller's own history. Flooding is an operational cost: storage and noise.
+- **Phase 3 (real impact vs operational robustness).** Forged entries affect only the caller's own history. Flooding is an operational cost: storage and noise.
+  - **Primary vs defense-in-depth:** authentication on the endpoint is the primary control and holds. Throttling is defense-in-depth.
 - **Phase 4.**
   - **Pseudocode:** `loop: POST /api/auth/log (my JWT)` → +1 row each.
   - **Executable** (`api-poc.test.mjs`): 150 of 150 calls were accepted and 150 rows written.
@@ -617,7 +651,8 @@ Each item still has a hardening recommendation in [13](13-SECURITY-ROADMAP.md).
   - **Control:** the attacker controls the request timing; the IP comes via `X-Forwarded-For`, trusted for one hop.
   - **Bounds:** with k instances, the effective limit is k × the configured limit (k unknown).
   - **Race:** the cold-start window lasts until the first refresh resolves.
-- **Phase 3.**
+  - **Adversarial:** an attacker cannot choose which instance serves them or force a cold start. The gap is opportunistic, and the blacklist was never the control that keeps an IP out of data it may not read.
+- **Phase 3 (real impact vs operational robustness).**
   - The blacklist and limits are **defense-in-depth**; authentication and authorization are primary.
   - The real effect is that admins may believe an IP is blocked when it is not, which widens SEC-02 and SEC-03 cost abuse.
 - **Phase 4.**
@@ -654,7 +689,8 @@ Each item still has a hardening recommendation in [13](13-SECURITY-ROADMAP.md).
   - **Environment:** a CSP is present, but weak.
   - **Cross-references:** there is no other `dangerouslySetInnerHTML` with unescaped input.
 - **Phase 2.** The attacker can control text (admins author questions; users author essays and names). Bounds: N/A. Race: N/A. Adversarial: the payloads tried below are neutralised.
-- **Phase 3.** Without an injection sink, the CSP setting is **defense-in-depth**.
+- **Phase 3 (real impact vs operational robustness).** Without an injection sink, the CSP setting is **defense-in-depth**.
+  - **Primary vs defense-in-depth:** output escaping (`escapeHtml`, KaTeX `trust:false`) is the primary control and holds. The CSP is the defense-in-depth backstop.
 - **Phase 4.**
   - **Pseudocode:** render `\href{javascript:alert(1)}{x}` or `<img src=x onerror=…>` through MathText → look for live markup.
   - **Executable attempt** (`unit-poc.test.mjs`): all four payloads came out **escaped or inert**, for example `&lt;img src=x onerror=alert(1)&gt;`.
@@ -686,8 +722,11 @@ Each item still has a hardening recommendation in [13](13-SECURITY-ROADMAP.md).
   - **Data flow:** the same as SEC-11.
   - **Contract:** the advisory requires a prior prototype-pollution primitive.
   - **Cross-references:** the client code was searched for deep-merge or `__proto__` handling of untrusted JSON; none was found.
+  - **Environment:** the CSP allows `'unsafe-inline'` (SEC-11), so it would not stop a `javascript:` link. No environmental control helps here.
 - **Phase 2.** The attacker controls the math text, but not `Object.prototype`. Bounds: N/A. Race: N/A.
-- **Phase 3.** XSS would be real impact, but only with a second, absent bug.
+  - **Adversarial:** "API JSON could pollute the prototype" fails, because `JSON.parse` creates an own `__proto__` property and does not touch `Object.prototype`. No merge utility copies untrusted keys.
+- **Phase 3 (real impact vs operational robustness).** XSS would be real impact, but only with a second, absent bug.
+  - **Primary vs defense-in-depth:** KaTeX's `trust:false` default is the primary control and holds without pollution.
 - **Phase 4.**
   - **Pseudocode:** `Object.prototype.trust = true` (needs another bug) → `katex.renderToString("\\href{javascript:…}{x}")` → live `javascript:` link.
   - **Executable** (`unit-poc.test.mjs`): with pollution simulated, it is **unsafe** (the advisory is reproduced). Without it, it is **safe**.
@@ -695,7 +734,7 @@ Each item still has a hardening recommendation in [13](13-SECURITY-ROADMAP.md).
   - **Verification:** the precondition is decisive.
 - **Phase 5.**
   1. traced
-  2. —
+  2. `trust:false` is a real defence, not a gap
   3. **no pollution source**
   4. external text
   5. N/A
@@ -705,7 +744,7 @@ Each item still has a hardening recommendation in [13](13-SECURITY-ROADMAP.md).
   9. executed
   10. N/A
   11. conditional
-  12. —
+  12. `trust:false` is primary and holds
   13. applied
 - **Gates:** 1 P, **2 F**, **3 F**, **4 F** (impact only with the simulated precondition), 5 N/A, 6 P.
 - **Verdict:** **SEC-12 FALSE POSITIVE** — not exploitable without a second bug. Upgrade anyway.
@@ -719,10 +758,14 @@ Each item still has a hardening recommendation in [13](13-SECURITY-ROADMAP.md).
   - **Data flow:** user → `check_practice_answer`: it reads the `session_questions` row, checks `attempt_count < 3`, then updates.
   - **Contract:** Postgres READ COMMITTED; the UPDATE waits for and then re-reads the locked row.
   - **Cross-references:** there is a single caller.
+  - **Environment:** `strictLimiter` (per user) limits the rate but does not serialise calls, and direct PostgREST calls bypass it.
 - **Phase 2.**
   - **Control:** the attacker controls request timing.
+  - **Bounds:** each concurrent call that reads the row before the other commits adds one attempt over the cap. 4 > 3 was shown.
+  - **Adversarial:** even unlimited attempts reveal nothing new, because attempt 1 already returns the key.
   - **Race feasibility:** proven. Transaction B reads the committed count (2) while transaction A holds the row after its own increment; B passes the check, waits, then increments after A commits.
-- **Phase 3.** The extra attempts give nothing: the key is already returned on attempt 1 (SEC-01).
+- **Phase 3 (real impact vs operational robustness).** The extra attempts give nothing: the key is already returned on attempt 1 (SEC-01).
+  - **Primary vs defense-in-depth:** the attempt cap is a secondary control against guessing. The primary control, withholding the key, is SEC-01.
 - **Phase 4.**
   - **Pseudocode:** A: `BEGIN; check(); sleep; COMMIT` ∥ B: `check()` → `attempt_count = 4`.
   - **Executable** (`db-poc2.test.mjs`, two concurrent connections): the final `attempt_count` was **4**.
@@ -756,7 +799,10 @@ Each item still has a hardening recommendation in [13](13-SECURITY-ROADMAP.md).
   - **Environment:** forced RLS is enabled on all current tables.
   - **Cross-references:** `list_tables` shows RLS enabled on all 16 tables.
 - **Phase 2.** It needs a future migration that forgets RLS; there is no attacker control today.
-- **Phase 3.** Latent; no current impact.
+  - Bounds: N/A. Race: N/A.
+  - **Adversarial:** an attacker cannot create tables, because DDL needs the postgres or service role.
+- **Phase 3 (real impact vs operational robustness).** Latent; no current impact.
+  - **Primary vs defense-in-depth:** forced RLS on each table is the primary control and holds. Narrower default privileges would be defense-in-depth.
 - **Phase 4.**
   - **Pseudocode:** `CREATE TABLE public.x(...)` without RLS → anon `SELECT`/`INSERT` succeed.
   - **Executable** (`db-poc2.test.mjs`): a new table without RLS was readable and writable by anon.
@@ -790,7 +836,10 @@ Each item still has a hardening recommendation in [13](13-SECURITY-ROADMAP.md).
   - **Environment:** whether the key is set in Vercel production is unknown.
   - **Cross-references:** the Telegram route guards itself (`server.js:319`); `requirePaidSubscription` returns 403.
 - **Phase 2.** Not attacker-controlled: it requires an operator misconfiguration.
-- **Phase 3.** Under misconfiguration, defense-in-depth controls (blacklist, logs) stop working, and paid routes fail closed.
+  - Bounds: N/A. Race: N/A.
+  - **Adversarial:** an attacker cannot unset the variable without Vercel access, which would already be a full compromise.
+- **Phase 3 (real impact vs operational robustness).** Under misconfiguration, defense-in-depth controls (blacklist, logs) stop working, and paid routes fail closed.
+  - **Primary vs defense-in-depth:** the primary controls (JWT authentication, entitlements, RLS) fail closed. Only defense-in-depth controls fail open.
 - **Phase 4.**
   - **Pseudocode:** deploy without the secret → server up → blacklist query denied by RLS → empty set → nothing blocked.
   - **Executable** (`api-poc-misconfig.test.mjs`): with the key unset, the server starts and serves `/api/health` with no start-up guard.
@@ -821,8 +870,11 @@ Each item still has a hardening recommendation in [13](13-SECURITY-ROADMAP.md).
   - **Data flow:** anonymous GET → publishable client → `dbError` in JSON.
   - **Contract:** the supabase-js message for network failures is a generic `TypeError: fetch failed`; PostgREST errors are short codes and messages.
   - **Cross-references:** this is the only route that returns client error text.
+  - **Environment:** served publicly on Vercel with no authentication.
 - **Phase 2.** The attacker cannot influence the error content. Bounds: N/A. Race: N/A.
-- **Phase 3.** The disclosed text tells an attacker the database is unreachable, which is already implied by the 503.
+  - **Adversarial:** the query is fixed (`mock_tests`, `head: true`, `server.js:238`) and takes no input, so the error text cannot be steered to reveal SQL or data.
+- **Phase 3 (real impact vs operational robustness).** The disclosed text tells an attacker the database is unreachable, which is already implied by the 503.
+  - **Primary vs defense-in-depth:** no control is at stake. The information is not sensitive.
 - **Phase 4.**
   - **Pseudocode:** DB down → `GET /api/health` → `{dbError: "<client message>"}`.
   - **Executable** (`api-poc-misconfig.test.mjs`): returned `503 {"dbError":"TypeError: fetch failed"}`.
@@ -840,7 +892,7 @@ Each item still has a hardening recommendation in [13](13-SECURITY-ROADMAP.md).
   9. executed
   10. N/A
   11. **negligible**
-  12. —
+  12. N/A: no control at stake
   13. applied
 - **Gates:** 1 P, 2 P, **3 F**, 4 P, 5 N/A, 6 P.
 - **Verdict:** **SEC-16 FALSE POSITIVE** — negligible information.
@@ -854,8 +906,11 @@ Each item still has a hardening recommendation in [13](13-SECURITY-ROADMAP.md).
   - **Data flow:** server → Google over HTTPS. The URL is encrypted in transit but may be logged by intermediaries or error handlers.
   - **Environment:** `/parse-pdf` is not routed on Vercel (`vercel.json:8-17`); `/api/detect-boxes` uses a header.
   - **Cross-references:** this is the only key-in-URL use.
+  - **Contract:** the Gemini API accepts the key either in the `x-goog-api-key` header or in the `key` query parameter.
 - **Phase 2.** The attacker would need read access to server, proxy or Google-side logs. Bounds: N/A. Race: N/A.
-- **Phase 3.** No exposure without log access, and the route is dead in production.
+  - **Adversarial:** the URL is never sent to the browser; the request is server-to-Google. An attacker with log access already has more than this.
+- **Phase 3 (real impact vs operational robustness).** No exposure without log access, and the route is dead in production.
+  - **Primary vs defense-in-depth:** keeping the key in server environment variables is the primary control and holds. Keeping it out of URLs is defense-in-depth hygiene.
 - **Phase 4.**
   - **Pseudocode:** a call to `/parse-pdf` puts the full URL, including `key=`, into any log that records URLs.
   - **Executable** (`api-poc-prod.test.mjs`, fetch intercepted, nothing sent): the captured Gemini URL contains `?key=` (value redacted in output).
@@ -889,10 +944,15 @@ Each item still has a hardening recommendation in [13](13-SECURITY-ROADMAP.md).
   - **Data flow:** request → Express → RPC.
   - **Contract:** `generate_random_practice_session` **rejects `p_limit` > 200** (`003:175-177`), so claim (a) is wrong.
   - `/api/check-answer` maps known RPC messages to 403/404/429 and everything else to a generic 500 (`server.js:1170-1183`).
+  - **Environment:** `strictLimiter` applies to `check-answer`; Express caps the retry path at 200 ids.
+  - **Cross-references:** `check-answer` is the only route with the null path; the random path of `start-practice` calls the capped RPC.
 - **Phase 2.** The attacker controls the inputs.
+  - **Race:** N/A.
+  - **Adversarial:** "a huge `p_limit` exhausts the database" fails, because it is rejected. "The 500 leaks a stack" fails, because the body is generic.
   - **Bounds:** (a) is bounded at 200 (**math refutes the claim**).
   - **(b):** a null answer → `null.toString()` throws → it is caught.
-- **Phase 3.** (b) is operational robustness: a generic 500 with no detail.
+- **Phase 3 (real impact vs operational robustness).** (b) is operational robustness: a generic 500 with no detail.
+  - **Primary vs defense-in-depth:** the SQL bound is the primary control and holds. Express-level validation would be defense-in-depth.
 - **Phase 4.**
   - **Pseudocode:** `generate_random_practice_session(…, 1000000)`; `POST /api/check-answer {userAnswer:null}`.
   - **Executable** (`db-poc2`, `api-poc-prod`):
@@ -912,7 +972,7 @@ Each item still has a hardening recommendation in [13](13-SECURITY-ROADMAP.md).
   9. executed
   10. N/A
   11. operational
-  12. —
+  12. SQL bound is primary
   13. applied
 - **Gates:** 1 P, 2 P, **3 F**, **4 F**, **5 F** (for (a)), 6 P.
 - **Verdict:** **SEC-18 FALSE POSITIVE** — (a) refuted; (b) is robustness only. [04](04-SECURITY-FINDINGS.md) has been corrected.
@@ -928,13 +988,17 @@ Each item still has a hardening recommendation in [13](13-SECURITY-ROADMAP.md).
   - **Data flow:** for (a), secret → HMAC → GoTrue password grant. For (b), payload → HMAC check → session.
   - **Contract:** Telegram login payloads carry no nonce; replay protection is the relying party's job.
   - **Environment:** HTTPS protects payloads in transit.
+  - **Cross-references:** `verifyTelegramPayload` is the only verifier. The derived password is used only in `/api/auth/telegram`.
 - **Phase 2.**
+  - **Bounds:** the replay window is 24 h (`lib/telegramAuth.js:44-46`). **Race:** N/A.
+  - **Adversarial:** a replay cannot be forged, because the payload is signed with the bot token, which the attacker lacks.
   - (a) needs the service key, which already grants full DB and auth admin rights.
   - (b) needs a captured payload, for example from the victim's device or a log.
-- **Phase 3.**
+- **Phase 3 (real impact vs operational robustness).**
   - (a) adds no capability beyond the service key itself.
   - (b) needs a prior compromise of the payload.
   - Both are design weaknesses: rotation fragility and the replay window.
+  - **Primary vs defense-in-depth:** secrecy of the service key and HMAC verification are the primary controls and hold. A nonce and a shorter window would be defense-in-depth.
 - **Phase 4.**
   - **Pseudocode:**
     - (a) `pw = HMAC(secret, id); POST /auth/v1/token {email: tg_<id>@t.me, pw}`;
@@ -969,8 +1033,11 @@ Each item still has a hardening recommendation in [13](13-SECURITY-ROADMAP.md).
   - **Data flow:** admin → PostgREST UPDATE → RLS `is_admin()`.
   - **Contract:** the trigger exists on `mock_tests` only.
   - **Cross-references:** `ProfileView.jsx:109-124` and `AdminUsers.jsx` update `profiles` directly; `admin_renew_subscription` writes its own ledger.
+  - **Environment:** no Supabase-side audit (for example `pgaudit`) is configured in the migrations.
 - **Phase 2.** Only admins can act (trusted role). Bounds: N/A. Race: N/A.
-- **Phase 3.** It is a missing detective control for a trusted role, not a privilege gain.
+  - **Adversarial:** a non-admin cannot use the gap, because RLS `is_admin()` blocks the update before any audit question arises.
+- **Phase 3 (real impact vs operational robustness).** It is a missing detective control for a trusted role, not a privilege gain.
+  - **Primary vs defense-in-depth:** RLS is the primary control and holds. Audit logging is a detective, defense-in-depth control.
 - **Phase 4.**
   - **Pseudocode:** admin `PATCH /profiles?id=eq.X {role:'admin', subscription_tier:'pro'}` → the audit count is unchanged.
   - **Executable** (`db-poc2.test.mjs`): audit rows before and after the profile change were 1 → 1.
@@ -1002,8 +1069,11 @@ Each item still has a hardening recommendation in [13](13-SECURITY-ROADMAP.md).
   - **Data flow:** browser on a hostile origin → API.
   - **Contract:** auth is a Bearer header from localStorage. No cookies are used and `credentials` is not enabled, so a hostile page cannot attach the victim's token.
   - **Environment:** the production mode setting on Vercel is unknown, but likely set.
+  - **Cross-references:** this is the only CORS configuration in `server.js` (`:97-100`); `vercel.json` adds no CORS headers.
 - **Phase 2.** The attacker controls the Origin, but not the victim's token. Bounds: N/A. Race: N/A.
-- **Phase 3.** Without credentials there is no cross-origin action as the victim. Only public responses could be read.
+- **Phase 2 (adversarial).** "A hostile page reads the token" fails, because localStorage is per origin.
+- **Phase 3 (real impact vs operational robustness).** Without credentials there is no cross-origin action as the victim. Only public responses could be read.
+  - **Primary vs defense-in-depth:** Bearer-token authentication is the primary control and holds. Origin restriction is defense-in-depth.
 - **Phase 4.**
   - **Pseudocode:** `fetch(api, {headers: {Origin: evil}})` → the ACAO header is reflected, but there is no token to send.
   - **Executable** (`api-poc-misconfig.test.mjs`): ACAO = `https://evil.example`, and ACAC is **absent**.
@@ -1032,25 +1102,31 @@ Each item still has a hardening recommendation in [13](13-SECURITY-ROADMAP.md).
   - **Claim:** the documentation names two different production Supabase projects (`prod-backup/README.md:3` vs `auth-registration.md:3`, `EXECUTION_PROGRESS.md:14` and `src/lib/supabase.js:3`).
   - The readable project has 0 tests and 0 questions; migration 007 is unapplied; there is no CI.
   - **Class:** governance / inventory.
-- **Phase 1.** The sources are documentation and metadata. There is no data flow from an attacker.
+- **Phase 1.**
+  - **Trust boundaries:** none crossed. The sources are documentation and metadata, with no data flow from an attacker.
+  - **Contract:** `src/lib/supabase.js:3` uses the literal project URL only when `VITE_SUPABASE_URL` is unset at build time.
+  - **Environment:** the deployed value of that variable is unknown; reading Vercel environment variables is outside the rules of engagement.
+  - **Cross-references:** `prod-backup/README.md:3`, `auth-registration.md:3`, `EXECUTION_PROGRESS.md:14`.
 - **Phase 2.** No attacker control. Bounds: N/A. Race: N/A.
-- **Phase 3.** No direct impact. It creates uncertainty about where SEC-01/04 are live, and a risk of misapplied migrations.
+  - **Adversarial:** the ambiguity cannot be exploited by itself; it only affects where SEC-01 and SEC-04 apply, which is covered under those findings.
+- **Phase 3 (real impact vs operational robustness).** No direct impact. It creates uncertainty about where SEC-01/04 are live, and a risk of misapplied migrations.
+  - **Primary vs defense-in-depth:** N/A; no security control is involved.
 - **Phase 4.**
   - **Pseudocode:** N/A (no attack); compare the documented project ids with the observed metadata.
   - **Evidence:**
     - `list_tables` on `huypttxfusayjkacsuod`: `mock_tests` 0, `questions` 0;
     - the frontend fallback names `fleiexbcgxrfsfyjrdbn`.
-  - **Executable: not applicable,** as there is no exploit.
+  - **Executable: skipped, with justification.** There is no exploit to run. Settling the question would need the deployed Vercel environment variables, which the rules forbid reading.
   - **Negative:** the migration list of the observed project (003–006) does match the README's record for that project.
   - **Verification:** the inconsistency is confirmed.
 - **Phase 5.**
   1. traced across documents
-  2. —
+  2. no defensive pattern involved
   3. **no attack path**
   4. internal documentation
   5. N/A
   6. N/A
-  7. —
+  7. Vite build-time fallback contract
   8. internal
   9. evidence-based
   10. N/A
