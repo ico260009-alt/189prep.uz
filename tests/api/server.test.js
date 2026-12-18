@@ -51,6 +51,38 @@ function resetTables() {
   aiCalls.length = 0;
   groqMode = 'ok';
   fake.rpc.finalize_exam_submission = finalizeRpc;
+  fake.tables.free_essay_gradings = [];
+  fake.rpc.claim_free_essay_grading = claimEssayRpc;
+  fake.rpc.complete_free_essay_grading = completeEssayRpc;
+  fake.rpc.release_free_essay_grading = releaseEssayRpc;
+  fake.rpc.answer_key_locked_tests = () => [];
+}
+
+// Mirror supabase/migrations/008 section 6 (the real functions, including their
+// concurrency behaviour, are tested in tests/db/remediation.test.js).
+const ESSAY_CLAIM_STALE_MS = 10 * 60 * 1000;
+function claimEssayRpc(args, { db }) {
+  const rows = db.tables.free_essay_gradings;
+  const row = rows.find((r) => r.user_id === args.p_user_id && r.question_id === args.p_question_id);
+  if (!row) {
+    rows.push({ user_id: args.p_user_id, question_id: args.p_question_id, session_id: args.p_session_id, status: 'claimed', claimed_at: Date.now() });
+    return true;
+  }
+  if (row.status === 'claimed' && Date.now() - row.claimed_at > ESSAY_CLAIM_STALE_MS) {
+    Object.assign(row, { session_id: args.p_session_id, claimed_at: Date.now() });
+    return true;
+  }
+  return false;
+}
+function completeEssayRpc(args, { db }) {
+  const row = db.tables.free_essay_gradings.find((r) => r.user_id === args.p_user_id && r.question_id === args.p_question_id);
+  if (row) Object.assign(row, { status: 'graded', graded_at: Date.now() });
+  return null;
+}
+function releaseEssayRpc(args, { db }) {
+  db.tables.free_essay_gradings = db.tables.free_essay_gradings.filter(
+    (r) => !(r.user_id === args.p_user_id && r.question_id === args.p_question_id && r.status === 'claimed'));
+  return null;
 }
 
 // Mirrors supabase/migrations/004 (the real function is tested in tests/db/submission.test.js).
