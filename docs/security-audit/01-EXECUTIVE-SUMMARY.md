@@ -10,11 +10,13 @@
 
 189Prep has a sound foundation: forced RLS on every table, server-side grading, atomic exam finalisation, an idempotent subscription ledger, correct Telegram signature checking, and a real database test harness with 273 passing tests. No secrets were found in the repository or its history, and no high or critical dependency advisories ship to users.
 
-The most important weakness is in **exam integrity**. During a live exam, any participant can put the exam's questions into a practice session and get the answer key back from the practice "check answer" function on the first wrong attempt (**SEC-01, High, reproduced**). Three medium issues follow:
+The most important weakness is in **exam integrity**. During a live exam, any participant can put the exam's questions into a practice session and get the answer key back from the practice "check answer" function on the first wrong attempt (**SEC-01, High, reproduced**). The keys of scheduled free mocks can even be read before the mock opens. Extracting a 90-question key takes about one minute. Three medium issues follow:
 
 - admin-only AI import endpoints are open to every user (**SEC-02**);
 - free users can get unlimited AI essay grading (**SEC-03**);
 - a Telegram user can be locked out of sign-in by someone who pre-registers their Telegram id (**SEC-04**).
+
+One Low issue is also real: suspended users keep exam and practice access (**SEC-07**).
 
 The common root cause is architectural. Authorization rules are split between SQL and a large Express file that runs with the service role, and important invariants (such as "keys stay sealed during an exam") live in comments rather than in code or tests.
 
@@ -22,13 +24,17 @@ Finding no Critical issue does **not** mean the platform is secure. Several secu
 
 ## Findings
 
-| Severity | Confirmed | Probable | Total |
-|---|---|---|---|
-| Critical | 0 | 0 | 0 |
-| High | 1 | 0 | 1 |
-| Medium | 3 | 0 | 3 |
-| Low | 7 | 1 | 8 |
-| Informational | 10 items | — | 10 |
+Every finding went through fp-check verification (six gates, devil's-advocate checklist, executable and negative PoCs; see [15](15-FP-CHECK-VERIFICATION.md)).
+
+| Category | Count |
+|---|---|
+| Critical | 0 |
+| High (true positive) | 1 (SEC-01) |
+| Medium (true positive) | 3 (SEC-02, SEC-03, SEC-04) |
+| Low (true positive) | 1 (SEC-07) |
+| **True-positive vulnerabilities** | **5** |
+| Rejected as vulnerabilities, kept as hardening | 16 |
+| Needs information | 1 (SEC-22) |
 
 ## Scores (1–10)
 
@@ -46,7 +52,7 @@ Finding no Critical issue does **not** mean the platform is secure. Several secu
 
 ## Top three actions
 
-1. Seal answer keys while an exam is in progress (one migration plus one test).
+1. Seal answer keys while an exam is in progress or before a mock opens: withhold keys until a practice question is finished, and exclude live or unopened tests from practice (one migration plus tests).
 2. Add an admin check to the AI import routes, and limit free essay grading per user.
 3. Confirm which Supabase project is production, apply a corrected migration 007, turn on leaked-password protection, and add CI that runs the existing tests.
 

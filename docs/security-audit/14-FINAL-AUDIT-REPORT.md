@@ -24,19 +24,26 @@
 | 11 | [Static analysis results](11-STATIC-ANALYSIS-RESULTS.md) |
 | 12 | [Skill utilization](12-SKILL-UTILIZATION-REPORT.md) |
 | 13 | [Roadmap](13-SECURITY-ROADMAP.md) |
+| 15 | [fp-check verification](15-FP-CHECK-VERIFICATION.md) (gates, devil's advocate, PoCs, verdicts) |
 | — | [Toolkit inventory](TOOLKIT-INVENTORY.md), [Rules of engagement](RULES-OF-ENGAGEMENT.md) |
 
 ## 3. Results
 
 ### Findings by severity
 
+All findings were verified with fp-check ([15](15-FP-CHECK-VERIFICATION.md)):
+- two fp-check agents (data flow, exploitability) for SEC-01;
+- standard verification for the rest;
+- executable and negative PoCs for every true positive.
+
 | Severity | Count | IDs |
 |---|---|---|
 | Critical | 0 | — |
-| High | 1 confirmed | SEC-01 |
-| Medium | 3 confirmed | SEC-02, SEC-03, SEC-04 |
-| Low | 7 confirmed + 1 probable | SEC-05, 06, 07, 08, 09, 11, 12; SEC-10 (probable) |
-| Informational | 10 | SEC-13 … SEC-22 |
+| High | 1 true positive | SEC-01 (including variant SEC-01b: keys before a mock opens) |
+| Medium | 3 true positives | SEC-02, SEC-03, SEC-04 |
+| Low | 1 true positive | SEC-07 |
+| Hardening (rejected as vulnerabilities by fp-check gates) | 16 | SEC-05, 06, 08–21 |
+| Needs information | 1 | SEC-22 |
 
 ### OWASP Top 10 (2021) mapping
 
@@ -94,7 +101,7 @@
 - **Git history:** all 50 commits, scanned for secrets. Security commits reviewed: `9b96526`, `5b332af`, `e7a4d83`, `f4f8440`, `4fa8c45`.
 - **Read-only Supabase metadata** for project `huypttxfusayjkacsuod`: projects, migrations, tables and row counts, edge functions, security advisors.
 - **Scanners:** Semgrep, Gitleaks (history and working tree), Trivy, npm audit, OSV-Scanner (failed), supply-chain-risk-auditor.
-- **Tests:** the existing suite (273 pass) and 8 local reproduction tests.
+- **Tests:** the existing suite (273 pass) and 22 local reproduction tests (13 DB, 9 API; exploit plus negative cases).
 
 ## 6. What was not examined
 

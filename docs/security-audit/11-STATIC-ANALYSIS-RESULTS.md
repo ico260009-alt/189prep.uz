@@ -114,7 +114,9 @@
 
 ## Audit reproduction tests (not committed)
 
-- `audit-poc.test.mjs` (scratchpad): 8 tests, all pass, which demonstrates SEC-01 (and its variants), SEC-04, SEC-06 (local), SEC-08 and the retake and bookmark checks. See [04](04-SECURITY-FINDINGS.md).
+- `audit-poc.test.mjs` (scratchpad, real Postgres): 13 tests, all pass. Covers SEC-01 and its variants (including SEC-01b, keys before a mock opens), SEC-04, SEC-06 (local), SEC-08, and the retake and bookmark checks, with negative cases.
+- `api-poc.test.mjs` (scratchpad, offline Express harness, AI stubbed): 9 tests, all pass. Covers SEC-02, SEC-03, SEC-07 and SEC-09, with negative cases.
+- Verdicts are in [15](15-FP-CHECK-VERIFICATION.md).
 
 ## Score
 
