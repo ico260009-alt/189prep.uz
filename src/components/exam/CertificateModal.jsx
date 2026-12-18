@@ -95,7 +95,7 @@ export default function CertificateModal({ isOpen, onClose, result, user, grade 
           <div ref={sheetRef} className="cert" style={{ transform: `scale(${scale})` }}>
             <div className="cert__border" aria-hidden="true" />
             <div className="cert__body">
-              <img src="/cert_logo.png" alt="189 PREP" className="cert__logo" />
+              <img src="/logo-189prep-ink.png" alt="189 PREP" className="cert__logo" width="557" height="156" />
               <h3 className="cert__title">Mock National Certificate</h3>
               <p className="cert__lead">This certifies that</p>
               <p className="cert__name">{userName}</p>

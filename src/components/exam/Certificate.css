@@ -11,7 +11,7 @@
 .cert__border { position: absolute; inset: 24px; border: 2px solid var(--cert-ink); border-radius: 4px; pointer-events: none; }
 .cert__border::after { content: ""; position: absolute; inset: 6px; border: 1px solid var(--cert-rule); border-radius: 2px; }
 .cert__body { position: relative; height: 100%; display: flex; flex-direction: column; align-items: center; text-align: center; }
-.cert__logo { height: 56px; object-fit: contain; mix-blend-mode: multiply; }
+.cert__logo { display: block; height: 52px; width: auto; }
 .cert__title { margin: 18px 0 0; font-size: 40px; font-weight: 600; letter-spacing: -0.02em; color: var(--cert-ink); }
 .cert__lead { margin: 22px 0 6px; font-size: 18px; color: var(--cert-muted); }
 .cert__name { margin: 0; font-size: 40px; font-weight: 600; color: var(--cert-ink); padding: 0 32px 8px; border-bottom: 2px solid var(--cert-signal); }

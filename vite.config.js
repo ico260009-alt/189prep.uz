@@ -15,7 +15,7 @@ export default defineConfig({
     react(),
     VitePWA({
       registerType: 'autoUpdate',
-      includeAssets: ['favicon.ico', 'apple-touch-icon.png', 'mask-icon.svg'],
+      includeAssets: ['favicon.ico', 'favicon-48.png', 'apple-touch-icon.png', 'logo-189-ink.png'],
       workbox: {
         maximumFileSizeToCacheInBytes: 5000000
       },
@@ -23,7 +23,8 @@ export default defineConfig({
         name: '189PREP',
         short_name: '189PREP',
         description: 'Test preparation platform',
-        theme_color: '#ffffff',
+        theme_color: '#f8f4f1',
+        background_color: '#f8f4f1',
         icons: [
           {
             src: 'pwa-192x192.png',
