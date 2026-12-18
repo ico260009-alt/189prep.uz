@@ -1,8 +1,16 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { ChevronDown, Send } from 'lucide-react';
 import { TRANSLATIONS } from '../../data/translations';
+import { PLANS } from '../../data/plans';
 import AnswerSheet from './AnswerSheet';
+import Odometer from './Odometer';
+import ScoreCalculator from './ScoreCalculator';
+import WarmUp from './WarmUp';
 import './Landing.css';
+
+// Thousands grouped with a narrow space: a comma would read as a decimal mark in Russian.
+const fmtUzs = (n) => Math.round(n).toLocaleString('en-US').replace(/,/g, '\u202F');
+const monthly = PLANS.find((p) => p.months === 1)?.price;
 
 const TELEGRAM = 'https://t.me/maxmuraliyev';
 
@@ -26,18 +34,23 @@ export default function LandingPage({ lang, onStartTest }) {
 
   const free = t.pricing.plans.find((p) => p.id === 'free');
   const pro = t.pricing.plans.find((p) => p.months === months && p.id !== 'free');
+  const proPrice = PLANS.find((p) => p.months === months && p.tier !== 'free').price;
+  const saving = monthly * months - proPrice;   // against buying 1 month at a time
 
   return (
     <>
       <section className="l-hero container" aria-labelledby="hero-title">
-        <h1 id="hero-title" className="l-hero__title">{t.hero.title}</h1>
-        <div className="l-hero__side">
+        <div className="l-hero__main">
+          <h1 id="hero-title" className="l-hero__title">{t.hero.title}</h1>
           <p className="lead">{t.hero.lead}</p>
           <div className="cluster">
             <button type="button" className="btn btn--primary btn--lg" onClick={() => onStartTest()}>{t.nav.start}</button>
             <a className="btn btn--lg" href="#pricing">{t.hero.secondary}</a>
           </div>
           <p className="t-small t-muted">{t.hero.terms}</p>
+        </div>
+        <div className="l-hero__side">
+          <ScoreCalculator c={t.calc} />
         </div>
       </section>
 
@@ -62,6 +75,8 @@ export default function LandingPage({ lang, onStartTest }) {
           </div>
         </div>
       </section>
+
+      <WarmUp w={t.warmup} onStart={onStartTest} />
 
       <section id="formats" className="l-section container" aria-labelledby="formats-title">
         <div className="l-section__head">
@@ -109,7 +124,11 @@ export default function LandingPage({ lang, onStartTest }) {
                   ))}
                 </div>
               </div>
-              <p className="l-plan__price l-plan__price--big"><span className="fig">{pro.price.replace(' UZS', '')}</span> <span className="t-muted">UZS / {pro.period}</span></p>
+              <p className="l-plan__price l-plan__price--big"><Odometer value={fmtUzs(proPrice)} className="fig" /> <span className="t-muted l-plan__per">UZS / {pro.period}</span></p>
+              <p className="l-value">
+                <span className="l-value__day"><span className="fig">≈ {fmtUzs(proPrice / (months * 30))}</span> UZS {t.value.perDay}</span>
+                {saving > 0 && <span className="l-value__save" title={t.value.vs}>{t.value.save.replace('{x}', fmtUzs(saving))} <span className="fig">−{Math.round((saving / (monthly * months)) * 100)}%</span></span>}
+              </p>
               <p className="t-muted t-small">{pro.desc}</p>
               <ul className="l-plan__list">{pro.features.map((f) => <li key={f}>{f}</li>)}</ul>
               <a className="btn btn--lg btn--block" href={TELEGRAM} target="_blank" rel="noopener noreferrer"><Send size={16} /> {t.pricing.telegram}</a>
