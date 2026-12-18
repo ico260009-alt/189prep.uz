@@ -222,6 +222,16 @@ describe('POST /api/auth/register: e-mail link target (open redirect)', () => {
       assert.equal(fake.signups[0].redirectTo, 'https://189prep.uz/login?verified=1', origin);
     }
   });
+
+  test('CORS-trusted look-alikes (any "189prep-*" Vercel project, subdomains) are not e-mail link targets', async () => {
+    // Anyone can create a Vercel project called 189prep-<anything>; the confirmation link
+    // carries a session, so only exactly listed origins may receive it.
+    for (const origin of ['https://189prep-attacker.vercel.app', 'https://189prep-git-x-team.vercel.app', 'https://evil.189prep.uz']) {
+      fake.signups = [];
+      await register({ email: `look-${origin.length}-${origin.charCodeAt(16)}@example.com` }, { headers: { Origin: origin } });
+      assert.equal(fake.signups[0].redirectTo, 'https://189prep.uz/login?verified=1', origin);
+    }
+  });
 });
 
 describe('POST /api/auth/register: Supabase errors are mapped, never echoed', () => {
@@ -291,6 +301,16 @@ describe('POST /api/auth/register: abuse protection', () => {
     assert.equal(turnstileCalls.at(-1).secret, 'turnstile-secret');
     assert.equal(fake.signups.length, 1);
     assert.equal(fake.signups[0].body.gotrue_meta_security?.captcha_token, undefined);  // not forwarded: single-use
+  });
+
+  test('failed CAPTCHAs use up the IP quota (malformed forms still do not)', async () => {
+    process.env.TURNSTILE_SECRET_KEY = 'turnstile-secret';
+    turnstileOk = false;
+    const ip = '203.0.113.99';
+    let last;
+    for (let i = 0; i < 21; i++) last = await register({ email: `cap${i}@example.com`, captchaToken: 'tok.bad' }, { ip });
+    assert.equal(last.status, 429);
+    assert.equal(turnstileCalls.length, 20);   // the 21st never reached Cloudflare
   });
 
   test('no TURNSTILE_SECRET_KEY: the token is forwarded to Supabase Auth CAPTCHA instead', async () => {

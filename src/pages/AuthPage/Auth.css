@@ -147,7 +147,12 @@
 @media (max-width: 40rem) {
   .showcase__stage--login, .showcase__stage--register { grid-template-columns: minmax(0, 1fr); min-height: 0; }
   .showcase__stage .show-card { grid-column: 1; grid-row: auto; margin: 0; }
-  .show-card--mistakes, .show-card--tutor { display: none; }
+  .show-card--mistakes { display: none; }
+  /* register: one card at a time, chosen by the step rail; all three share one cell so the
+     board keeps the height of the tallest and nothing below it jumps when they change */
+  .showcase__stage--register .show-card { grid-area: 1 / 1; }
+  .showcase__stage--register .show-card:not(.is-active) { visibility: hidden; opacity: 0; }
+  .showcase__stage--register .show-card.is-active { transform: rotate(-1deg); }
   .showcase__steps { grid-template-columns: minmax(0, 1fr); }
   .showcase__steps button { grid-template-columns: auto minmax(0, 1fr); column-gap: var(--space-sm); }
 }

@@ -116,12 +116,12 @@ export default function RegisterPage({ lang = 'uz', onBackToHome }) {
 
   return (
     <div className="auth auth--split">
-      <div className="auth__bar container">
+      <header className="auth__bar container">
         <Wordmark href="/" />
         <button type="button" className="btn btn--ghost" onClick={onBackToHome}>
           <ArrowLeft size={16} aria-hidden="true" /> {ru ? 'На главную' : 'Bosh sahifa'}
         </button>
-      </div>
+      </header>
       <main className="auth__main">
         <div className="auth__form-col">
         <div className="auth__card auth__card--wide panel stack stack-lg">

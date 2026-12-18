@@ -82,7 +82,16 @@ function isAllowedOrigin(origin) {
   const isOwnSubdomain = /^https:\/\/[a-z0-9-]+\.189prep\.uz$/.test(origin);
   return allowed.includes(origin) || isOwnVercelPreview || isOwnSubdomain;
 }
-const isLocalDevOrigin = (origin) => process.env.NODE_ENV !== 'production'
+// E-mail links (registration confirmation) may only point at an origin named here exactly:
+// never at the preview/subdomain patterns above. Anyone can create a Vercel project called
+// "189prep-something", and a confirmation link carries a session, so a pattern is not enough.
+// Add a preview origin to ALLOWED_ORIGIN (and to Supabase's Redirect URLs) to test there.
+function isEmailRedirectOrigin(origin) {
+  const exact = process.env.ALLOWED_ORIGIN ? process.env.ALLOWED_ORIGIN.split(',').map((o) => o.trim()) : [];
+  exact.push('https://189prep.vercel.app', 'https://189prep.uz', PUBLIC_SITE_URL);
+  return typeof origin === 'string' && exact.includes(origin);
+}
+const isLocalDevOrigin = (origin) => process.env.NODE_ENV !== 'production' && !process.env.VERCEL
   && typeof origin === 'string' && /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(origin);
 
 app.use(cors({
@@ -175,7 +184,9 @@ const registerIpLimiter = rateLimit({
   keyGenerator: (req) => ipKeyGenerator(req.ip || 'unknown'),
   store: rateLimitStore('register-ip'),
   skipFailedRequests: true,
-  requestWasSuccessful: (req, res) => res.statusCode !== 400,
+  // Malformed forms are free (they never reach Supabase); failed CAPTCHAs are not - each one
+  // costs a Cloudflare round trip, and a bot retrying CAPTCHAs is exactly what this limits.
+  requestWasSuccessful: (req, res) => res.statusCode !== 400 || res.locals.captchaFailed === true,
   standardHeaders: 'draft-7',
   legacyHeaders: false,
   message: { error: 'rate_limited' },
@@ -405,6 +416,7 @@ app.post('/api/auth/register', registerIpLimiter, registerEmailLimiter, async (r
   const turnstileSecret = process.env.TURNSTILE_SECRET_KEY;
   if (turnstileSecret) {
     if (!(await verifyTurnstile(captchaToken, req.ip, turnstileSecret))) {
+      res.locals.captchaFailed = true;
       return res.status(400).json({ error: 'captcha_failed' });
     }
   } else if (captchaToken !== undefined && !isValidCaptchaTokenShape(captchaToken)) {
@@ -414,7 +426,7 @@ app.post('/api/auth/register', registerIpLimiter, registerEmailLimiter, async (r
   const origin = req.headers.origin;
   const redirectOrigin = isLocalDevOrigin(origin)
     ? origin
-    : pickRedirectOrigin(origin, { allowed: isAllowedOrigin(origin) ? [origin] : [], fallback: PUBLIC_SITE_URL });
+    : pickRedirectOrigin(origin, { allowed: isEmailRedirectOrigin(origin) ? [origin] : [], fallback: PUBLIC_SITE_URL });
 
   // A throwaway client: no session may be stored on a shared module-level client.
   const signupClient = createClient(supabaseUrl, supabaseKey, {

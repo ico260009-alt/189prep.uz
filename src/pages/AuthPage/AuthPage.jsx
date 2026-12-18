@@ -163,12 +163,12 @@ export default function AuthPage({ lang = 'uz', onAuthSuccess, onBackToHome }) {
   const ru = lang === 'ru';
   return (
     <div className="auth auth--split">
-      <div className="auth__bar container">
+      <header className="auth__bar container">
         <Wordmark href="/" />
         <button type="button" className="btn btn--ghost" onClick={onBackToHome}>
           <ArrowLeft size={16} aria-hidden="true" /> {ru ? 'На главную' : 'Bosh sahifa'}
         </button>
-      </div>
+      </header>
       <main className="auth__main">
         <div className="auth__form-col">
         <div className="auth__card panel stack stack-lg">

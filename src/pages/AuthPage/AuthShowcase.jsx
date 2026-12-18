@@ -177,17 +177,21 @@ export default function AuthShowcase({ variant = 'login', lang = 'uz' }) {
   const copy = COPY[ru ? 'ru' : 'uz'];
   const t = TRANSLATIONS[ru ? 'ru' : 'uz'];
   const [active, setActive] = useState(0);
+  const [autoplay, setAutoplay] = useState(true);
   const paused = useRef(false);
 
   // Registration: the three steps take turns at the front. Pauses on hover/focus and when
-  // the tab is hidden; never runs with reduced motion (the student picks a step instead).
+  // the tab is hidden, stops for good once the student picks a step (WCAG 2.2.2: moving
+  // content can be stopped), and never runs with reduced motion.
   useEffect(() => {
-    if (variant !== 'register' || prefersReducedMotion()) return undefined;
+    if (variant !== 'register' || !autoplay || prefersReducedMotion()) return undefined;
     const id = setInterval(() => {
       if (!paused.current && document.visibilityState === 'visible') setActive((a) => (a + 1) % 3);
     }, 4200);
     return () => clearInterval(id);
-  }, [variant]);
+  }, [variant, autoplay]);
+
+  const pick = (i) => { setAutoplay(false); setActive(i); };
 
   const c = copy[variant];
   const formats = t.formats?.rows?.map((r) => r.exam) || ['DTM', 'Milliy sertifikat'];
@@ -214,7 +218,7 @@ export default function AuthShowcase({ variant = 'login', lang = 'uz' }) {
           <ol className="showcase__steps">
             {c.steps.map((s, i) => (
               <li key={s.title}>
-                <button type="button" className={active === i ? 'is-active' : ''} aria-pressed={active === i} onClick={() => setActive(i)}>
+                <button type="button" className={active === i ? 'is-active' : ''} aria-pressed={active === i} onClick={() => pick(i)}>
                   <span className="fig showcase__step-n">{String(i + 1).padStart(2, '0')}</span>
                   <span><span className="showcase__step-title">{s.title}</span><span className="showcase__step-body">{s.body}</span></span>
                 </button>

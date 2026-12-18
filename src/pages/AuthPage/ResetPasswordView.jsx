@@ -59,7 +59,7 @@ export default function ResetPasswordView({ lang = 'uz', onComplete }) {
   const ru = lang === 'ru';
   return (
     <div className="auth">
-      <div className="auth__bar container"><Wordmark href="/" /></div>
+      <header className="auth__bar container"><Wordmark href="/" /></header>
       <main className="auth__main">
         <div className="auth__card panel stack stack-lg">
           <div className="stack stack-sm">
