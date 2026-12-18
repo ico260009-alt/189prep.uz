@@ -12,7 +12,7 @@ Redesign complete in code: public site, auth, student app, exam, practice, resul
 |---|---|---|
 | Production deploy to https://189prep.uz | The domain is served by a Vercel project that the connected Vercel account cannot see. `get_domain 189prep.uz` returns 403. None of the 10 projects in the connected team is 189prep. | Deploy from the Vercel project that owns 189prep.uz (merge this branch, or run `vercel --prod` there), or invite the connected account to that project. |
 | Database migrations 003 to 006 | The production Supabase project (`fleiexbcgxrfsfyjrdbn`) is not accessible to the connected Supabase account ("You do not have permission"). No backup or staging verification is possible from here. | Take a backup (Dashboard: Database, Backups), apply `supabase/migrations/003…006` to a staging branch, run the checks in `docs/redesign/` and then apply to production. Or grant access and ask for this to be done. |
-| Live verification | The sandbox network does not allow 189prep.uz or the Supabase host. | Nothing, once deployed: the checks can be rerun with access. |
+| Live verification | Network now allows 189prep.uz, www.189prep.uz and the Supabase host (2026-12-18). The live site still serves the old build (title "189PREP | SAT, IELTS, Milliy Sertifikat va Mock Testlar"). | Nothing more; runs once the new build is deployed. |
 | Legal pages | The uz/ru offer and privacy drafts in `docs/redesign/legal/` are unreviewed. They are NOT published. | A lawyer reviews them; then they replace the current legal page text. |
 
 ## Completed phases
