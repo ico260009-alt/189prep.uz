@@ -70,3 +70,12 @@ None in the suites. Not measured: real-device performance and Lighthouse on the 
 ## Remaining work
 
 Only the blocked steps above: deployment, production migrations 003 to 006 with backup and staging, live verification, legal review.
+
+## Production deployment — 2026-12-18
+
+- Pushed `e7e1ab2` to `ico260009-alt/test` main; Vercel deployment `dpl_84UM8asdeBUyntYnNazd9CRuproj` is READY in production.
+- https://189prep.uz → 308 → https://www.189prep.uz, 200, title "189prep: DTM va Milliy sertifikat mock testlari", bundle `index-hJKMBeIj.js`. `/api/health` returns 200.
+- Live browser check (public pages only, no logins, no writes) at 1440, 768 and 375: landing, login, `/legal/offer`, `/legal/privacy` and the 404 page all render with no horizontal overflow.
+- Legal pages still show the site's original text, restyled; the drafts in `docs/redesign/legal/` stay unpublished pending a lawyer's review.
+- One console error found live: the CSP `font-src` blocked a KaTeX font that Vite inlines as a `data:` URL. Fixed in `vercel.json` by adding `data:` to `font-src`; it ships with the next push.
+- Rollback: Vercel → Deployments → previous production deployment (`e0fd243`) → Instant Rollback. The database rollback is `prod-backup/2026-12-18_rollback_003-006.sql`.
