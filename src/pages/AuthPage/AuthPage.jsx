@@ -7,6 +7,7 @@ import Wordmark from '../../components/ui/Wordmark';
 import { TextField, PasswordField, Captcha } from './AuthFields';
 import { CAPTCHA_SITE_KEY, authMessage, supabaseErrorCode } from './authMessages';
 import { normalizeEmail, EMAIL_MAX } from '../../../shared/authValidation.js';
+import AuthShowcase from './AuthShowcase';
 import './Auth.css';
 
 // Sign-in only needs a plausible address; the registration rules (reserved domains,
@@ -161,7 +162,7 @@ export default function AuthPage({ lang = 'uz', onAuthSuccess, onBackToHome }) {
 
   const ru = lang === 'ru';
   return (
-    <div className="auth">
+    <div className="auth auth--split">
       <div className="auth__bar container">
         <Wordmark href="/" />
         <button type="button" className="btn btn--ghost" onClick={onBackToHome}>
@@ -169,6 +170,7 @@ export default function AuthPage({ lang = 'uz', onAuthSuccess, onBackToHome }) {
         </button>
       </div>
       <main className="auth__main">
+        <div className="auth__form-col">
         <div className="auth__card panel stack stack-lg">
           {mode === 'forgot_sent' ? (
             <div className="stack stack-lg" role="status" aria-live="polite">
@@ -323,6 +325,8 @@ export default function AuthPage({ lang = 'uz', onAuthSuccess, onBackToHome }) {
           </>
           )}
         </div>
+        </div>
+        <AuthShowcase variant="login" lang={lang} />
       </main>
     </div>
   );

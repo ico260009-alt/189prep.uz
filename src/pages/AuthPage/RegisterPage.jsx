@@ -8,6 +8,7 @@ import {
   validateName, validateEmail, validatePassword, validateRegistration, normalizeEmail,
   NAME_MAX, EMAIL_MAX,
 } from '../../../shared/authValidation.js';
+import AuthShowcase from './AuthShowcase';
 import './Auth.css';
 
 const FIELD_ORDER = ['fullName', 'email', 'password', 'confirmPassword', 'acceptTerms', 'acceptPrivacy'];
@@ -114,7 +115,7 @@ export default function RegisterPage({ lang = 'uz', onBackToHome }) {
   const reg = (name) => (el) => { fieldRefs.current[name] = el; };
 
   return (
-    <div className="auth">
+    <div className="auth auth--split">
       <div className="auth__bar container">
         <Wordmark href="/" />
         <button type="button" className="btn btn--ghost" onClick={onBackToHome}>
@@ -122,6 +123,7 @@ export default function RegisterPage({ lang = 'uz', onBackToHome }) {
         </button>
       </div>
       <main className="auth__main">
+        <div className="auth__form-col">
         <div className="auth__card auth__card--wide panel stack stack-lg">
           {done ? (
             <div className="stack stack-lg" role="status" aria-live="polite">
@@ -290,6 +292,8 @@ export default function RegisterPage({ lang = 'uz', onBackToHome }) {
             </>
           )}
         </div>
+        </div>
+        <AuthShowcase variant="register" lang={lang} />
       </main>
     </div>
   );
