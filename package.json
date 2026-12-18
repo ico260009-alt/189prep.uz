@@ -30,7 +30,7 @@
     "html2canvas": "^1.4.1",
     "ioredis": "^5.4.1",
     "jspdf": "^4.2.1",
-    "katex": "^0.17.0",
+    "katex": "^0.18.11",
     "lucide-react": "^1.23.0",
     "pdfjs-dist": "^6.2.108",
     "rate-limit-redis": "^4.2.0",

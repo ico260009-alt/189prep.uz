@@ -1437,7 +1437,7 @@ async function settleEssayClaim(claim, succeeded) {
     const { error } = await supabaseAdmin.rpc(fn, { p_user_id: claim.userId, p_question_id: claim.questionId });
     if (error) throw new Error(error.code || 'rpc_failed');
   } catch (err) {
-    console.error(`Failed to ${succeeded ? 'complete' : 'release'} the free essay grading claim:`, err.message);
+    console.error('Failed to settle the free essay grading claim:', succeeded ? 'complete' : 'release', err.message);
   }
 }
 
