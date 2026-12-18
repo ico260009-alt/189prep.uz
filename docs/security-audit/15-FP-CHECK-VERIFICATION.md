@@ -215,6 +215,13 @@ All six gates pass (see the matrix).
 
 **BUG SEC-01 TRUE POSITIVE** — Answer keys of a live or unopened exam are disclosed by `check_practice_answer` through `create_practice_session` (`001:691-698`, `003:69-99, 225-226`).
 
+**Variant SEC-01b, gated separately** (key of a scheduled test read *before it opens*, no exam involved):
+- Phase 1–3 are shared with SEC-01. The same sink is `check_practice_answer`, reached through the same admission branches. The extra cross-reference is that `can_access_test()` (`001`) ignores `available_from`/`available_until`. The impact is disclosure before the window opens, and the failed control is primary: the schedule.
+- Phase 4: the `VARIANT SEC-01b` test above is the executable PoC. Its negative is that `create_exam_session` is correctly refused before `available_from`, so only the practice path leaks.
+- Phase 5: items 1–13 are as for SEC-01. Item 6 (TOCTOU) is N/A: there is no time window, because the test is simply not open yet.
+- Gates: 1 Process P, 2 Reachability P, 3 Real impact P, 4 PoC validation P, 5 Math bounds N/A, 6 Environment P.
+- **BUG SEC-01b TRUE POSITIVE** (variant of SEC-01). The fix is migration 008 (schedule seal), and it was re-verified after the fix in `docs/security-remediation/evidence/fp-check-sec01/`.
+
 **Corrections made to 04 as a result:**
 1. The root cause predates migration 003; 003 added a second admitting branch.
 2. Filtering `was_served_question` alone does **not** fix it. The fix must:
@@ -1142,6 +1149,14 @@ Each item still has a hardening recommendation in [13](13-SECURITY-ROADMAP.md).
   estimates; exact counts on 2026-12-18 were 14 mock tests and 496 questions.) No attacker path exists,
   so the gates are unchanged: **SEC-22 FALSE POSITIVE** — documentation inconsistency, resolved in
   `docs/security-remediation/09-PRODUCTION-MIGRATION-RECORD.md` §1.
+- **Gates re-run with the new information:**
+  - 1 Process P: every phase was redone above using the deployment evidence.
+  - 2 Reachability F: no attacker can influence which project the app uses. The URL is fixed at build time from a Vercel variable that only the owner can edit.
+  - 3 Real impact F: the inconsistency caused no exposure. Its only risk, a migration applied to the wrong database, was avoided by confirming production before applying 007/008.
+  - 4 PoC validation F: there is no exploit. The evidence is the bundle grep, the Vercel project/domain list and the Supabase API logs (09 §1). The negative is that the fallback project does not occur in the live bundle and is not in the account.
+  - 5 Math bounds N/A.
+  - 6 Environment P: the env var is set for production and preview, so the fallback is inert.
+  - The verdict, now without the "needs information" qualifier: **SEC-22 FALSE POSITIVE**.
 
 ## Exploit-chain check
 
