@@ -550,12 +550,10 @@ GRANT EXECUTE ON FUNCTION public.release_free_essay_grading(uuid, uuid) TO servi
 CREATE OR REPLACE FUNCTION public.guard_notification_update() RETURNS trigger
 LANGUAGE plpgsql SET search_path = public AS $$
 BEGIN
-    IF current_user IN ('authenticated', 'anon') AND NOT public.is_admin() AND (
-           NEW.id IS DISTINCT FROM OLD.id
-        OR NEW.user_id IS DISTINCT FROM OLD.user_id
-        OR NEW.title IS DISTINCT FROM OLD.title
-        OR NEW.message IS DISTINCT FROM OLD.message
-        OR NEW.created_at IS DISTINCT FROM OLD.created_at) THEN
+    -- Allow-list: every column except is_read must be unchanged, including columns
+    -- added later.
+    IF current_user IN ('authenticated', 'anon') AND NOT public.is_admin()
+       AND (to_jsonb(NEW) - 'is_read') IS DISTINCT FROM (to_jsonb(OLD) - 'is_read') THEN
         RAISE EXCEPTION 'Only is_read can be changed' USING ERRCODE = '42501';
     END IF;
     RETURN NEW;

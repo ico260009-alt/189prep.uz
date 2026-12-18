@@ -384,6 +384,19 @@ describe('security remediation (migration 008)', { skip }, () => {
       assert.equal(one(`SELECT title || ',' || is_read FROM public.notifications WHERE id = '${id}';`), 'Admin,true');
     });
 
+    test('property: a column added later is protected too (allow-list, not deny-list)', () => {
+      db.psql(`ALTER TABLE public.notifications ADD COLUMN IF NOT EXISTS link text;`);
+      try {
+        const id = one(`INSERT INTO public.notifications (user_id, title, link) VALUES ('${U.s2}', 'Admin', '/workspace') RETURNING id;`);
+        const forge = as(U.s2, `UPDATE public.notifications SET link = 'javascript:alert(1)' WHERE id = '${id}';`);
+        assert.equal(forge.ok, false);
+        assert.equal(one(`SELECT link FROM public.notifications WHERE id = '${id}';`), '/workspace');
+        assert.equal(as(U.s2, `UPDATE public.notifications SET is_read = true WHERE id = '${id}';`).ok, true);
+      } finally {
+        db.psql(`ALTER TABLE public.notifications DROP COLUMN IF EXISTS link;`);
+      }
+    });
+
     test('legitimate: an admin can still edit a notification', () => {
       const id = one(`SELECT id FROM public.notifications WHERE user_id = '${U.s2}' LIMIT 1;`);
       assert.equal(as(U.admin, `UPDATE public.notifications SET title = 'Edited' WHERE id = '${id}';`).ok, true);
