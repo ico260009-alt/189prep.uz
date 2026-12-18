@@ -100,7 +100,7 @@ Method:
 
 | Check | Result |
 |---|---|
-| `npm test` (unit, API, DB on throwaway PostgreSQL) | 268 / 268 pass |
+| `npm test` (unit, API, DB on throwaway PostgreSQL) | 269 / 269 pass |
 | `python3 tests/e2e/auth_flow.py` (browser) | 43 / 43 pass |
 | `npm run build` | OK |
 | `npm run lint` | 0 errors |
@@ -117,3 +117,16 @@ Method:
 | Accessibility | 9 / 10 | No automated findings; a manual screen-reader pass is still recommended. |
 | Visual design and responsiveness | 9 / 10 | |
 | Test coverage | 9 / 10 | Each fix has a test that fails on the old code. |
+
+## Production deploy (2026-12-18)
+
+Deployed `main` @ `f4f8440` to production with your approval (Vercel `dpl_HnNKTZBdNrLBPvM3mbyLDiUhFePF`, READY).
+
+Smoke test on `https://www.189prep.uz`. Read-only: no accounts were created.
+- `/`, `/login`, `/register` and `/reset-password` all return 200, and the bundle contains the register page.
+- `POST /api/auth/register` with an invalid body returns 400 with field codes only.
+- Malformed JSON returns 400 `Bad Request`, with no parser details.
+
+Follow-up found by the smoke test: the canonical host is `www.189prep.uz`, because the apex redirects there. It is now on the exact e-mail-link allowlist (test added). Production still runs `f4f8440` without this change, so links go to the apex and redirect to `www`, which also works.
+
+Not done, because I have no access to the production Supabase project: migration 007 and the dashboard settings in `auth-registration.md`. In the Supabase dashboard, set the Site URL to `https://www.189prep.uz`.

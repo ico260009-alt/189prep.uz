@@ -215,6 +215,11 @@ describe('POST /api/auth/register: e-mail link target (open redirect)', () => {
     assert.equal(fake.signups[0].redirectTo, 'https://189prep.uz/login?verified=1');
   });
 
+  test('the canonical www host (where the apex redirects) gets links to itself', async () => {
+    await register({ email: 'www1@example.com' }, { headers: { Origin: 'https://www.189prep.uz' } });
+    assert.equal(fake.signups[0].redirectTo, 'https://www.189prep.uz/login?verified=1');
+  });
+
   test('a forged Origin never becomes the link target; the canonical site is used', async () => {
     for (const origin of ['https://evil.example', 'https://189prep.uz.evil.example', 'https://evil-189prep.vercel.app', 'null']) {
       fake.signups = [];

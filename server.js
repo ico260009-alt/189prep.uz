@@ -74,7 +74,7 @@ const PUBLIC_SITE_URL = (process.env.PUBLIC_SITE_URL || 'https://189prep.uz').re
 function isAllowedOrigin(origin) {
   if (typeof origin !== 'string') return false;
   const allowed = process.env.ALLOWED_ORIGIN ? process.env.ALLOWED_ORIGIN.split(',').map((o) => o.trim()) : [];
-  allowed.push('https://189prep.vercel.app', 'https://189prep.uz', PUBLIC_SITE_URL);
+  allowed.push('https://www.189prep.uz', 'https://189prep.vercel.app', 'https://189prep.uz', PUBLIC_SITE_URL);
   // Only this project's own Vercel preview deployments (e.g. https://189prep-git-<branch>-<team>.vercel.app,
   // https://189prep-<hash>.vercel.app) are trusted - NOT the entire public *.vercel.app domain, which anyone
   // can deploy to.
@@ -88,7 +88,7 @@ function isAllowedOrigin(origin) {
 // Add a preview origin to ALLOWED_ORIGIN (and to Supabase's Redirect URLs) to test there.
 function isEmailRedirectOrigin(origin) {
   const exact = process.env.ALLOWED_ORIGIN ? process.env.ALLOWED_ORIGIN.split(',').map((o) => o.trim()) : [];
-  exact.push('https://189prep.vercel.app', 'https://189prep.uz', PUBLIC_SITE_URL);
+  exact.push('https://www.189prep.uz', 'https://189prep.uz', 'https://189prep.vercel.app', PUBLIC_SITE_URL);
   return typeof origin === 'string' && exact.includes(origin);
 }
 const isLocalDevOrigin = (origin) => process.env.NODE_ENV !== 'production' && !process.env.VERCEL
