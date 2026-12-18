@@ -1,0 +1,325 @@
+{
+  "base_ref": "5f45f45",
+  "case_id": "SEC-REMEDIATION",
+  "changed_files": [
+    "docs/redesign/prod-backup/gen_rollback_008.mjs",
+    "docs/redesign/prod-backup/rollback_008.sql",
+    "lib/entitlements.js",
+    "lib/ipBlacklist.js",
+    "package-lock.json",
+    "package.json",
+    "server.js",
+    "supabase/migrations/008_exam_integrity_remediation.sql",
+    "tests/api/config.test.js",
+    "tests/api/fakeSupabase.js",
+    "tests/api/remediation.test.js",
+    "tests/api/server.test.js",
+    "tests/db/pg.js",
+    "tests/db/remediation.test.js",
+    "tests/db/rollback008.test.js",
+    "tests/unit/csp-config.test.js",
+    "tests/unit/ip-blacklist.test.js",
+    "tests/unit/katex-version.test.js",
+    "vercel.json"
+  ],
+  "checks": [
+    {
+      "id": "b01-behavior-scoring-telegram-hash",
+      "kind": "behavior",
+      "argv": [
+        "node",
+        "{plan_dir}/checks/behavior_scoring.mjs"
+      ],
+      "compare_stream": "stdout",
+      "covers": [
+        "lib/scoring.js",
+        "lib/telegramAuth.js"
+      ],
+      "timeout_seconds": 900,
+      "rationale": "Grading output and Telegram hash derivation (login password input) must be byte-identical: existing users keep logging in and scores do not change."
+    },
+    {
+      "id": "c01-control-scoring-unit",
+      "kind": "control",
+      "argv": [
+        "node",
+        "{plan_dir}/checks/run_own.mjs",
+        "tests/unit/scoring.test.js",
+        "tests/unit/telegram-auth.test.js"
+      ],
+      "covers": [
+        "lib/scoring.js"
+      ],
+      "timeout_seconds": 900,
+      "rationale": "Benign: pre-existing unit tests of the grading and Telegram hash modules pass on both revisions, so the node harness works."
+    },
+    {
+      "id": "e01-sec01-live-exam-keys-db",
+      "kind": "exploit",
+      "argv": [
+        "node",
+        "{plan_dir}/checks/run_group.mjs",
+        "tests/db/remediation.test.js",
+        "SEC-01: answer keys of a live exam"
+      ],
+      "covers": [
+        "SEC-01"
+      ],
+      "timeout_seconds": 900,
+      "rationale": "Original finding PoC converted to regression tests; the selected security tests must fail on base and pass after the patch."
+    },
+    {
+      "id": "e02-sec02-admin-only-ai",
+      "kind": "exploit",
+      "argv": [
+        "node",
+        "{plan_dir}/checks/run_group.mjs",
+        "tests/api/remediation.test.js",
+        "SEC-02"
+      ],
+      "covers": [
+        "SEC-02"
+      ],
+      "timeout_seconds": 900,
+      "rationale": "Original finding PoC converted to regression tests; the selected security tests must fail on base and pass after the patch."
+    },
+    {
+      "id": "e03-sec03-free-essay-api",
+      "kind": "exploit",
+      "argv": [
+        "node",
+        "{plan_dir}/checks/run_group.mjs",
+        "tests/api/remediation.test.js",
+        "SEC-03"
+      ],
+      "covers": [
+        "SEC-03"
+      ],
+      "timeout_seconds": 900,
+      "rationale": "Original finding PoC converted to regression tests; the selected security tests must fail on base and pass after the patch."
+    },
+    {
+      "id": "e04-sec04-telegram-api",
+      "kind": "exploit",
+      "argv": [
+        "node",
+        "{plan_dir}/checks/run_group.mjs",
+        "tests/api/remediation.test.js",
+        "SEC-04"
+      ],
+      "covers": [
+        "SEC-04"
+      ],
+      "timeout_seconds": 900,
+      "rationale": "Original finding PoC converted to regression tests; the selected security tests must fail on base and pass after the patch."
+    },
+    {
+      "id": "e05-sec07-suspended-api",
+      "kind": "exploit",
+      "argv": [
+        "node",
+        "{plan_dir}/checks/run_group.mjs",
+        "tests/api/remediation.test.js",
+        "SEC-07"
+      ],
+      "covers": [
+        "SEC-07"
+      ],
+      "timeout_seconds": 900,
+      "rationale": "Original finding PoC converted to regression tests; the selected security tests must fail on base and pass after the patch."
+    },
+    {
+      "id": "e06-sec13-attempt-race-db",
+      "kind": "exploit",
+      "argv": [
+        "node",
+        "{plan_dir}/checks/run_group.mjs",
+        "tests/db/remediation.test.js",
+        "SEC-13"
+      ],
+      "covers": [
+        "SEC-13"
+      ],
+      "timeout_seconds": 900,
+      "rationale": "Original finding PoC converted to regression tests; the selected security tests must fail on base and pass after the patch."
+    },
+    {
+      "id": "e07-sec18-check-answer-api",
+      "kind": "exploit",
+      "argv": [
+        "node",
+        "{plan_dir}/checks/run_group.mjs",
+        "tests/api/remediation.test.js",
+        "SEC-18: /api/check-answer"
+      ],
+      "covers": [
+        "SEC-18"
+      ],
+      "timeout_seconds": 900,
+      "rationale": "Original finding PoC converted to regression tests; the selected security tests must fail on base and pass after the patch."
+    },
+    {
+      "id": "r01-regression-own-api-suite",
+      "kind": "regression",
+      "argv": [
+        "node",
+        "{plan_dir}/checks/run_own.mjs",
+        "tests/api/server.test.js"
+      ],
+      "covers": [
+        "server.js"
+      ],
+      "timeout_seconds": 900,
+      "rationale": "Each revision's own pre-existing route test suite passes (no functional regression in server.js)."
+    },
+    {
+      "id": "s01-security-own-auth-and-rls",
+      "kind": "security",
+      "argv": [
+        "node",
+        "{plan_dir}/checks/run_own.mjs",
+        "tests/api/auth.test.js",
+        "tests/db/security.test.js"
+      ],
+      "covers": [
+        "server.js",
+        "supabase/migrations"
+      ],
+      "timeout_seconds": 900,
+      "rationale": "Adjacent pre-existing security tests (registration, squatter defence, RLS coverage) pass on both revisions."
+    },
+    {
+      "id": "t01-suite-npm-test",
+      "kind": "suite",
+      "argv": [
+        "node",
+        "{plan_dir}/checks/run_own.mjs",
+        "tests/unit/*.test.js",
+        "tests/api/*.test.js",
+        "tests/db/*.test.js"
+      ],
+      "covers": [
+        "all"
+      ],
+      "timeout_seconds": 1800,
+      "rationale": "Whole project test suite (unit, api, db) on the patched revision."
+    },
+    {
+      "id": "v01-sec01b-scheduled-mock-db",
+      "kind": "variant",
+      "argv": [
+        "node",
+        "{plan_dir}/checks/run_group.mjs",
+        "tests/db/remediation.test.js",
+        "SEC-01b"
+      ],
+      "covers": [
+        "SEC-01b"
+      ],
+      "timeout_seconds": 900,
+      "rationale": "Distinct manifestation of the same root cause (other entry point or layer); must fail on base and pass on patched."
+    },
+    {
+      "id": "v02-sec01-submit-redaction-api",
+      "kind": "variant",
+      "argv": [
+        "node",
+        "{plan_dir}/checks/run_group.mjs",
+        "tests/api/remediation.test.js",
+        "SEC-01: submitted custom tests"
+      ],
+      "covers": [
+        "SEC-01"
+      ],
+      "timeout_seconds": 900,
+      "rationale": "Distinct manifestation of the same root cause (other entry point or layer); must fail on base and pass on patched."
+    },
+    {
+      "id": "v03-sec03-free-essay-db",
+      "kind": "variant",
+      "argv": [
+        "node",
+        "{plan_dir}/checks/run_group.mjs",
+        "tests/db/remediation.test.js",
+        "SEC-03"
+      ],
+      "covers": [
+        "SEC-03"
+      ],
+      "timeout_seconds": 900,
+      "rationale": "Distinct manifestation of the same root cause (other entry point or layer); must fail on base and pass on patched."
+    },
+    {
+      "id": "v04-sec04-telegram-db",
+      "kind": "variant",
+      "argv": [
+        "node",
+        "{plan_dir}/checks/run_group.mjs",
+        "tests/db/remediation.test.js",
+        "SEC-04"
+      ],
+      "covers": [
+        "SEC-04"
+      ],
+      "timeout_seconds": 900,
+      "rationale": "Distinct manifestation of the same root cause (other entry point or layer); must fail on base and pass on patched."
+    },
+    {
+      "id": "v05-sec07-suspension-db",
+      "kind": "variant",
+      "argv": [
+        "node",
+        "{plan_dir}/checks/run_group.mjs",
+        "tests/db/remediation.test.js",
+        "SEC-07"
+      ],
+      "covers": [
+        "SEC-07"
+      ],
+      "timeout_seconds": 900,
+      "rationale": "Distinct manifestation of the same root cause (other entry point or layer); must fail on base and pass on patched."
+    },
+    {
+      "id": "v06-sec18-start-practice-api",
+      "kind": "variant",
+      "argv": [
+        "node",
+        "{plan_dir}/checks/run_group.mjs",
+        "tests/api/remediation.test.js",
+        "SEC-18: /api/start-practice"
+      ],
+      "covers": [
+        "SEC-18"
+      ],
+      "timeout_seconds": 900,
+      "rationale": "Distinct manifestation of the same root cause (other entry point or layer); must fail on base and pass on patched."
+    },
+    {
+      "id": "v07-sec18-practice-rpc-db",
+      "kind": "variant",
+      "argv": [
+        "node",
+        "{plan_dir}/checks/run_group.mjs",
+        "tests/db/remediation.test.js",
+        "SEC-18"
+      ],
+      "covers": [
+        "SEC-18"
+      ],
+      "timeout_seconds": 900,
+      "rationale": "Distinct manifestation of the same root cause (other entry point or layer); must fail on base and pass on patched."
+    }
+  ],
+  "evidence_level": "runtime",
+  "expected_base_commit": "5f45f453368004dec43b44bcd85b0bce754e2261",
+  "expected_patch_sha256": "850a85e92a52fbe2bb130173966153fc51b8cef31b23305e9933005b32c799cf",
+  "expected_patched_commit": "2be20f082a99b2075b917fe241421d8224ccc558",
+  "finding": {
+    "id": "SEC-REMEDIATION",
+    "summary": "Answer-key disclosure (SEC-01/01b), missing admin/suspension checks (SEC-02/07), per-session free AI quota (SEC-03), Telegram id squatting (SEC-04), attempt-cap race (SEC-13), missing input validation (SEC-18)"
+  },
+  "patched_ref": "HEAD",
+  "repository": "../../../../../../home/user/189prep.uz",
+  "schema_version": "1.0",
+  "submodules": []
+}
