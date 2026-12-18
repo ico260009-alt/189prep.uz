@@ -43,6 +43,19 @@ harness problems; neither changed a verdict.
 
 ## 2. fp-check (High finding re-verified after the fix)
 
+Full write-up (all phases, the 13 checklist items, six gates):
+`evidence/fp-check-sec01/FP-CHECK-SEC01-POSTFIX.md`. Executable PoC:
+`evidence/fp-check-sec01/poc_sec01_postfix.mjs`.
+
+| PoC run | Negative PoC (unsealed test) | Sealed paths returning a key |
+|---|---|---|
+| audited schema (001–007) | key obtained | 7 |
+| fixed schema (001–008) | key obtained | 0 |
+
+Scope: SEC-01/01b (the only High finding). The other findings keep their audit fp-check
+verdicts (`docs/security-audit/15-FP-CHECK-VERIFICATION.md`); their fixes are verified by
+section 1.
+
 Claim: "a student with an exam in progress, or a scheduled mock not open / live and not
 completed, can still obtain that test's answer key through any path."
 **Verdict: FALSE POSITIVE at HEAD (SEC-01 is no longer exploitable).** Gate 2
