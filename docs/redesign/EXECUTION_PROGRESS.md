@@ -77,5 +77,6 @@ Only the blocked steps above: deployment, production migrations 003 to 006 with 
 - https://189prep.uz → 308 → https://www.189prep.uz, 200, title "189prep: DTM va Milliy sertifikat mock testlari", bundle `index-hJKMBeIj.js`. `/api/health` returns 200.
 - Live browser check (public pages only, no logins, no writes) at 1440, 768 and 375: landing, login, `/legal/offer`, `/legal/privacy` and the 404 page all render with no horizontal overflow.
 - Legal pages still show the site's original text, restyled; the drafts in `docs/redesign/legal/` stay unpublished pending a lawyer's review.
+- AI PDF import fixed: pdf.js now loads from the app bundle (`pdfjs-dist`, on demand) instead of cdnjs, which the CSP blocked. Regression test `tests/e2e/pdf_import.py` uploads a real PDF to the production build under the production CSP; it fails on the old code and passes on the new.
 - One console error found live: the CSP `font-src` blocked a KaTeX font that Vite inlines as a `data:` URL. Fixed in `vercel.json` by adding `data:` to `font-src`; it ships with the next push.
 - Rollback: Vercel → Deployments → previous production deployment (`e0fd243`) → Instant Rollback. The database rollback is `prod-backup/2026-12-18_rollback_003-006.sql`.

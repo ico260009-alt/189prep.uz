@@ -125,19 +125,13 @@ export default function AdminQuestionsManager({ test, onBack }) {
     setUploading(true);
     setUploadStatus('PDF yuklanmoqda…');
     try {
-      if (typeof window.pdfjsLib === 'undefined') {
-        await new Promise((resolve, reject) => {
-          const script = document.createElement('script');
-          script.src = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.4.120/pdf.min.js';
-          script.onload = () => {
-            window.pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.4.120/pdf.worker.min.js';
-            resolve();
-          };
-          script.onerror = reject;
-          document.head.appendChild(script);
-        });
-      }
-      const pdf = await window.pdfjsLib.getDocument({ data: await file.arrayBuffer() }).promise;
+      // pdf.js and its worker ship in our own bundle (loaded on demand), so the CSP's script-src 'self' allows them.
+      const [pdfjs, { default: workerSrc }] = await Promise.all([
+        import('pdfjs-dist'),
+        import('pdfjs-dist/build/pdf.worker.min.mjs?url'),
+      ]);
+      pdfjs.GlobalWorkerOptions.workerSrc = workerSrc;
+      const pdf = await pdfjs.getDocument({ data: await file.arrayBuffer() }).promise;
       const found = [];
       for (let i = 1; i <= pdf.numPages; i++) {
         setUploadStatus(`Sahifa ${i} / ${pdf.numPages} tayyorlanmoqda…`);
