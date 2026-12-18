@@ -842,7 +842,7 @@ export default function ExamLayout({ user, testId, customConfig, onExamComplete,
     <div className="exam">
       <header className="exam__bar">
         <div className="exam__id">
-          <span className="wordmark__seal" aria-hidden="true">189</span>
+          <img className="wordmark__mark" src="/logo-189-ink.png" alt="" width="213" height="120" />
           <div className="exam__title">
             <span className="t-strong truncate">{testInfo?.title || testInfo?.subject || 'Imtihon'}</span>
             {testInfo?.exam_system === 'dtm' && !testInfo?.pdf_url && <span className="t-xs t-muted">{dtmSection()}</span>}

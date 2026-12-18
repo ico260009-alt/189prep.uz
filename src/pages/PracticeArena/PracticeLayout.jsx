@@ -276,7 +276,7 @@ export default function PracticeLayout({ user, config, retryIds, onExit }) {
     <div className="exam practice">
       <header className="exam__bar">
         <div className="exam__id">
-          <span className="wordmark__seal" aria-hidden="true">189</span>
+          <img className="wordmark__mark" src="/logo-189-ink.png" alt="" width="213" height="120" />
           <div className="exam__title">
             <span className="t-strong truncate">{config?.subject || 'Amaliyot'}</span>
             <span className="t-xs t-muted">Amaliyot: javob darhol tekshiriladi</span>
