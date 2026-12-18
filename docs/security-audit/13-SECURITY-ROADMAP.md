@@ -34,7 +34,7 @@ Each fix should follow `RULES-OF-ENGAGEMENT.md`:
 - **`FOR UPDATE`** in `check_practice_answer`. (SEC-13)
 - **Replace default `GRANT ALL`** with per-table grants; add a CI check for `relrowsecurity = false`. (SEC-14)
 - **Gemini key and AI logging:** send the key in the `x-goog-api-key` header; log hashes or lengths, not raw AI output. (SEC-17)
-- **Validate practice input:** bound `count`/`p_limit` in SQL; validate UUIDs in `check-answer`; return generic errors. (SEC-18)
+- **Validate practice input:** validate `count` in Express (SQL already caps it at 200); validate UUIDs in `check-answer`; return generic errors. (SEC-18)
 - **Telegram passwords:** use a dedicated pepper secret (or admin-minted sessions) instead of the service key; store used `hash` values for the 24 h window to stop replay. (SEC-19)
 - **Audit admin actions:** extend the audit trigger to `profiles` (role, suspension, subscription) and `questions`; route the direct Pro toggle through `admin_renew_subscription`. (SEC-20)
 - **CORS opt-in:** switch the development CORS behaviour to an explicit flag. (SEC-21)

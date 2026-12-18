@@ -42,7 +42,7 @@ The advisor reported no "RLS disabled" or "policy exists but RLS disabled" items
 | `handle_new_user` (trigger) | 001; hardened in 007 (not applied) | yes | n/a | **SEC-04**: trusts `telegram_id` metadata (001); 007 leading-zero bypass |
 | `is_admin` | 001 | yes | — | OK (granted to anon on purpose) |
 | `create_exam_session` | 003 | yes | `auth.uid()`, suspension, hidden, schedule, premium | OK; allows retakes of completed tests |
-| `generate_random_practice_session` | 003 | yes | `can_access_test` | OK for premium; `p_limit` unbounded; no explicit null-uid check (saved by NOT NULL) |
+| `generate_random_practice_session` | 003 | yes | `can_access_test` | OK for premium; `p_limit` capped at 200 (`003:175-177`); no explicit null-uid check (saved by NOT NULL) |
 | `create_practice_session` | 003 | yes | `can_access_test OR was_served_question` | **SEC-01** (in-progress exams count as served) |
 | `was_served_question` | 003 | yes | — | No status filter (root of SEC-01) |
 | `check_practice_answer` | 001 | yes | owner, practice, in_progress, question in session, ≤3 attempts | **SEC-01** (key on first wrong attempt); SEC-13 (no row lock) |

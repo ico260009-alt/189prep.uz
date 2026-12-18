@@ -16,7 +16,7 @@ Production reachability follows from `vercel.json:8-17`, which rewrites only `/a
 | POST `/api/start-exam` | 823 | JWT | `apiLimiter` | Suspension; RPC `create_exam_session` as user (premium, hidden, schedule) | 100 kb | admin read + user RPC | 15 s flag cache, safe because the RPC re-checks |
 | POST `/api/get-exam-questions` | 882 | JWT | `apiLimiter` | Session ownership; no key columns | 100 kb | admin | Does not filter by question status (draft ids returned) |
 | POST `/api/submit-exam` | 972 | JWT | `apiLimiter` | Ownership; server grading; `finalize_exam_submission` (service role, atomic, grace) | 100 kb | admin | Returns full question rows (keys) after submit; sequential-write fallback if RPC missing |
-| POST `/api/start-practice` | 1090 | JWT | `apiLimiter` | Random: RPC as user (`count` unbounded); retry: ≤200 ids, approved/published, then RPC as user | 100 kb | admin + user RPC | SEC-01 entry; SEC-18 |
+| POST `/api/start-practice` | 1090 | JWT | `apiLimiter` | Random: RPC as user (`count` capped at 200 in SQL); retry: ≤200 ids, approved/published, then RPC as user | 100 kb | admin + user RPC | SEC-01 entry; SEC-18 |
 | POST `/api/check-answer` | 1153 | JWT | `strictLimiter` | RPC `check_practice_answer` as user | 100 kb | user RPC | SEC-01 sink; no UUID validation; RPC error reflected |
 | POST `/api/grade-answer` | 1194 | JWT | `aiLimiter` | Own completed exam; question belongs to the test | 100 kb | admin | Gemini equivalence check |
 | POST `/api/grade-essay` | 1302 | JWT | `aiLimiter` | `authorizeEssayGrading`: subscriber, or one claim per session | 100 kb | admin | SEC-03; client `lang`/`topic` go into the prompt |
@@ -55,7 +55,7 @@ The SPA itself uses these, so they are part of the API.
 | API1 Broken object-level authorization | **Pass** for sessions, attempts, profiles and essay claims (ownership checks at `server.js:889-901, 985-995, 1204-1219, 1244-1250`; RLS select-own; tests). **Fail (logic)** for the practice answer oracle over another object (the live exam): SEC-01. | — |
 | API2 Broken authentication | Mostly pass. JWT verified on the server per request; confirmed e-mail or phone required; Telegram HMAC sound. Weaknesses: SEC-04, SEC-05, SEC-19. | `server.js:206-228`, `lib/telegramAuth.js` |
 | API3 Broken object property level authorization | Partial. Submit response over-exposes question columns (by design after submit). `notifications` update is not column-restricted (SEC-08). `profiles` protected by RPC whitelist. | — |
-| API4 Unrestricted resource consumption | **Weak.** AI endpoints open to every user (SEC-02); unlimited free essay grading (SEC-03); per-instance limits (SEC-10); unbounded `p_limit` (SEC-18); 20 MB parse before auth. | — |
+| API4 Unrestricted resource consumption | **Weak.** AI endpoints open to every user (SEC-02); unlimited free essay grading (SEC-03); per-instance limits (SEC-10); no input validation on practice endpoints (SEC-18; `p_limit` is capped at 200 in SQL); 20 MB parse before auth. | — |
 | API5 Broken function level authorization | **Fail:** admin AI endpoints lack a role check (SEC-02). Admin data writes rely correctly on `is_admin()` RLS. | — |
 | API6 Unrestricted access to sensitive business flows | **Fail:** practice-session creation feeds the key oracle (SEC-01) and free grading (SEC-03). Registration is protected by Turnstile, but direct Supabase signup bypasses it. | — |
 | API7 SSRF | Pass. No user-controlled outbound URL; AI endpoints use fixed hosts. | — |
@@ -71,6 +71,6 @@ The SPA itself uses these, so they are part of the API.
   - Exact-match redirect origins.
 - **Gaps:**
   - `check-answer` ids are not validated.
-  - `count` in random practice is unbounded.
+  - `count` in random practice is not validated in Express (SQL caps it at 200, so this is hardening only).
   - `userAnswer:null` causes a 500.
   - RPC error text is reflected to the client (SEC-18).

@@ -116,6 +116,7 @@
 
 - `audit-poc.test.mjs` (scratchpad, real Postgres): 13 tests, all pass. Covers SEC-01 and its variants (including SEC-01b, keys before a mock opens), SEC-04, SEC-06 (local), SEC-08, and the retake and bookmark checks, with negative cases.
 - `api-poc.test.mjs` (scratchpad, offline Express harness, AI stubbed): 9 tests, all pass. Covers SEC-02, SEC-03, SEC-07 and SEC-09, with negative cases.
+- `db-poc2.test.mjs` (11), `api-poc-prod.test.mjs` (7), `api-poc-misconfig.test.mjs` (3) and `unit-poc.test.mjs` (4) cover every remaining finding with exploit attempts and negative cases. That makes **47 tests in total, all passing**.
 - Verdicts are in [15](15-FP-CHECK-VERIFICATION.md).
 
 ## Score

@@ -29,16 +29,16 @@ No application code, schema or configuration was changed. No production writes w
 | SEC-10 | Rate limits and IP blacklist are per serverless instance and fail open | Hardening (was LOW) | 6.9 | Probable (`REDIS_URL` not observable) | FALSE POSITIVE: not demonstrable (configuration risk) |
 | SEC-11 | CSP allows `'unsafe-inline'` scripts while tokens sit in localStorage | Hardening (was LOW) | 2.1 | Confirmed (config) | FALSE POSITIVE as vulnerability: no injection sink (hardening) |
 | SEC-12 | KaTeX 0.17.0 advisory GHSA-238p-pmpm-9mq7 | Hardening (was LOW) | 2.3 | Confirmed (version match) | FALSE POSITIVE as vulnerability: precondition absent (upgrade anyway) |
-| SEC-13 | Practice attempt cap is not concurrency-safe | INFO | — | Probable (static) | FALSE POSITIVE as vulnerability (hardening) |
+| SEC-13 | Practice attempt cap is not concurrency-safe | INFO | — | Confirmed (concurrent local reproduction) | FALSE POSITIVE as vulnerability (hardening) |
 | SEC-14 | `GRANT ALL` and default privileges to `anon`/`authenticated` | INFO | — | Confirmed (latent) | FALSE POSITIVE as vulnerability (hardening) |
 | SEC-15 | `supabaseAdmin` silently falls back to the publishable client | INFO | — | Confirmed (latent) | FALSE POSITIVE as vulnerability (hardening) |
 | SEC-16 | `/api/health` returns raw database error text | INFO | — | Confirmed | FALSE POSITIVE as vulnerability (hardening) |
 | SEC-17 | Gemini API key in URL query string; raw AI output logged | INFO | — | Confirmed | FALSE POSITIVE as vulnerability (hardening) |
-| SEC-18 | Unvalidated practice inputs (unbounded `p_limit`, no UUID checks, 500s) | INFO | — | Confirmed | FALSE POSITIVE as vulnerability (hardening) |
+| SEC-18 | Unvalidated practice inputs (no UUID checks, 500s; `p_limit` claim refuted) | INFO | — | Partly refuted | FALSE POSITIVE as vulnerability (hardening) |
 | SEC-19 | Telegram password derived from the service key; 24 h replay window | INFO | — | Confirmed (design) | FALSE POSITIVE as vulnerability (hardening) |
 | SEC-20 | Admin changes to users, subscriptions and questions are not audited | INFO | — | Confirmed | FALSE POSITIVE as vulnerability (hardening) |
 | SEC-21 | CORS reflects any origin when `NODE_ENV` is not `production` | INFO | — | Confirmed (latent) | FALSE POSITIVE as vulnerability (hardening) |
-| SEC-22 | Production project identity, migration 007 and CI status are inconsistent | INFO / needs info | — | Needs info | Not a bug claim |
+| SEC-22 | Production project identity, migration 007 and CI status are inconsistent | INFO / needs info | — | Needs info | FALSE POSITIVE as vulnerability (needs information) |
 
 **Totals (after fp-check, see [15](15-FP-CHECK-VERIFICATION.md))**
 - **TRUE POSITIVE vulnerabilities: 5.** 0 Critical, 1 High (SEC-01), 3 Medium (SEC-02, SEC-03, SEC-04), 1 Low (SEC-07).
@@ -199,14 +199,15 @@ No application code, schema or configuration was changed. No production writes w
 
 ## SEC-13 … SEC-22 — informational and hardening items
 
-- **SEC-13 — attempt cap race:** `check_practice_answer` reads `session_questions` without `FOR UPDATE` (`001:655`). Concurrent calls can exceed the 3-attempt cap. Moot while SEC-01 exists.
+- **SEC-13 — attempt cap race:** `check_practice_answer` reads `session_questions` without `FOR UPDATE` (`001:655`). Reproduced with two concurrent connections: `attempt_count` reached 4, past the cap of 3. It adds nothing while SEC-01 exists.
 - **SEC-14 — default privileges:** `GRANT ALL ON ALL TABLES` plus `ALTER DEFAULT PRIVILEGES … TO anon, authenticated` (`001:333-334`). Any future table created without RLS is world-writable through PostgREST. 005 and 006 had to revoke by hand. Add a CI check that fails on `relrowsecurity = false`.
 - **SEC-15 — `supabaseAdmin` fallback:** `server.js:40-43` silently becomes the publishable client if `SUPABASE_SECRET_KEY` is missing. The IP blacklist and login logs then fail open and quietly, while `/api/health` stays green.
 - **SEC-16 — health endpoint error text:** `/api/health` (`server.js:233-253`) is unauthenticated and returns `error.message` from the database client when the database is unhealthy.
 - **SEC-17 — key in URL and raw AI output in logs:** the Gemini key is put in the URL query (`server.js:535`), so it can end up in proxy or error logs. Raw AI output is logged on parse failure (`server.js:597, 697, 808`).
-- **SEC-18 — input validation:**
-  - `/api/start-practice` passes `count` unbounded to `p_limit` (`server.js:1101-1105`, `003:192`).
-  - `/api/check-answer` has no UUID validation. `userAnswer:null` returns a 500, and RPC error messages are reflected (`server.js:1153-1186`).
+- **SEC-18 — input validation (partly refuted by fp-check):**
+  - The earlier claim that `count`/`p_limit` is unbounded was **wrong**. `generate_random_practice_session` rejects values over 200 (`003:175-177`; PoC: `1000000` is rejected).
+  - What remains: `/api/check-answer` has no UUID validation, and `userAnswer:null` gives a generic 500 (`server.js:1153-1186`, reproduced).
+  - RPC messages are reflected only for the function's own "Invalid / expired / not found / Maximum attempts" texts.
 - **SEC-19 — Telegram password design:**
   - The Telegram account password is `HMAC(SUPABASE_SECRET_KEY, id)` (`server.js:325`). Whoever holds the service key can sign in as any Telegram user through the public password grant.
   - Rotating the key locks every Telegram user out (409).
