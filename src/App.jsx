@@ -8,6 +8,7 @@ import { LoadingState } from './components/ui/States';
 // The landing page ships in the entry chunk; every other screen loads on demand.
 const AuthPage = lazy(() => import('./pages/AuthPage/AuthPage'));
 const ResetPasswordView = lazy(() => import('./pages/AuthPage/ResetPasswordView'));
+const RegisterPage = lazy(() => import('./pages/AuthPage/RegisterPage'));
 const WorkspaceLayout = lazy(() => import('./pages/Workspace/WorkspaceLayout'));
 const AdminLayout = lazy(() => import('./pages/Admin/AdminLayout'));
 const ExamLayout = lazy(() => import('./pages/ExamArena/ExamLayout'));
@@ -17,6 +18,7 @@ const NotFoundPage = lazy(() => import('./pages/NotFoundPage'));
 const ScoreReportModal = lazy(() => import('./components/exam/ScoreReportModal'));
 import { supabase } from './lib/supabase';
 import { buildPresenceKey, buildPresencePayload, startPresenceHeartbeat } from './lib/presence';
+import { safeInternalPath } from '../shared/authValidation.js';
 
 // ─── SessionStorage helpers (survives refresh, cleared when tab closes) ────────
 
@@ -303,7 +305,8 @@ export default function App() {
     setUser(userData);
     // Redirect back to the page the user was trying to visit before login,
     // or to /dashboard as the default.
-    const from = location.state?.from?.pathname || '/dashboard';
+    // Only an internal path is ever followed (never a URL from the address bar or state).
+    const from = safeInternalPath(location.state?.from?.pathname, '/dashboard');
     navigate(from, { replace: true });
   };
 
@@ -404,6 +407,15 @@ export default function App() {
               onAuthSuccess={handleAuthSuccess}
               onBackToHome={() => navigate('/')}
             />
+          </GuestRoute>
+        }
+      />
+
+      <Route
+        path="/register"
+        element={
+          <GuestRoute user={user} isInitializing={isInitializing}>
+            <RegisterPage lang={lang} onBackToHome={() => navigate('/')} />
           </GuestRoute>
         }
       />

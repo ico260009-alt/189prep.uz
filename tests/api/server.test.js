@@ -85,7 +85,7 @@ async function call(path, { user, body } = {}) {
 
 before(async () => {
   fake = await createFakeSupabase({
-    users: Object.fromEntries(Object.values(USERS).map((u) => [`token-${u.id}`, { id: u.id, email: u.email, aud: 'authenticated', role: 'authenticated' }])),
+    users: Object.fromEntries(Object.values(USERS).map((u) => [`token-${u.id}`, { id: u.id, email: u.email, aud: 'authenticated', role: 'authenticated', email_confirmed_at: '2026-01-01T00:00:00Z' }])),
     rpc: {
       create_exam_session: (args, { user }) => {
         const id = addSession(Object.keys(USERS).find((k) => USERS[k].id === user.id), args.p_test_id);

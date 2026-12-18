@@ -4,6 +4,7 @@
 // It exists only so the Express routes can be regression-tested offline. Database rules
 // themselves (RLS, RPC logic) are tested against real PostgreSQL in tests/db/.
 import http from 'node:http';
+import crypto from 'node:crypto';
 
 function parseValue(raw) {
   if (raw === 'null') return null;
@@ -48,8 +49,19 @@ function matchOr(row, expr) {
   });
 }
 
-export function createFakeSupabase({ tables = {}, users = {}, rpc = {} } = {}) {
+// With jwtTokens, sign-ins return JWT-shaped tokens (header.payload.sig), which the
+// browser client decodes; the API tests keep the opaque `token-<id>` form.
+const b64url = (o) => Buffer.from(JSON.stringify(o)).toString('base64url');
+
+export function createFakeSupabase({ tables = {}, users = {}, rpc = {}, jwtTokens = false } = {}) {
   const db = { tables, users, rpc, log: [] };
+  const issueToken = (user) => {
+    if (!jwtTokens) return `token-${user.id}`;
+    const now = Math.floor(Date.now() / 1000);
+    const token = `${b64url({ alg: 'HS256', typ: 'JWT' })}.${b64url({ sub: user.id, email: user.email, role: 'authenticated', aud: 'authenticated', iat: now, exp: now + 3600, session_id: crypto.randomUUID() })}.sig`;
+    db.users[token] = user;
+    return token;
+  };
   for (const name of ['ip_blacklist', 'login_logs', 'attempts']) db.tables[name] ||= [];
 
   const server = http.createServer((req, res) => {
@@ -73,10 +85,70 @@ export function createFakeSupabase({ tables = {}, users = {}, rpc = {} } = {}) {
       if (url.pathname === '/auth/v1/token') {
         const user = Object.values(db.users).find((u) => u.email === json?.email);
         if (!user || db.passwords?.[json.email] !== json.password) return send(400, { error: 'invalid_grant', error_description: 'Invalid login credentials' });
-        return send(200, { access_token: `token-${user.id}`, token_type: 'bearer', expires_in: 3600, expires_at: Math.floor(Date.now() / 1000) + 3600, refresh_token: 'r', user });
+        if (!user.email_confirmed_at) return send(400, { error_code: 'email_not_confirmed', msg: 'Email not confirmed' });
+        return send(200, { access_token: issueToken(user), token_type: 'bearer', expires_in: 3600, expires_at: Math.floor(Date.now() / 1000) + 3600, refresh_token: 'r', user });
+      }
+      // Password recovery and confirmation resend: GoTrue answers 200 whether or not the
+      // address has an account.
+      if (url.pathname === '/auth/v1/recover' || url.pathname === '/auth/v1/resend') {
+        db.mailRequests = [...(db.mailRequests || []), { path: url.pathname, body: json }];
+        return send(200, {});
+      }
+      // Test-only control endpoint (browser e2e): mark an address as confirmed.
+      if (url.pathname === '/__test/confirm' && req.method === 'POST') {
+        const user = Object.values(db.users).find((u) => u.email === json?.email);
+        if (!user) return send(404, {});
+        user.email_confirmed_at = new Date().toISOString();
+        return send(200, user);
+      }
+      // Public e-mail signup, modelled on GoTrue: with "Confirm email" on, a repeat signup
+      // gets an obfuscated user (no identities) and no e-mail; with it off, a new user gets a
+      // session and a repeat signup a 422 user_already_exists. db.signupError forces an error.
+      if (url.pathname === '/auth/v1/signup' && req.method === 'POST') {
+        const confirmEmail = db.authConfig?.confirmEmail !== false;
+        db.signups ||= [];
+        db.signups.push({ body: json, redirectTo: url.searchParams.get('redirect_to'), headers: req.headers });
+        if (db.signupError) return send(db.signupError.status, { error_code: db.signupError.code, msg: db.signupError.msg || 'error' });
+        const existing = Object.values(db.users).find((u) => u.email === json.email);
+        if (existing) {
+          if (!confirmEmail) return send(422, { error_code: 'user_already_exists', msg: 'User already registered' });
+          return send(200, { id: crypto.randomUUID(), aud: 'authenticated', role: '', email: json.email, identities: [], user_metadata: {}, app_metadata: {} });
+        }
+        const user = { id: `email-user-${Object.keys(db.users).length + 1}`, aud: 'authenticated', role: 'authenticated', email: json.email,
+          user_metadata: json.data || {}, app_metadata: { provider: 'email' }, identities: [{ id: 'i' }],
+          email_confirmed_at: confirmEmail ? null : new Date().toISOString() };
+        db.users[`token-${user.id}`] = user;
+        db.passwords ||= {};
+        db.passwords[json.email] = json.password;
+        // what handle_new_user() does in the real database
+        (db.tables.profiles ||= []).push({ id: user.id, email: user.email, full_name: json.data?.full_name || null, role: 'user', subscription_tier: 'free', subscription_until: null, is_suspended: false });
+        if (confirmEmail) { db.mailsSent = (db.mailsSent || 0) + 1; return send(200, user); }
+        return send(200, { access_token: issueToken(user), token_type: 'bearer', expires_in: 3600, expires_at: Math.floor(Date.now() / 1000) + 3600, refresh_token: 'r', user });
+      }
+      if (url.pathname === '/auth/v1/logout') {
+        db.logouts = (db.logouts || 0) + 1;
+        // scope=global (supabase-js default) revokes every session of the user.
+        const token = (req.headers.authorization || '').replace(/^Bearer /, '');
+        const user = db.users[token];
+        if (jwtTokens && user) for (const [k, u] of Object.entries(db.users)) if (u.id === user.id && k.includes('.')) delete db.users[k];
+        return send(204);
+      }
+      const adminUser = url.pathname.match(/^\/auth\/v1\/admin\/users\/([\w-]+)$/);
+      if (adminUser) {
+        const entry = Object.entries(db.users).find(([, u]) => u.id === adminUser[1]);
+        if (!entry) return send(404, { error_code: 'user_not_found', msg: 'User not found' });
+        if (req.method === 'GET') return send(200, entry[1]);
+        if (req.method === 'DELETE') {
+          delete db.users[entry[0]];
+          if (db.passwords) delete db.passwords[entry[1].email];
+          if (db.tables.profiles) db.tables.profiles = db.tables.profiles.filter((p) => p.id !== entry[1].id);
+          db.deletedUsers = [...(db.deletedUsers || []), entry[1].id];
+          return send(200, entry[1]);
+        }
       }
       if (url.pathname === '/auth/v1/admin/users' && req.method === 'POST') {
-        const user = { id: `tg-user-${Object.keys(db.users).length + 1}`, aud: 'authenticated', role: 'authenticated', email: json.email, user_metadata: json.user_metadata };
+        if (Object.values(db.users).some((u) => u.email === json.email)) return send(422, { error_code: 'email_exists', msg: 'A user with this email address has already been registered' });
+        const user = { id: `tg-user-${Object.keys(db.users).length + 1}`, aud: 'authenticated', role: 'authenticated', email: json.email, user_metadata: json.user_metadata, app_metadata: json.app_metadata || {}, email_confirmed_at: json.email_confirm ? new Date().toISOString() : null };
         db.users[`token-${user.id}`] = user;
         db.passwords ||= {};
         db.passwords[json.email] = json.password;

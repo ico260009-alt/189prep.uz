@@ -1,41 +1,56 @@
-import React, { useState } from 'react';
-import { Loader2, AlertCircle, Eye, EyeOff, CheckCircle2 } from 'lucide-react';
+import React, { useEffect, useState } from 'react';
+import { Link } from 'react-router-dom';
+import { Loader2, AlertCircle, CheckCircle2 } from 'lucide-react';
 import Wordmark from '../../components/ui/Wordmark';
+import { PasswordField } from './AuthFields';
+import { authMessage, supabaseErrorCode } from './authMessages';
+import { validatePassword } from '../../../shared/authValidation.js';
 import './Auth.css';
 import { supabase } from '../../lib/supabase';
 
 export default function ResetPasswordView({ lang = 'uz', onComplete }) {
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
-  const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
-  const [error, setError] = useState(null);
+  const [error, setError] = useState(null);     // error code
   const [success, setSuccess] = useState(false);
+  // The page is only useful with the session the recovery link creates. Opened directly
+  // (or after the one-time link was used up) there is none: say so instead of showing a form.
+  const [hasSession, setHasSession] = useState(null);
+
+  useEffect(() => {
+    let active = true;
+    supabase.auth.getSession().then(({ data }) => { if (active) setHasSession(!!data.session); });
+    const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, session) => {
+      if (active && session) setHasSession(true);
+    });
+    return () => { active = false; subscription.unsubscribe(); };
+  }, []);
 
   const handleSubmit = async (e) => {
     e.preventDefault();
+    if (loading) return;
     setError(null);
 
-    if (password !== confirmPassword) {
-      setError(lang === 'ru' ? 'Пароли не совпадают' : 'Parollar mos kelmadi');
-      return;
-    }
-    if (password.length < 6) {
-      setError(lang === 'ru' ? 'Пароль должен содержать минимум 6 символов' : 'Parol kamida 6 ta belgidan iborat bo\'lishi kerak');
-      return;
-    }
+    const { data: { session } } = await supabase.auth.getSession();
+    const pwError = validatePassword(password, { email: session?.user?.email });
+    if (pwError) { setError(pwError); return; }
+    if (password !== confirmPassword) { setError('password_mismatch'); return; }
 
     setLoading(true);
     try {
       const { error } = await supabase.auth.updateUser({ password });
       if (error) throw error;
-      
+
+      setPassword(''); setConfirmPassword('');
       setSuccess(true);
       setTimeout(() => {
         onComplete();
       }, 2000);
     } catch (err) {
-      setError(err.message);
+      const code = supabaseErrorCode(err);
+      if (code === 'session_missing') setHasSession(false);
+      setError(code);
     } finally {
       setLoading(false);
     }
@@ -57,46 +72,45 @@ export default function ResetPasswordView({ lang = 'uz', onComplete }) {
               <CheckCircle2 size={18} aria-hidden="true" />
               <p>{ru ? 'Пароль изменён. Сейчас откроется кабинет.' : 'Parol o‘zgartirildi. Hozir kabinet ochiladi.'}</p>
             </div>
+          ) : hasSession === null ? (
+            <div className="page-state" aria-busy="true"><Loader2 size={20} className="animate-spin" aria-hidden="true" /></div>
+          ) : hasSession === false ? (
+            <div className="stack">
+              <div className="notice notice--error" role="alert">
+                <AlertCircle size={18} aria-hidden="true" />
+                <p>{authMessage('session_missing', lang)}</p>
+              </div>
+              <Link className="btn btn--primary btn--lg btn--block" to="/login">{ru ? 'Ко входу' : 'Kirish sahifasiga'}</Link>
+            </div>
           ) : (
             <form onSubmit={handleSubmit} className="stack" noValidate>
-              <div className="field">
-                <label className="label" htmlFor="new-password">{ru ? 'Новый пароль' : 'Yangi parol'}</label>
-                <div className="input-affix">
-                  <input
-                    id="new-password"
-                    type={showPassword ? 'text' : 'password'}
-                    autoComplete="new-password"
-                    required
-                    minLength={6}
-                    value={password}
-                    onChange={(e) => setPassword(e.target.value)}
-                    className="input"
-                    aria-describedby="new-password-help"
-                  />
-                  <button type="button" className="btn btn--icon btn--ghost" onClick={() => setShowPassword(!showPassword)} aria-label={showPassword ? (ru ? 'Скрыть пароль' : 'Parolni yashirish') : (ru ? 'Показать пароль' : 'Parolni ko‘rsatish')} aria-pressed={showPassword}>
-                    {showPassword ? <EyeOff size={18} /> : <Eye size={18} />}
-                  </button>
-                </div>
-                <p id="new-password-help" className="help">{ru ? 'Не меньше 6 символов.' : 'Kamida 6 ta belgi.'}</p>
-              </div>
-
-              <div className="field">
-                <label className="label" htmlFor="confirm-password">{ru ? 'Повторите пароль' : 'Parolni takrorlang'}</label>
-                <input
-                  id="confirm-password"
-                  type={showPassword ? 'text' : 'password'}
-                  autoComplete="new-password"
-                  required
-                  value={confirmPassword}
-                  onChange={(e) => setConfirmPassword(e.target.value)}
-                  className="input"
-                />
-              </div>
+              <PasswordField
+                id="new-password"
+                lang={lang}
+                label={ru ? 'Новый пароль' : 'Yangi parol'}
+                autoComplete="new-password"
+                maxLength={128}
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                help={ru ? 'Не меньше 8 символов, буквы и цифры.' : 'Kamida 8 ta belgi: harflar va raqamlar.'}
+                showStrength
+                required
+              />
+              <PasswordField
+                id="confirm-password"
+                lang={lang}
+                label={ru ? 'Повторите пароль' : 'Parolni takrorlang'}
+                autoComplete="new-password"
+                maxLength={128}
+                value={confirmPassword}
+                onChange={(e) => setConfirmPassword(e.target.value)}
+                required
+              />
 
               {error && (
                 <div className="notice notice--error" role="alert">
                   <AlertCircle size={18} aria-hidden="true" />
-                  <p>{error}</p>
+                  <p>{authMessage(error, lang)}</p>
                 </div>
               )}
 

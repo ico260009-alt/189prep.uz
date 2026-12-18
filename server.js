@@ -5,6 +5,7 @@ import dotenv from 'dotenv';
 import helmet from 'helmet';
 import compression from 'compression';
 import crypto from 'crypto';
+import http from 'http';
 import { createClient } from '@supabase/supabase-js';
 import { asyncHandler } from './lib/asyncHandler.js';
 import { cacheGet, cacheSet } from './lib/cache.js';
@@ -15,6 +16,8 @@ import { ipBlacklistMiddleware } from './lib/ipBlacklist.js';
 import { loadProfileEntitlement, requirePaidSubscription } from './lib/entitlements.js';
 import { verifyTelegramPayload } from './lib/telegramAuth.js';
 import { gradeSubmission } from './lib/scoring.js';
+import { verifyTurnstile, isValidCaptchaTokenShape } from './lib/turnstile.js';
+import { validateRegistration, normalizeEmail, pickRedirectOrigin } from './shared/authValidation.js';
 
 dotenv.config({ quiet: true });
 
@@ -65,26 +68,31 @@ app.use(helmet({
   crossOriginEmbedderPolicy: false
 }));
 app.use(compression());
-app.use(cors({ 
+// Production origins this app is served from. Used for CORS and to choose the site address
+// that goes into e-mail links (registration confirmation).
+const PUBLIC_SITE_URL = (process.env.PUBLIC_SITE_URL || 'https://189prep.uz').replace(/\/$/, '');
+function isAllowedOrigin(origin) {
+  if (typeof origin !== 'string') return false;
+  const allowed = process.env.ALLOWED_ORIGIN ? process.env.ALLOWED_ORIGIN.split(',').map((o) => o.trim()) : [];
+  allowed.push('https://189prep.vercel.app', 'https://189prep.uz', PUBLIC_SITE_URL);
+  // Only this project's own Vercel preview deployments (e.g. https://189prep-git-<branch>-<team>.vercel.app,
+  // https://189prep-<hash>.vercel.app) are trusted - NOT the entire public *.vercel.app domain, which anyone
+  // can deploy to.
+  const isOwnVercelPreview = /^https:\/\/189prep(-[a-z0-9-]+)?\.vercel\.app$/.test(origin);
+  const isOwnSubdomain = /^https:\/\/[a-z0-9-]+\.189prep\.uz$/.test(origin);
+  return allowed.includes(origin) || isOwnVercelPreview || isOwnSubdomain;
+}
+const isLocalDevOrigin = (origin) => process.env.NODE_ENV !== 'production'
+  && typeof origin === 'string' && /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(origin);
+
+app.use(cors({
   origin: function (origin, callback) {
     if (!origin) return callback(null, true);
     if (process.env.NODE_ENV !== 'production') return callback(null, true);
-    
-    const allowed = process.env.ALLOWED_ORIGIN ? process.env.ALLOWED_ORIGIN.split(',') : [];
-    allowed.push('https://189prep.vercel.app', 'https://189prep.uz');
-
-    // Only this project's own Vercel preview deployments (e.g. https://189prep-git-<branch>-<team>.vercel.app,
-    // https://189prep-<hash>.vercel.app) are trusted - NOT the entire public *.vercel.app domain, which anyone
-    // can deploy to.
-    const isOwnVercelPreview = /^https:\/\/189prep(-[a-z0-9-]+)?\.vercel\.app$/.test(origin);
-
-    if (allowed.includes(origin) || isOwnVercelPreview || origin.endsWith('.189prep.uz') || origin === 'https://189prep.uz') {
-      callback(null, true);
-    } else {
-      callback(null, false); // Don't throw an error, just return false to let the browser block it
-    }
+    // Don't throw an error, just return false to let the browser block it
+    callback(null, isAllowedOrigin(origin));
   },
-  optionsSuccessStatus: 200 
+  optionsSuccessStatus: 200
 }));
 
 // Enforces the blacklist the admin Security panel manages (previously display-only - see
@@ -131,13 +139,14 @@ const keyGenerator = (req) => {
 
 // Shared store across instances when REDIS_URL is configured; undefined (in-memory,
 // per-instance) otherwise. See lib/rateLimitStore.js for why this matters at scale.
-const rateLimitStore = await createRateLimitStore();
+const storeFor = await createRateLimitStore();
+const rateLimitStore = (prefix) => (storeFor ? storeFor(prefix) : undefined);
 
 const apiLimiter = rateLimit({
   windowMs: 60 * 1000, // 1 min
   max: 60,
   keyGenerator,
-  store: rateLimitStore,
+  store: rateLimitStore('api'),
   message: { error: 'Too many requests, please try again later.' }
 });
 
@@ -145,7 +154,7 @@ const strictLimiter = rateLimit({
   windowMs: 10 * 1000, // 10 secs
   max: 20, // 2 req/sec
   keyGenerator,
-  store: rateLimitStore,
+  store: rateLimitStore('strict'),
   message: { error: 'Strict rate limit exceeded. Slow down.' }
 });
 
@@ -153,8 +162,34 @@ const aiLimiter = rateLimit({
   windowMs: 15 * 60 * 1000,
   max: 30,
   keyGenerator,
-  store: rateLimitStore,
+  store: rateLimitStore('ai'),
   message: { error: 'Too many requests, please try again later.' }
+});
+
+// Registration: per IP (school computer labs share one address, so this is generous, and
+// requests rejected by validation are not counted - they never reach Supabase) and per
+// target address (stops anyone using the form to flood one inbox with confirmation mail).
+const registerIpLimiter = rateLimit({
+  windowMs: 60 * 60 * 1000,
+  max: 20,
+  keyGenerator: (req) => ipKeyGenerator(req.ip || 'unknown'),
+  store: rateLimitStore('register-ip'),
+  skipFailedRequests: true,
+  requestWasSuccessful: (req, res) => res.statusCode !== 400,
+  standardHeaders: 'draft-7',
+  legacyHeaders: false,
+  message: { error: 'rate_limited' },
+});
+const registerEmailLimiter = rateLimit({
+  windowMs: 60 * 60 * 1000,
+  max: 3,
+  keyGenerator: (req) => crypto.createHash('sha256').update(normalizeEmail(req.body?.email) || '-').digest('hex'),
+  store: rateLimitStore('register-email'),
+  skipFailedRequests: true,
+  requestWasSuccessful: (req, res) => res.statusCode !== 400,
+  standardHeaders: 'draft-7',
+  legacyHeaders: false,
+  message: { error: 'rate_limited' },
 });
 
 const authMiddleware = async (req, res, next) => {
@@ -169,6 +204,14 @@ const authMiddleware = async (req, res, next) => {
     return res.status(401).json({ error: 'Unauthorized: Invalid token' });
   }
   
+  // Defense in depth for the e-mail verification policy: Supabase already refuses to sign in
+  // an unconfirmed address when "Confirm email" is on, and marks addresses confirmed at
+  // signup when it is off; a token for an unconfirmed address is never accepted here.
+  // (Telegram and Google accounts are created confirmed.)
+  if (!data.user.email_confirmed_at && !data.user.phone_confirmed_at) {
+    return res.status(403).json({ error: 'email_not_confirmed' });
+  }
+
   req.user = data.user;
   next();
 };
@@ -213,6 +256,28 @@ async function logLoginAttempt(req, { userId, success, reason }) {
     });
   } catch (err) {
     console.error('Failed to write login_logs entry:', err.message);
+  }
+}
+
+function isAlreadyRegisteredError(err) {
+  return err?.code === 'email_exists' || err?.code === 'user_already_exists'
+    || (err?.status === 422 && /already/i.test(err?.message || ''));
+}
+
+// See the Telegram route. Returns true if an unconfirmed account holding `email` was deleted.
+async function removeUnconfirmedSquatter(email) {
+  try {
+    const { data: profile } = await supabaseAdmin.from('profiles').select('id').eq('email', email).maybeSingle();
+    if (!profile?.id) return false;
+    const { data, error } = await supabaseAdmin.auth.admin.getUserById(profile.id);
+    if (error || !data?.user || data.user.email !== email) return false;
+    if (data.user.email_confirmed_at || data.user.app_metadata?.telegram_id) return false;
+    const { error: delError } = await supabaseAdmin.auth.admin.deleteUser(profile.id);
+    if (delError) return false;
+    console.warn('Removed an unconfirmed account squatting a reserved Telegram address');
+    return true;
+  } catch {
+    return false;
   }
 }
 
@@ -261,10 +326,13 @@ app.post('/api/auth/telegram', apiLimiter, async (req, res) => {
     });
 
     if (signInError) {
-      const { data: newUser, error: createError } = await supabaseAdmin.auth.admin.createUser({
+      const createTelegramUser = () => supabaseAdmin.auth.admin.createUser({
         email,
         password,
         email_confirm: true,
+        // app_metadata can only be written with the secret key, so it (unlike user_metadata,
+        // which the user can edit) is a trustworthy record that this account is Telegram's.
+        app_metadata: { telegram_id: Number(id) },
         user_metadata: {
           full_name: `${first_name || ''} ${last_name || ''}`.trim() || username || 'Telegram User',
           avatar_url: photo_url || '',
@@ -272,11 +340,26 @@ app.post('/api/auth/telegram', apiLimiter, async (req, res) => {
           telegram_username: username
         }
       });
+      let { data: newUser, error: createError } = await createTelegramUser();
+
+      // The address exists but its password didn't match. tg_<id>@t.me is only ever minted
+      // here, for a signature-verified Telegram id, so an *unconfirmed* account holding it
+      // can only be a squatter (someone who called Supabase's public signup with that
+      // address; nobody can receive mail at t.me, so it can never be confirmed). Remove it
+      // and create the real account. A confirmed account is never touched automatically.
+      if (createError && isAlreadyRegisteredError(createError)) {
+        const reclaimed = await removeUnconfirmedSquatter(email);
+        if (reclaimed) ({ data: newUser, error: createError } = await createTelegramUser());
+        else {
+          await logLoginAttempt(req, { userId: null, success: false, reason: 'telegram_account_conflict' });
+          return res.status(409).json({ error: 'Hisobga kirib bo‘lmadi. Yordam xizmatiga murojaat qiling.' });
+        }
+      }
 
       if (createError) {
-        console.error("Error creating telegram user:", createError);
+        console.error('Error creating telegram user:', createError.code || createError.status || 'unknown');
         await logLoginAttempt(req, { userId: null, success: false, reason: 'create_user_failed' });
-        return res.status(500).json({ error: `Foydalanuvchi yaratishda xatolik: ${createError.message}` });
+        return res.status(500).json({ error: 'Foydalanuvchi yaratishda xatolik. Keyinroq urinib ko‘ring.' });
       }
 
       const retrySignIn = await loginClient.auth.signInWithPassword({
@@ -285,9 +368,9 @@ app.post('/api/auth/telegram', apiLimiter, async (req, res) => {
       });
 
       if (retrySignIn.error) {
-        console.error("Error signing in after creation:", retrySignIn.error);
+        console.error('Error signing in after creation:', retrySignIn.error.code || retrySignIn.error.status || 'unknown');
         await logLoginAttempt(req, { userId: newUser?.user?.id || null, success: false, reason: 'signin_after_create_failed' });
-        return res.status(500).json({ error: `Yaratilgandan so'ng kirishda xatolik: ${retrySignIn.error.message}` });
+        return res.status(500).json({ error: 'Kirishda xatolik. Keyinroq urinib ko‘ring.' });
       }
       
       sessionData = retrySignIn.data;
@@ -299,6 +382,79 @@ app.post('/api/auth/telegram', apiLimiter, async (req, res) => {
   } catch (err) {
     console.error("Telegram auth error:", err);
     res.status(500).json({ error: 'Internal server error' });
+  }
+});
+
+// E-mail/password registration. The browser validates the same rules for feedback, but
+// this is the authority: every field is checked again here (shared/authValidation.js), the
+// request is rate limited and CAPTCHA-checked, and only then handed to Supabase Auth, which
+// hashes and stores the password (it never touches our own tables or logs).
+//
+// Account enumeration: the reply never says whether the address was already registered.
+//   - "Confirm email" ON (recommended): Supabase itself answers a repeat signup like a new
+//     one and sends nothing, so both cases reply { status: 'check_email' }.
+//   - "Confirm email" OFF: both a new and a repeat signup reply { status: 'sign_in' }; no
+//     session is handed out here, the user signs in on /login like everyone else.
+app.post('/api/auth/register', registerIpLimiter, registerEmailLimiter, async (req, res) => {
+  const body = req.body && typeof req.body === 'object' && !Array.isArray(req.body) ? req.body : {};
+  const check = validateRegistration(body);
+  if (!check.ok) return res.status(400).json({ error: 'validation_failed', fields: check.errors });
+  const { fullName, email, password } = check.value;
+
+  const captchaToken = body.captchaToken;
+  const turnstileSecret = process.env.TURNSTILE_SECRET_KEY;
+  if (turnstileSecret) {
+    if (!(await verifyTurnstile(captchaToken, req.ip, turnstileSecret))) {
+      return res.status(400).json({ error: 'captcha_failed' });
+    }
+  } else if (captchaToken !== undefined && !isValidCaptchaTokenShape(captchaToken)) {
+    return res.status(400).json({ error: 'captcha_failed' });
+  }
+
+  const origin = req.headers.origin;
+  const redirectOrigin = isLocalDevOrigin(origin)
+    ? origin
+    : pickRedirectOrigin(origin, { allowed: isAllowedOrigin(origin) ? [origin] : [], fallback: PUBLIC_SITE_URL });
+
+  // A throwaway client: no session may be stored on a shared module-level client.
+  const signupClient = createClient(supabaseUrl, supabaseKey, {
+    auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false, flowType: 'implicit' },
+  });
+
+  try {
+    const { data, error } = await signupClient.auth.signUp({
+      email,
+      password,
+      options: {
+        data: { full_name: fullName },
+        emailRedirectTo: `${redirectOrigin}/login?verified=1`,
+        ...(turnstileSecret || !captchaToken ? {} : { captchaToken }),
+      },
+    });
+
+    if (error) {
+      if (isAlreadyRegisteredError(error)) return res.status(202).json({ status: 'sign_in' });
+      if (error.code === 'weak_password') return res.status(400).json({ error: 'validation_failed', fields: { password: 'password_weak' } });
+      if (error.code === 'email_address_invalid') return res.status(400).json({ error: 'validation_failed', fields: { email: 'email_invalid' } });
+      if (error.code === 'captcha_failed') return res.status(400).json({ error: 'captcha_failed' });
+      if (error.status === 429 || /rate_limit/.test(error.code || '')) return res.status(429).json({ error: 'rate_limited' });
+      if (error.code === 'signup_disabled' || error.code === 'email_provider_disabled') return res.status(503).json({ error: 'signup_unavailable' });
+      // Only the code/status: the error object is never logged whole (it is not supposed to
+      // contain the password, but nothing from the request body goes to the logs).
+      console.error('Registration failed:', error.code || 'unknown', error.status || '');
+      return res.status(502).json({ error: 'register_failed' });
+    }
+
+    if (data?.session) {
+      // "Confirm email" is off and Supabase signed the new user in. Don't hand the session
+      // out (that would tell a new address from an existing one); revoke it instead.
+      await signupClient.auth.signOut().catch(() => {});
+      return res.status(202).json({ status: 'sign_in' });
+    }
+    return res.status(202).json({ status: 'check_email' });
+  } catch (err) {
+    console.error('Registration error:', err?.name || 'unknown');
+    return res.status(502).json({ error: 'register_failed' });
   }
 });
 
@@ -1378,8 +1534,10 @@ app.use((err, req, res, next) => {
   if (res.headersSent) {
     return next(err);
   }
-  res.status(err.status || 500).json({
-    error: err.message || 'Internal Server Error',
+  // Fixed status text only: even "exposable" errors (body-parser's) carry parser details.
+  const status = Number.isInteger(err.status) && err.status >= 400 && err.status < 600 ? err.status : 500;
+  res.status(status).json({
+    error: status < 500 ? (http.STATUS_CODES[status] || 'Bad Request') : 'Internal Server Error',
     type: 'server_error'
   });
 });

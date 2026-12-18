@@ -364,7 +364,7 @@ Each variable should exist for the **Production** environment only, or have sepa
 
 ### Supabase
 
-- **Authentication → Providers → Email** must be **enabled**, because Telegram users sign in with email and password behind the scenes. Email confirmation does not matter: users are created already confirmed.
+- **Authentication → Providers → Email** must be **enabled**, because Telegram users sign in with email and password behind the scenes. Telegram users are created already confirmed. Since e-mail registration was added, **Confirm email** must be **on**: see [auth-registration.md](./auth-registration.md).
 
 ### Checks that don't expose secrets
 
