@@ -25,6 +25,7 @@ function compare(a, b) {
 function matchCondition(row, col, opExpr) {
   const dot = opExpr.indexOf('.');
   const op = opExpr.slice(0, dot);
+  if (op === 'not') return !matchCondition(row, col, opExpr.slice(dot + 1));
   const raw = decodeURIComponent(opExpr.slice(dot + 1));
   const v = row[col];
   switch (op) {
@@ -191,8 +192,14 @@ export function createFakeSupabase({ tables = {}, users = {}, rpc = {}, jwtToken
       const matches = (r) => filters.every((f) => f(r));
       const single = (req.headers.accept || '').includes('vnd.pgrst.object');
       const project = (r) => {
-        if (/questions\(\*\)/.test(select)) {
+        if (/questions\(/.test(select)) {
           return { ...r, questions: (db.tables.questions || []).find((q) => q.id === r.question_id) || null };
+        }
+        // Plain column lists are projected like PostgREST does, so a route that selects
+        // only safe columns is tested as such.
+        if (select !== '*' && !select.includes('(') && !select.includes('*')) {
+          const cols = select.split(',').map((c) => c.trim()).filter(Boolean);
+          return Object.fromEntries(cols.filter((c) => c in r).map((c) => [c, r[c]]));
         }
         return { ...r };
       };
