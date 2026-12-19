@@ -49,9 +49,9 @@ implemented. They close the P0 gaps found in the audit:
 | Suite | Command | Result |
 |---|---|---|
 | Unit | `npm run test:unit` | 143 pass, 0 fail |
-| API (real `server.js` + in-memory Supabase fake) | `npm run test:api` | 200 pass, 0 fail |
+| API (real `server.js` + in-memory Supabase fake) | `npm run test:api` | 201 pass, 0 fail |
 | DB (local PostgreSQL 16, full migration chain) | `npm run test:db` | 154 pass, 0 fail (includes the 4-test production rehearsal) |
-| All | `npm test` | **497 pass, 0 fail** (baseline before this work: 408) |
+| All | `npm test` | **498 pass, 0 fail** (baseline before this work: 408) |
 | Browser: exam engine | `python3 tests/e2e/exam_engine.py` | 53/53 ([e2e-results.txt](e2e-results.txt)) |
 | Browser regression: client fixes, A-Level | `python3 tests/e2e/verify_fixes.py` | 33/33 (after updating one selector for the typographic apostrophe) |
 | Browser regression: sign-up / sign-in | `python3 tests/e2e/auth_flow.py` | 43/43 |
@@ -79,7 +79,7 @@ Each score rates the branch as it stands, not production. Production still runs 
 | Security | 8 | Server-only score, time, ownership and status; keys withheld until completion; new functions callable only through the service role; forced RLS on the new table; size limits; rate limit; no leaks ([security-review.md](security-review.md)) | Residual R-1 (60 s submit grace allows late answers). API and browser tests use a fake, not real PostgREST |
 | Reliability | 8 | Idempotent submit; one winner under concurrent submits (DB test); expiry sweep; autosave ordering by sequence; rehearsal shows no existing row changes and the old API works on 009 | No test on real Vercel or Supabase. `pagehide` keepalive delivery is not browser-tested |
 | Performance | 8 | App shell unchanged; exam chunk +3 kB gzip; DB calls 0.1–2 ms with indexes on 100k sessions ([performance-review.md](performance-review.md)) | No measured end-to-end latency through Vercel and Supabase |
-| Maintainability | 7 | 89 new automated tests; docs for design, deployment, rollback, security; small pure modules | JavaScript without types; the in-memory fake must be kept in step with PostgREST behaviour; one large component |
+| Maintainability | 7 | 90 new automated tests; docs for design, deployment, rollback, security; small pure modules | JavaScript without types; the in-memory fake must be kept in step with PostgREST behaviour; one large component |
 
 ## 5. Known limitations
 

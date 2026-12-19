@@ -79,7 +79,8 @@ export function makeExamRpcs({ sealed = new Set() } = {}) {
     },
     list_expired_exam_sessions: (args, { db }) => db.tables.test_sessions
       .filter((s) => s.user_id === args.p_user_id && s.status === 'in_progress' && s.session_type === 'exam' && s.expires_at
-        && now() > deadline(s) + args.p_grace_seconds * 1000)
+        && now() > deadline(s) + args.p_grace_seconds * 1000
+        && db.tables.exam_session_answers.some((a) => a.session_id === s.id))
       .map((s) => s.id),
     finalize_exam_session: (args, { db }) => {
       const s = db.tables.test_sessions.find((x) => x.id === args.p_session_id);

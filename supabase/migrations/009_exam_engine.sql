@@ -384,11 +384,14 @@ $$;
 
 -- The caller's in-progress sessions whose deadline (plus grace) has passed: the API
 -- grades them from their saved answers (finalize_exam_session, reason 'timeout').
+-- Only sessions with at least one autosaved answer: a session left before this
+-- migration (or opened and never answered) is not turned into a 0-point result.
 CREATE OR REPLACE FUNCTION public.list_expired_exam_sessions(p_user_id uuid, p_grace_seconds integer DEFAULT 60)
 RETURNS SETOF uuid LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public AS $$
     SELECT s.id FROM public.test_sessions s
     WHERE s.user_id = p_user_id AND s.status = 'in_progress' AND s.expires_at IS NOT NULL
       AND now() > public.exam_session_deadline(s) + make_interval(secs => GREATEST(coalesce(p_grace_seconds, 60), 0))
+      AND EXISTS (SELECT 1 FROM public.exam_session_answers a WHERE a.session_id = s.id)
     ORDER BY s.started_at
     LIMIT 20
 $$;

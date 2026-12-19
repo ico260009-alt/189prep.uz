@@ -3,7 +3,7 @@
 //   2. the API that runs in production today (create_exam_session, finalize_exam_submission,
 //      check_practice_answer) keeps working on a 009 database, so the migration can ship
 //      before the new API,
-//   3. sessions left in progress before 009 are picked up by the new expiry sweep,
+//   3. sessions left in progress before 009 (nothing autosaved) are not graded as 0-point timeouts,
 //   4. rollback_009.sql returns every pre-009 row unchanged.
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
@@ -95,13 +95,11 @@ test('the API in production today keeps working on a 009 database', { skip }, ()
   assert.equal(one(`SELECT status FROM public.test_sessions WHERE id = '${sid}'`), 'completed');
 });
 
-test('sessions left running before 009 are graded by the expiry sweep, not lost', { skip }, () => {
+test('sessions left running before 009 stay as they are: no 0-point timeouts in old history', { skip }, () => {
   const late = '00000000-0000-4000-8000-000000000062';
-  const ids = db.psql(`SELECT public.list_expired_exam_sessions('${late}', 60);`, SR);
-  assert.equal(ids.length, 1);
-  db.psql(`SELECT public.finalize_exam_session('${ids[0]}', '${late}', 0, 30, 0, 0, 30, '[]'::jsonb, 'timeout', 60);`, SR);
-  assert.equal(one(`SELECT status || '|' || submit_reason FROM public.test_sessions WHERE id = '${ids[0]}'`), 'completed|timeout');
-  // Sessions still inside their time are not touched.
+  assert.deepEqual(db.psql(`SELECT public.list_expired_exam_sessions('${late}', 60);`, SR), []);
+  assert.equal(one(`SELECT status || '|' || coalesce(score::text, 'null') FROM public.test_sessions WHERE user_id = '${late}'`), 'in_progress|null');
+  // Sessions still inside their time are not touched either.
   const running = '00000000-0000-4000-8000-000000000056';
   assert.deepEqual(db.psql(`SELECT public.list_expired_exam_sessions('${running}', 60);`, SR), []);
 });

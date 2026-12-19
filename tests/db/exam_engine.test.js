@@ -269,6 +269,10 @@ describe('exam engine (migration 009)', { skip }, () => {
       db.psql(`UPDATE public.test_sessions SET expires_at = now() - interval '30 seconds' WHERE id = '${live}'`);
       assert.deepEqual(db.psql(`SELECT * FROM public.list_expired_exam_sessions('${OTHER}', 60)`, SR), []);
       db.psql(`UPDATE public.test_sessions SET expires_at = now() - interval '90 seconds' WHERE id = '${live}'`);
+      // Nothing autosaved (e.g. a session left before migration 009): not graded as a 0 timeout.
+      assert.deepEqual(db.psql(`SELECT * FROM public.list_expired_exam_sessions('${OTHER}', 60)`, SR), []);
+      db.psql(`INSERT INTO public.exam_session_answers (session_id, question_id, user_id, answer, client_seq)
+               VALUES ('${live}', '${Q1}', '${OTHER}', '0', 1)`);
       assert.deepEqual(db.psql(`SELECT * FROM public.list_expired_exam_sessions('${OTHER}', 60)`, SR), [live]);
       // A running pause pushes the effective deadline back.
       db.psql(`UPDATE public.test_sessions SET paused_at = now() - interval '200 seconds' WHERE id = '${live}'`);

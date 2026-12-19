@@ -24,7 +24,9 @@ Both orders are safe, but migration first is better:
   `create_exam_session`, `finalize_exam_submission` and `check_practice_answer`. 009 leaves the first two
   as they are and keeps the third's behaviour for existing question types. The rehearsal test runs
   today's start and submit calls against a 009 database and they pass. Sessions left
-  running when the new API goes live are picked up by the expiry sweep and graded, so none are lost.
+  running under the old system (production had 28 on 2026-12-19, all long expired, none with
+  autosaved answers) are left exactly as they are: the expiry sweep only grades sessions that have
+  at least one autosaved answer, so no student gets 0-point "timeout" results added to their history.
 - **Code first.** The new API detects the missing functions and falls back to the old
   submit path (`legacyFinalize`, tested in `tests/api/server.test.js`). Until the migration is applied,
   autosave and pause return 503. The save indicator shows an error, the answers are kept in the

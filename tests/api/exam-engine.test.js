@@ -276,12 +276,25 @@ describe('submission', () => {
 
   test('finalize-expired grades only the caller’s expired sessions', async () => {
     const mine = addSession(USERS.amina.id, T, { expires_at: iso(now() - 120e3) });
+    fake.tables.exam_session_answers.push({ session_id: mine, question_id: 'q1', user_id: USERS.amina.id, answer: 1, flagged: false, time_spent_ms: 0, client_seq: 1 });
     const live = addSession(USERS.amina.id, T_CFG);
     const theirs = addSession(USERS.bek.id, T, { expires_at: iso(now() - 120e3) });
+    fake.tables.exam_session_answers.push({ session_id: theirs, question_id: 'q1', user_id: USERS.bek.id, answer: 1, flagged: false, time_spent_ms: 0, client_seq: 1 });
     const r = await call('/api/exam/finalize-expired', { user: 'amina' });
     assert.deepEqual(r.body.finalized, [mine]);
     assert.equal(session(live).status, 'in_progress');
     assert.equal(session(theirs).status, 'in_progress');
+  });
+
+  test('an expired session with nothing autosaved (left before the engine) is not turned into a 0-point result', async () => {
+    const stale = addSession(USERS.amina.id, T, { expires_at: iso(now() - 86400e3), started_at: iso(now() - 90000e3) });
+    const r = await call('/api/exam/finalize-expired', { user: 'amina' });
+    assert.deepEqual(r.body.finalized, []);
+    const q = await call('/api/get-exam-questions', { user: 'amina', body: { sessionId: stale } });
+    assert.equal(q.status, 400);
+    assert.equal(session(stale).status, 'in_progress');
+    assert.equal(session(stale).score ?? null, null);
+    session(stale).status = 'abandoned';
   });
 });
 
