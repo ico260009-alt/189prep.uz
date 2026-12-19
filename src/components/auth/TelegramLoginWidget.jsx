@@ -1,30 +1,22 @@
 import React, { useEffect, useRef } from 'react';
 
+// Renders the Telegram Login Widget in redirect mode (data-auth-url): after login,
+// Telegram sends the browser to authUrl with the signed user fields in the query.
+// The callback mode (data-onauth) is not used because telegram-widget.js evaluates it
+// with eval(), which the site's Content-Security-Policy blocks.
+
 export default function TelegramLoginWidget({ 
   botName, 
   buttonSize = 'large', 
   cornerRadius = 12, 
   requestAccess = 'write', 
-  onAuthCallback, 
+  authUrl,
   lang = 'en' 
 }) {
   const containerRef = useRef(null);
-  const callbackRef = useRef(onAuthCallback);
-
-  // Keep callback fresh without re-triggering script load
-  useEffect(() => {
-    callbackRef.current = onAuthCallback;
-  }, [onAuthCallback]);
 
   useEffect(() => {
-    // 1. Define the global callback function
-    window.onTelegramAuth = (user) => {
-      if (callbackRef.current) {
-        callbackRef.current(user);
-      }
-    };
-
-    // 2. Create the script element
+    // 1. Create the script element
     const script = document.createElement('script');
     script.src = 'https://telegram.org/js/telegram-widget.js?22';
     script.setAttribute('data-telegram-login', botName);
@@ -33,10 +25,10 @@ export default function TelegramLoginWidget({
     script.setAttribute('data-request-access', requestAccess);
     script.setAttribute('data-userpic', 'false');
     script.setAttribute('data-lang', lang);
-    script.setAttribute('data-onauth', 'onTelegramAuth(user)');
+    script.setAttribute('data-auth-url', authUrl);
     script.async = true;
 
-    // 3. Append to container
+    // 2. Append to container
     if (containerRef.current) {
       containerRef.current.innerHTML = ''; // Clear any existing script
       containerRef.current.appendChild(script);
@@ -48,7 +40,7 @@ export default function TelegramLoginWidget({
         containerRef.current.innerHTML = '';
       }
     };
-  }, [botName, buttonSize, cornerRadius, requestAccess, lang]);
+  }, [botName, buttonSize, cornerRadius, requestAccess, authUrl, lang]);
 
   return (
     <div 

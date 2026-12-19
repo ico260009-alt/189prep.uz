@@ -105,3 +105,15 @@ Conclusion: `huypttxfusayjkacsuod` is the production database of 189prep.uz. The
 3. Data recovery, if ever needed: `backup_pre_007_008.<table>` holds every row as of 14:24 UTC.
 4. Drop `backup_pre_007_008` once 007/008 and the server deployment are confirmed
    (`DROP SCHEMA backup_pre_007_008 CASCADE;`). It holds personal data (a copy of `profiles`, `login_logs`).
+
+## 7. Server deployment (2026-12-18, owner-confirmed)
+
+- Preview of `91b4630` checked first: `/api/health` 200 `db: ok`, SPA served, both CSP headers present.
+- PR #1 merged into `main` as `90d5dde`; Vercel production deployment `dpl_B3BAKAS4…` READY (17:28 UTC).
+- Live `www.189prep.uz`: serves the new bundle (`index-BGTYk1NC.js`), `Content-Security-Policy-Report-Only`
+  present, `/api/health` 200 `db: ok`, `POST /api/detect-boxes` without a session → 401 (SEC-02).
+- Vercel runtime errors since the deploy: none.
+- Rollback: promote the previous production deployment `dpl_9Gh6…` (`73a26fe`) in Vercel; the database
+  can stay migrated (the old server is compatible, §5).
+- Not verified by hand: signed-in flows (exam, practice check, essay grading, admin) on production; watch the
+  API logs and Vercel runtime errors over the next sessions.

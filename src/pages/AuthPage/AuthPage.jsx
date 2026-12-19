@@ -1,8 +1,9 @@
-import React, { useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { ArrowLeft, Loader2, AlertCircle, CheckCircle2, MailCheck } from 'lucide-react';
 import { supabase } from '../../lib/supabase';
 import TelegramLoginWidget from '../../components/auth/TelegramLoginWidget';
+import { extractTelegramAuth, stripTelegramAuth } from '../../lib/telegramAuthRedirect';
 import Wordmark from '../../components/ui/Wordmark';
 import { TextField, PasswordField, Captcha } from './AuthFields';
 import { CAPTCHA_SITE_KEY, authMessage, supabaseErrorCode } from './authMessages';
@@ -160,6 +161,19 @@ export default function AuthPage({ lang = 'uz', onAuthSuccess, onBackToHome }) {
     }
   };
 
+  // Telegram redirect mode: the widget sends the browser back here with the signed
+  // user fields in the query string. Read them once, drop them from the URL, verify.
+  const telegramHandled = useRef(false);
+  useEffect(() => {
+    if (telegramHandled.current) return;
+    const payload = extractTelegramAuth(location.search);
+    if (!payload) return;
+    telegramHandled.current = true;
+    window.history.replaceState(window.history.state, '', location.pathname + stripTelegramAuth(location.search) + location.hash);
+    handleTelegramAuth(payload);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
   const ru = lang === 'ru';
   return (
     <div className="auth auth--split">
@@ -238,7 +252,7 @@ export default function AuthPage({ lang = 'uz', onAuthSuccess, onBackToHome }) {
                 buttonSize="large"
                 cornerRadius={8}
                 lang={ru ? 'ru' : 'en'}
-                onAuthCallback={handleTelegramAuth}
+                authUrl={`${window.location.origin}/login`}
               />
             </div>
 
