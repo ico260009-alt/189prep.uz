@@ -201,6 +201,10 @@ export function createFakeSupabase({ tables = {}, users = {}, rpc = {}, jwtToken
           const cols = select.split(',').map((c) => c.trim()).filter(Boolean);
           return Object.fromEntries(cols.filter((c) => c in r).map((c) => [c, r[c]]));
         }
+        // mock_tests(...) embed through test_id, as PostgREST resolves the foreign key.
+        if (/mock_tests\(/.test(select) && 'test_id' in r) {
+          return { ...r, mock_tests: (db.tables.mock_tests || []).find((t) => t.id === r.test_id) || null };
+        }
         return { ...r };
       };
       const respond = (list) => {
