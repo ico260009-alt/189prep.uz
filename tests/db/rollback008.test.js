@@ -18,7 +18,7 @@ const snapshot = (db) => [...db.psql(FP), ...db.psql(ACL), ...db.psql(TRG)].filt
 let db007; let db008;
 before(() => {
   db007 = startPostgres(); applyMigrations(db007, (f) => f < '008');
-  db008 = startPostgres(); applyMigrations(db008);
+  db008 = startPostgres(); applyMigrations(db008, (f) => f < '009');
 });
 after(() => { db007?.stop(); db008?.stop(); });
 

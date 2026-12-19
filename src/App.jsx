@@ -16,6 +16,7 @@ const PracticeLayout = lazy(() => import('./pages/PracticeArena/PracticeLayout')
 const LegalPage = lazy(() => import('./pages/LegalPage/LegalPage'));
 const NotFoundPage = lazy(() => import('./pages/NotFoundPage'));
 const ScoreReportModal = lazy(() => import('./components/exam/ScoreReportModal'));
+const ExamReviewPage = lazy(() => import('./pages/ExamArena/ExamReviewPage'));
 import { supabase } from './lib/supabase';
 import { buildPresenceKey, buildPresencePayload, startPresenceHeartbeat } from './lib/presence';
 import { safeInternalPath } from '../shared/authValidation.js';
@@ -165,28 +166,6 @@ export default function App() {
     };
   };
 
-  const processPendingExamSubmit = async (userId) => {
-    try {
-      const pendingStr = localStorage.getItem('pending_exam_submit');
-      if (pendingStr) {
-        const pending = JSON.parse(pendingStr);
-        if (pending && pending.user_id === userId && pending.test_id) {
-          const { error } = await supabase.from('test_sessions').insert([{
-            user_id: pending.user_id,
-            test_id: pending.test_id,
-            score: pending.score,
-            completed_at: new Date().toISOString()
-          }]);
-          if (error) console.error('Pending exam submit failed:', error);
-        }
-        localStorage.removeItem('pending_exam_submit');
-      }
-    } catch (e) {
-      console.error('Failed to process pending exam submit', e);
-      localStorage.removeItem('pending_exam_submit');
-    }
-  };
-
   // ── Auth setup ───────────────────────────────────────────────────────────────
 
   useEffect(() => {
@@ -195,7 +174,6 @@ export default function App() {
         const { isAdmin: adminStatus, profile } = await fetchProfile(session.user.id);
         setUser(mergeUserWithProfile(session.user, profile));
         setIsAdmin(adminStatus);
-        await processPendingExamSubmit(session.user.id);
       } else {
         setUser(null);
       }
@@ -212,7 +190,6 @@ export default function App() {
         const { isAdmin: adminStatus, profile } = await fetchProfile(session.user.id);
         setUser(mergeUserWithProfile(session.user, profile));
         setIsAdmin(adminStatus);
-        await processPendingExamSubmit(session.user.id);
 
         if (event === 'SIGNED_IN') {
            fetch('/api/auth/log', {
@@ -439,7 +416,7 @@ export default function App() {
       {[
         'dashboard', 'mocks', 'bookmarks', 'progress',
         'ai-tutor', 'essay-review', 'profile', 'pricing',
-        'mistakes', 'custom-test',
+        'mistakes', 'custom-test', 'results',
       ].map((tab) => (
         <Route
           key={tab}
@@ -495,9 +472,20 @@ export default function App() {
               result={ssGet(SESSION_EXAM_RESULT_KEY)}
               onRestart={handleExitResults}
               onExit={handleExitResults}
+              onHistory={() => { ssClear(SESSION_EXAM_RESULT_KEY, SESSION_EXAM_CONFIG_KEY); setExamConfig(null); navigate('/results', { replace: true }); }}
               user={user}
             />
           </ExamResultsRoute>
+        }
+      />
+
+      {/* ── Protected: one stored result, any time later ── */}
+      <Route
+        path="/results/:sessionId"
+        element={
+          <PrivateRoute user={user} isInitializing={isInitializing}>
+            <ExamReviewPage user={user} onStartExam={handleStartExam} />
+          </PrivateRoute>
         }
       />
 

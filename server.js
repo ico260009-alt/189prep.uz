@@ -15,7 +15,7 @@ import { extractGeminiText, extractGroqText } from './lib/aiResponse.js';
 import { ipBlacklistMiddleware } from './lib/ipBlacklist.js';
 import { loadProfileEntitlement, requirePaidSubscription, requireActiveAccount, requireAdmin } from './lib/entitlements.js';
 import { verifyTelegramPayload } from './lib/telegramAuth.js';
-import { gradeSubmission } from './lib/scoring.js';
+import { registerExamApi } from './lib/examApi.js';
 import { verifyTurnstile, isValidCaptchaTokenShape } from './lib/turnstile.js';
 import { validateRegistration, normalizeEmail, pickRedirectOrigin } from './shared/authValidation.js';
 
@@ -156,6 +156,7 @@ app.use((req, res, next) => {
 const LONG_RUNNING_PATHS = new Set([
   '/parse-pdf', '/api/detect-boxes', '/api/parse-cropped', '/api/submit-exam',
   '/api/grade-answer', '/api/grade-essay', '/api/analyze-progress', '/api/ai-tutor',
+  '/api/start-exam', '/api/get-exam-questions', '/api/exam/finalize-expired',
 ]);
 app.use((req, res, next) => {
   const ms = LONG_RUNNING_PATHS.has(req.path) ? 60000 : 10000;
@@ -189,6 +190,16 @@ const strictLimiter = rateLimit({
   keyGenerator,
   store: rateLimitStore('strict'),
   message: { error: 'Strict rate limit exceeded. Slow down.' }
+});
+
+// Exam autosave: one request per answered question at most every ~800 ms while typing,
+// batched, so 120 per minute per user leaves headroom without allowing floods.
+const saveLimiter = rateLimit({
+  windowMs: 60 * 1000,
+  max: 120,
+  keyGenerator,
+  store: rateLimitStore('examsave'),
+  message: { error: 'Too many requests, please try again later.' }
 });
 
 const aiLimiter = rateLimit({
@@ -915,7 +926,18 @@ app.post('/api/start-exam', authMiddleware, apiLimiter, async (req, res) => {
       return res.status(403).json({ error: 'Premium subscription required' });
     }
 
-    // 3. Create (or resume) the session atomically. Runs AS THE USER so auth.uid() is the
+    // 3. Before a new session replaces older ones: grade the user's sessions whose time
+    // ran out (from their autosaved answers) so they are not lost as "abandoned", and
+    // fold a running pause of this test's session into its deadline so it is resumed
+    // rather than replaced.
+    await examApi.finalizeExpiredFor(req.user.id);
+    const { data: pausedRows } = await supabaseAdmin.from('test_sessions').select('id')
+      .eq('user_id', req.user.id).eq('test_id', testId).eq('status', 'in_progress').not('paused_at', 'is', null);
+    for (const row of pausedRows || []) {
+      await supabaseAdmin.rpc('resume_exam_session', { p_session_id: row.id, p_user_id: req.user.id });
+    }
+
+    // 4. Create (or resume) the session atomically. Runs AS THE USER so auth.uid() is the
     // caller; the RPC also checks the availability window for new sessions.
     const userClient = getUserSupabase(req);
     const { data: sessionId, error: rpcError } = await userClient.rpc('create_exam_session', { p_test_id: testId });
@@ -930,7 +952,13 @@ app.post('/api/start-exam', authMiddleware, apiLimiter, async (req, res) => {
       return res.status(500).json({ error: 'Failed to start exam session' });
     }
 
-    res.json({ success: true, sessionId });
+    let state = null;
+    try {
+      const { data: row } = await supabaseAdmin.from('test_sessions').select('*').eq('id', sessionId).single();
+      if (row) state = await examApi.loadState(row, req.user.id);
+    } catch { /* state is optional here; get-exam-questions returns it too */ }
+
+    res.json({ success: true, sessionId, state });
   } catch (err) {
     console.error(err);
     res.status(500).json({ error: 'Internal Server Error' });
@@ -946,7 +974,7 @@ app.post('/api/get-exam-questions', authMiddleware, apiLimiter, requireActiveAcc
     // Verify session
     const { data: session, error: sessionError } = await supabaseAdmin
       .from('test_sessions')
-      .select('test_id, user_id, status, expires_at, session_type')
+      .select('*')
       .eq('id', sessionId)
       .single();
 
@@ -958,7 +986,21 @@ app.post('/api/get-exam-questions', authMiddleware, apiLimiter, requireActiveAcc
       return res.status(403).json({ error: 'Unauthorized session access' });
     }
 
-    if (session.status !== 'in_progress' || session.session_type !== 'exam' || new Date(session.expires_at) <= new Date()) {
+    if (session.status === 'completed') {
+      return res.status(409).json({ error: 'Exam is already finished', code: 'completed', sessionId });
+    }
+    if (session.status !== 'in_progress' || session.session_type !== 'exam') {
+      return res.status(400).json({ error: 'Invalid or expired exam session' });
+    }
+
+    // The deadline is the server's (it moves with pauses). A session whose time is over is
+    // graded from its autosaved answers, and the client is sent to its results.
+    const state = await examApi.loadState(session, req.user.id);
+    if (state.expired) {
+      if (!state.legacy) {
+        const done = await examApi.finalizeSession(session, req.user.id, { reason: 'timeout' });
+        if (done.ok) return res.status(409).json({ error: 'Exam time is over', code: 'completed', sessionId });
+      }
       return res.status(400).json({ error: 'Invalid or expired exam session' });
     }
 
@@ -973,17 +1015,13 @@ app.post('/api/get-exam-questions', authMiddleware, apiLimiter, requireActiveAcc
       return res.status(500).json({ error: 'Failed to fetch questions' });
     }
 
-    res.json({ questions });
+    const saved = await examApi.loadSavedAnswers(sessionId);
+    res.json({ questions, state, saved: examApi.savedForClient(saved) });
   } catch (err) {
     console.error('get-exam-questions error:', err);
     res.status(500).json({ error: 'Internal Server Error' });
   }
 });
-
-// Seconds after expires_at during which a submission is still accepted, so the client's
-// timer auto-submit (which fires at 00:00 and then needs a network round trip) isn't
-// rejected. Mirrored by finalize_exam_submission() (migration 004).
-const SUBMIT_GRACE_SECONDS = 60;
 
 const GEMINI_MODEL_URL = 'https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent';
 
@@ -1052,130 +1090,11 @@ async function withholdSealedKeys(userId, gradedQuestions) {
   });
 }
 
-app.post('/api/submit-exam', authMiddleware, apiLimiter, requireActiveAccount(supabaseAdmin), async (req, res) => {
-  try {
-    const { sessionId, answers } = req.body;
-    const userId = req.user.id;
-
-    if (!sessionId || !answers || typeof answers !== 'object' || Array.isArray(answers)) {
-      return res.status(400).json({ error: 'sessionId and answers are required' });
-    }
-    if (rejectIfNotUuid(res, sessionId, 'sessionId')) return;
-
-    // 1. Load and validate the session (ownership, state, deadline + grace). The atomic
-    // finalize in step 4 re-checks all of this, so a concurrent double submit can't
-    // complete twice.
-    const { data: session, error: sessionError } = await supabaseAdmin
-      .from('test_sessions')
-      .select('id, test_id, user_id, status, session_type, expires_at')
-      .eq('id', sessionId)
-      .single();
-
-    const deadlinePassed = session?.expires_at
-      && new Date(session.expires_at).getTime() + SUBMIT_GRACE_SECONDS * 1000 <= Date.now();
-    if (sessionError || !session || session.user_id !== userId || session.status !== 'in_progress' || deadlinePassed) {
-      return res.status(400).json({ error: 'Invalid, expired, or already submitted session' });
-    }
-
-    const testId = session.test_id;
-
-    // 2. Fetch test info and questions (with answer keys) via the service role
-    let examSystem = null;   // practice/custom sessions use each question's own points
-    let questions = [];
-
-    if (session.session_type === 'exam') {
-      const [{ data: tInfo }, { data: qData }] = await Promise.all([
-        supabaseAdmin.from('mock_tests').select('exam_system').eq('id', testId).single(),
-        supabaseAdmin.from('questions').select('*').eq('test_id', testId).order('order_num', { ascending: true }),
-      ]);
-      examSystem = tInfo?.exam_system || 'dtm';
-      questions = qData || [];
-    } else {
-      // Practice session submitted as an exam (Custom Test flow)
-      const { data: sqData } = await supabaseAdmin.from('session_questions')
-        .select('questions(*)')
-        .eq('session_id', sessionId);
-      questions = sqData ? sqData.map(sq => sq.questions).filter(Boolean) : [];
-    }
-
-    if (questions.length === 0) return res.status(500).json({ error: 'Failed to grade questions: No questions found' });
-
-    // 3. Grade on the server against the stored answer keys. A-Level written answers that
-    // don't match exactly are checked for mathematical equivalence (previously this was
-    // done in the browser with answer keys the browser never receives, so A-Level always
-    // scored 0 - audit E1).
-    const result = await gradeSubmission({
-      questions,
-      answers,
-      examSystem,
-      writtenGrader: examSystem === 'alevel' ? geminiWrittenEquivalence : null,
-    });
-    if (!result.scoreIsFinite) {
-      console.error(`submit-exam: non-finite score for session ${sessionId} - scored as 0. Check question points.`);
-    }
-
-    // 4. Persist atomically: complete session + score + attempts in one transaction.
-    const { error: finalizeError } = await supabaseAdmin.rpc('finalize_exam_submission', {
-      p_session_id: sessionId,
-      p_user_id: userId,
-      p_score: result.score,
-      p_attempts: result.attempts,
-      p_grace_seconds: SUBMIT_GRACE_SECONDS,
-    });
-
-    if (finalizeError) {
-      const msg = finalizeError.message || '';
-      if (msg.includes('already submitted') || msg.includes('expired')) {
-        return res.status(400).json({ error: 'Invalid, expired, or already submitted session' });
-      }
-      const functionMissing = finalizeError.code === 'PGRST202' || /finalize_exam_submission/.test(msg);
-      if (!functionMissing) {
-        console.error('submit-exam: finalize failed:', finalizeError);
-        return res.status(500).json({ error: 'Failed to save exam results' });
-      }
-      // Migration 004 not applied yet: fall back to the previous sequential writes, but
-      // check every result so a failure is reported instead of silently lost.
-      console.warn('submit-exam: finalize_exam_submission() missing - apply supabase/migrations/004_exam_submission.sql');
-      let complete = supabaseAdmin
-        .from('test_sessions')
-        .update({ status: 'completed', completed_at: new Date().toISOString(), score: result.score })
-        .eq('id', sessionId)
-        .eq('user_id', userId)
-        .eq('status', 'in_progress');
-      if (session.expires_at) {
-        complete = complete.gt('expires_at', new Date(Date.now() - SUBMIT_GRACE_SECONDS * 1000).toISOString());
-      }
-      const { data: done, error: completeError } = await complete.select('id').single();
-      if (completeError || !done) {
-        return res.status(400).json({ error: 'Invalid, expired, or already submitted session' });
-      }
-      const { error: insertError } = await supabaseAdmin.from('attempts')
-        .insert(result.attempts.map(a => ({ ...a, user_id: userId, test_id: a.test_id ?? testId })));
-      if (insertError) {
-        console.error('submit-exam: attempts insert failed after session completion:', insertError);
-        return res.status(500).json({ error: 'Failed to save exam results' });
-      }
-    }
-
-    // A custom test (practice session) may contain a question admitted before its exam
-    // started or before its test was scheduled. The answer key of such a question stays
-    // sealed in the results (audit SEC-01). A user's own submitted exam is reviewed in full.
-    let gradedQuestions = result.gradedQuestions;
-    if (session.session_type !== 'exam') {
-      gradedQuestions = await withholdSealedKeys(userId, gradedQuestions);
-    }
-
-    res.json({
-      success: true,
-      score: result.score,
-      maxScore: result.maxScore,
-      correctCount: result.correctCount,
-      gradedQuestions,
-    });
-  } catch (error) {
-    console.error('Submit Exam Error:', error);
-    res.status(500).json({ error: 'Internal Server Error' });
-  }
+// /api/submit-exam and the /api/exam/* endpoints live in lib/examApi.js.
+const examApi = registerExamApi(app, {
+  supabaseAdmin, authMiddleware, apiLimiter, saveLimiter, requireActiveAccount, cacheGet, cacheSet,
+  writtenGraderFor: (examSystem) => (examSystem === 'alevel' ? geminiWrittenEquivalence : null),
+  withholdSealedKeys,
 });
 
 const PRACTICE_DIFFICULTIES = new Set(['easy', 'medium', 'hard']);

@@ -66,7 +66,7 @@ before(() => {
   db.psql(DEFAULT_PRIVILEGES);
   start = snapshot(db);
   db.psql(`INSERT INTO auth.users (id, email, raw_user_meta_data) VALUES ('11111111-1111-4111-8111-111111111111', 'student@example.com', '{"full_name":"Synthetic Student"}')`);
-  applyMigrationFiles(db, (f) => f >= '007');
+  applyMigrationFiles(db, (f) => f >= '007' && f < '009');
 });
 after(() => db?.stop());
 
@@ -126,6 +126,6 @@ test('the production rollback returns the schema and privileges exactly to the s
 });
 
 test('007 and 008 apply again after the production rollback', () => {
-  applyMigrationFiles(db, (f) => f >= '007');
+  applyMigrationFiles(db, (f) => f >= '007' && f < '009');
   assert.equal(db.psql(`select to_regclass('public.free_essay_gradings') is not null`)[0], 't');
 });
