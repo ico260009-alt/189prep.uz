@@ -1,0 +1,1914 @@
+{
+  "assessment": {
+    "findings": [],
+    "gaps": [],
+    "human_review_required": true,
+    "status": "complete"
+  },
+  "case_id": "SEC-REMEDIATION",
+  "checks": [
+    {
+      "comparison": {
+        "base_sha256": "5c3da2fe9cb322af0b59d7daeb1a1b2151882f719c5816db2ca02807f50caa02",
+        "matched": true,
+        "patched_sha256": "5c3da2fe9cb322af0b59d7daeb1a1b2151882f719c5816db2ca02807f50caa02",
+        "stream": "stdout"
+      },
+      "covers": [
+        "lib/scoring.js",
+        "lib/telegramAuth.js"
+      ],
+      "id": "b01-behavior-scoring-telegram-hash",
+      "kind": "behavior",
+      "rationale": "Grading output and Telegram hash derivation (login password input) must be byte-identical: existing users keep logging in and scores do not change.",
+      "runs": {
+        "base": {
+          "argv": [
+            "node",
+            "{plan_dir}/checks/behavior_scoring.mjs"
+          ],
+          "argv0_sha256": "561c10bc8802df97ae95a19be97def3e3abfca249b755c34b93244622d06d4d2",
+          "argv_files": [
+            {
+              "archive_reason": "outside the isolated plan and checkout roots",
+              "argument": "node",
+              "artifact": null,
+              "index": 0,
+              "sha256": "561c10bc8802df97ae95a19be97def3e3abfca249b755c34b93244622d06d4d2"
+            },
+            {
+              "archive_reason": null,
+              "argument": "{plan_dir}/checks/behavior_scoring.mjs",
+              "artifact": "helpers/6784fb6752a06793e9be1433ca1595282af85188b8a63648f02afe39bcc98685",
+              "index": 1,
+              "sha256": "6784fb6752a06793e9be1433ca1595282af85188b8a63648f02afe39bcc98685"
+            }
+          ],
+          "cwd": ".",
+          "error": null,
+          "exit_code": 0,
+          "expected": "zero",
+          "marker": null,
+          "matched": true,
+          "scratch": "scratch/001-b01-behavior-scoring-telegram-hash-base",
+          "side": "base",
+          "status": "completed",
+          "stderr": "001-b01-behavior-scoring-telegram-hash-base.stderr",
+          "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "stdout": "001-b01-behavior-scoring-telegram-hash-base.stdout",
+          "stdout_sha256": "5c3da2fe9cb322af0b59d7daeb1a1b2151882f719c5816db2ca02807f50caa02"
+        },
+        "patched": {
+          "argv": [
+            "node",
+            "{plan_dir}/checks/behavior_scoring.mjs"
+          ],
+          "argv0_sha256": "561c10bc8802df97ae95a19be97def3e3abfca249b755c34b93244622d06d4d2",
+          "argv_files": [
+            {
+              "archive_reason": "outside the isolated plan and checkout roots",
+              "argument": "node",
+              "artifact": null,
+              "index": 0,
+              "sha256": "561c10bc8802df97ae95a19be97def3e3abfca249b755c34b93244622d06d4d2"
+            },
+            {
+              "archive_reason": null,
+              "argument": "{plan_dir}/checks/behavior_scoring.mjs",
+              "artifact": "helpers/6784fb6752a06793e9be1433ca1595282af85188b8a63648f02afe39bcc98685",
+              "index": 1,
+              "sha256": "6784fb6752a06793e9be1433ca1595282af85188b8a63648f02afe39bcc98685"
+            }
+          ],
+          "cwd": ".",
+          "error": null,
+          "exit_code": 0,
+          "expected": "zero",
+          "marker": null,
+          "matched": true,
+          "scratch": "scratch/002-b01-behavior-scoring-telegram-hash-patched",
+          "side": "patched",
+          "status": "completed",
+          "stderr": "002-b01-behavior-scoring-telegram-hash-patched.stderr",
+          "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "stdout": "002-b01-behavior-scoring-telegram-hash-patched.stdout",
+          "stdout_sha256": "5c3da2fe9cb322af0b59d7daeb1a1b2151882f719c5816db2ca02807f50caa02"
+        }
+      }
+    },
+    {
+      "covers": [
+        "lib/scoring.js"
+      ],
+      "id": "c01-control-scoring-unit",
+      "kind": "control",
+      "rationale": "Benign: pre-existing unit tests of the grading and Telegram hash modules pass on both revisions, so the node harness works.",
+      "runs": {
+        "base": {
+          "argv": [
+            "node",
+            "{plan_dir}/checks/run_own.mjs",
+            "tests/unit/scoring.test.js",
+            "tests/unit/telegram-auth.test.js"
+          ],
+          "argv0_sha256": "561c10bc8802df97ae95a19be97def3e3abfca249b755c34b93244622d06d4d2",
+          "argv_files": [
+            {
+              "archive_reason": "outside the isolated plan and checkout roots",
+              "argument": "node",
+              "artifact": null,
+              "index": 0,
+              "sha256": "561c10bc8802df97ae95a19be97def3e3abfca249b755c34b93244622d06d4d2"
+            },
+            {
+              "archive_reason": null,
+              "argument": "{plan_dir}/checks/run_own.mjs",
+              "artifact": "helpers/8f349c547710deb52e9e9c4262ebe4c58de467d21ff1243182836831488d4523",
+              "index": 1,
+              "sha256": "8f349c547710deb52e9e9c4262ebe4c58de467d21ff1243182836831488d4523"
+            },
+            {
+              "archive_reason": null,
+              "argument": "tests/unit/scoring.test.js",
+              "artifact": "helpers/ac0e8906e19d7351fe5a4665bbf03e2cd95c5cd6d9dbaf2f03e6a002c9bafcd6",
+              "index": 2,
+              "sha256": "ac0e8906e19d7351fe5a4665bbf03e2cd95c5cd6d9dbaf2f03e6a002c9bafcd6"
+            },
+            {
+              "archive_reason": null,
+              "argument": "tests/unit/telegram-auth.test.js",
+              "artifact": "helpers/febaa13fd2930b99f0e56268a0c46a0312b90bb136691fc450874bd17215f0bc",
+              "index": 3,
+              "sha256": "febaa13fd2930b99f0e56268a0c46a0312b90bb136691fc450874bd17215f0bc"
+            }
+          ],
+          "cwd": ".",
+          "error": null,
+          "exit_code": 0,
+          "expected": "zero",
+          "marker": null,
+          "matched": true,
+          "scratch": "scratch/003-c01-control-scoring-unit-base",
+          "side": "base",
+          "status": "completed",
+          "stderr": "003-c01-control-scoring-unit-base.stderr",
+          "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "stdout": "003-c01-control-scoring-unit-base.stdout",
+          "stdout_sha256": "f862651f1aa848e934079f2a09bdf344432cc0dbb5c1b3c3379aa398ba633cd2"
+        },
+        "patched": {
+          "argv": [
+            "node",
+            "{plan_dir}/checks/run_own.mjs",
+            "tests/unit/scoring.test.js",
+            "tests/unit/telegram-auth.test.js"
+          ],
+          "argv0_sha256": "561c10bc8802df97ae95a19be97def3e3abfca249b755c34b93244622d06d4d2",
+          "argv_files": [
+            {
+              "archive_reason": "outside the isolated plan and checkout roots",
+              "argument": "node",
+              "artifact": null,
+              "index": 0,
+              "sha256": "561c10bc8802df97ae95a19be97def3e3abfca249b755c34b93244622d06d4d2"
+            },
+            {
+              "archive_reason": null,
+              "argument": "{plan_dir}/checks/run_own.mjs",
+              "artifact": "helpers/8f349c547710deb52e9e9c4262ebe4c58de467d21ff1243182836831488d4523",
+              "index": 1,
+              "sha256": "8f349c547710deb52e9e9c4262ebe4c58de467d21ff1243182836831488d4523"
+            },
+            {
+              "archive_reason": null,
+              "argument": "tests/unit/scoring.test.js",
+              "artifact": "helpers/ac0e8906e19d7351fe5a4665bbf03e2cd95c5cd6d9dbaf2f03e6a002c9bafcd6",
+              "index": 2,
+              "sha256": "ac0e8906e19d7351fe5a4665bbf03e2cd95c5cd6d9dbaf2f03e6a002c9bafcd6"
+            },
+            {
+              "archive_reason": null,
+              "argument": "tests/unit/telegram-auth.test.js",
+              "artifact": "helpers/febaa13fd2930b99f0e56268a0c46a0312b90bb136691fc450874bd17215f0bc",
+              "index": 3,
+              "sha256": "febaa13fd2930b99f0e56268a0c46a0312b90bb136691fc450874bd17215f0bc"
+            }
+          ],
+          "cwd": ".",
+          "error": null,
+          "exit_code": 0,
+          "expected": "zero",
+          "marker": null,
+          "matched": true,
+          "scratch": "scratch/004-c01-control-scoring-unit-patched",
+          "side": "patched",
+          "status": "completed",
+          "stderr": "004-c01-control-scoring-unit-patched.stderr",
+          "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "stdout": "004-c01-control-scoring-unit-patched.stdout",
+          "stdout_sha256": "f862651f1aa848e934079f2a09bdf344432cc0dbb5c1b3c3379aa398ba633cd2"
+        }
+      }
+    },
+    {
+      "covers": [
+        "SEC-01"
+      ],
+      "id": "e01-sec01-live-exam-keys-db",
+      "kind": "exploit",
+      "rationale": "Original finding PoC converted to regression tests; the selected security tests must fail on base and pass after the patch.",
+      "runs": {
+        "base": {
+          "argv": [
+            "node",
+            "{plan_dir}/checks/run_group.mjs",
+            "tests/db/remediation.test.js",
+            "SEC-01: answer keys of a live exam"
+          ],
+          "argv0_sha256": "561c10bc8802df97ae95a19be97def3e3abfca249b755c34b93244622d06d4d2",
+          "argv_files": [
+            {
+              "archive_reason": "outside the isolated plan and checkout roots",
+              "argument": "node",
+              "artifact": null,
+              "index": 0,
+              "sha256": "561c10bc8802df97ae95a19be97def3e3abfca249b755c34b93244622d06d4d2"
+            },
+            {
+              "archive_reason": null,
+              "argument": "{plan_dir}/checks/run_group.mjs",
+              "artifact": "helpers/e9fd531bb581fbad571d2ab1643ca9e5c027e8ea8022d13f630575e17748c7f4",
+              "index": 1,
+              "sha256": "e9fd531bb581fbad571d2ab1643ca9e5c027e8ea8022d13f630575e17748c7f4"
+            }
+          ],
+          "cwd": ".",
+          "error": null,
+          "exit_code": 1,
+          "expected": "nonzero",
+          "marker": true,
+          "matched": true,
+          "scratch": "scratch/005-e01-sec01-live-exam-keys-db-base",
+          "side": "base",
+          "status": "completed",
+          "stderr": "005-e01-sec01-live-exam-keys-db-base.stderr",
+          "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "stdout": "005-e01-sec01-live-exam-keys-db-base.stdout",
+          "stdout_sha256": "3e2b6717d010e3b60973e62f1b8347ae0e2824ae1aa8aa47a055d30dec171b2b"
+        },
+        "patched": {
+          "argv": [
+            "node",
+            "{plan_dir}/checks/run_group.mjs",
+            "tests/db/remediation.test.js",
+            "SEC-01: answer keys of a live exam"
+          ],
+          "argv0_sha256": "561c10bc8802df97ae95a19be97def3e3abfca249b755c34b93244622d06d4d2",
+          "argv_files": [
+            {
+              "archive_reason": "outside the isolated plan and checkout roots",
+              "argument": "node",
+              "artifact": null,
+              "index": 0,
+              "sha256": "561c10bc8802df97ae95a19be97def3e3abfca249b755c34b93244622d06d4d2"
+            },
+            {
+              "archive_reason": null,
+              "argument": "{plan_dir}/checks/run_group.mjs",
+              "artifact": "helpers/e9fd531bb581fbad571d2ab1643ca9e5c027e8ea8022d13f630575e17748c7f4",
+              "index": 1,
+              "sha256": "e9fd531bb581fbad571d2ab1643ca9e5c027e8ea8022d13f630575e17748c7f4"
+            },
+            {
+              "archive_reason": null,
+              "argument": "tests/db/remediation.test.js",
+              "artifact": "helpers/5e3a83beab786662cd64f3aaa2e0df416a466f931befd5b552090bae78ca0723",
+              "index": 2,
+              "sha256": "5e3a83beab786662cd64f3aaa2e0df416a466f931befd5b552090bae78ca0723"
+            }
+          ],
+          "cwd": ".",
+          "error": null,
+          "exit_code": 0,
+          "expected": "zero",
+          "marker": true,
+          "matched": true,
+          "scratch": "scratch/006-e01-sec01-live-exam-keys-db-patched",
+          "side": "patched",
+          "status": "completed",
+          "stderr": "006-e01-sec01-live-exam-keys-db-patched.stderr",
+          "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "stdout": "006-e01-sec01-live-exam-keys-db-patched.stdout",
+          "stdout_sha256": "12f249c4d4360fbfc9c3be55b35a9a1bbf87b5c0d88ea34efb84a8ade60a889d"
+        }
+      }
+    },
+    {
+      "covers": [
+        "SEC-02"
+      ],
+      "id": "e02-sec02-admin-only-ai",
+      "kind": "exploit",
+      "rationale": "Original finding PoC converted to regression tests; the selected security tests must fail on base and pass after the patch.",
+      "runs": {
+        "base": {
+          "argv": [
+            "node",
+            "{plan_dir}/checks/run_group.mjs",
+            "tests/api/remediation.test.js",
+            "SEC-02"
+          ],
+          "argv0_sha256": "561c10bc8802df97ae95a19be97def3e3abfca249b755c34b93244622d06d4d2",
+          "argv_files": [
+            {
+              "archive_reason": "outside the isolated plan and checkout roots",
+              "argument": "node",
+              "artifact": null,
+              "index": 0,
+              "sha256": "561c10bc8802df97ae95a19be97def3e3abfca249b755c34b93244622d06d4d2"
+            },
+            {
+              "archive_reason": null,
+              "argument": "{plan_dir}/checks/run_group.mjs",
+              "artifact": "helpers/e9fd531bb581fbad571d2ab1643ca9e5c027e8ea8022d13f630575e17748c7f4",
+              "index": 1,
+              "sha256": "e9fd531bb581fbad571d2ab1643ca9e5c027e8ea8022d13f630575e17748c7f4"
+            },
+            {
+              "archive_reason": null,
+              "argument": "tests/api/remediation.test.js",
+              "artifact": "helpers/10edadfde2b0a0bd4db07d4fc4183038d395145cbbcdf39e5f420cda49fd5d23",
+              "index": 2,
+              "sha256": "10edadfde2b0a0bd4db07d4fc4183038d395145cbbcdf39e5f420cda49fd5d23"
+            }
+          ],
+          "cwd": ".",
+          "error": null,
+          "exit_code": 1,
+          "expected": "nonzero",
+          "marker": true,
+          "matched": true,
+          "scratch": "scratch/007-e02-sec02-admin-only-ai-base",
+          "side": "base",
+          "status": "completed",
+          "stderr": "007-e02-sec02-admin-only-ai-base.stderr",
+          "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "stdout": "007-e02-sec02-admin-only-ai-base.stdout",
+          "stdout_sha256": "369911a8dc47a5605df528c675ff861ace84342cf84337574187bf6494369aa8"
+        },
+        "patched": {
+          "argv": [
+            "node",
+            "{plan_dir}/checks/run_group.mjs",
+            "tests/api/remediation.test.js",
+            "SEC-02"
+          ],
+          "argv0_sha256": "561c10bc8802df97ae95a19be97def3e3abfca249b755c34b93244622d06d4d2",
+          "argv_files": [
+            {
+              "archive_reason": "outside the isolated plan and checkout roots",
+              "argument": "node",
+              "artifact": null,
+              "index": 0,
+              "sha256": "561c10bc8802df97ae95a19be97def3e3abfca249b755c34b93244622d06d4d2"
+            },
+            {
+              "archive_reason": null,
+              "argument": "{plan_dir}/checks/run_group.mjs",
+              "artifact": "helpers/e9fd531bb581fbad571d2ab1643ca9e5c027e8ea8022d13f630575e17748c7f4",
+              "index": 1,
+              "sha256": "e9fd531bb581fbad571d2ab1643ca9e5c027e8ea8022d13f630575e17748c7f4"
+            },
+            {
+              "archive_reason": null,
+              "argument": "tests/api/remediation.test.js",
+              "artifact": "helpers/10edadfde2b0a0bd4db07d4fc4183038d395145cbbcdf39e5f420cda49fd5d23",
+              "index": 2,
+              "sha256": "10edadfde2b0a0bd4db07d4fc4183038d395145cbbcdf39e5f420cda49fd5d23"
+            }
+          ],
+          "cwd": ".",
+          "error": null,
+          "exit_code": 0,
+          "expected": "zero",
+          "marker": true,
+          "matched": true,
+          "scratch": "scratch/008-e02-sec02-admin-only-ai-patched",
+          "side": "patched",
+          "status": "completed",
+          "stderr": "008-e02-sec02-admin-only-ai-patched.stderr",
+          "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "stdout": "008-e02-sec02-admin-only-ai-patched.stdout",
+          "stdout_sha256": "c5fb2dee77eff4db0f5349229b1155dd407611f4a61118b7da69ca6f2012c27b"
+        }
+      }
+    },
+    {
+      "covers": [
+        "SEC-03"
+      ],
+      "id": "e03-sec03-free-essay-api",
+      "kind": "exploit",
+      "rationale": "Original finding PoC converted to regression tests; the selected security tests must fail on base and pass after the patch.",
+      "runs": {
+        "base": {
+          "argv": [
+            "node",
+            "{plan_dir}/checks/run_group.mjs",
+            "tests/api/remediation.test.js",
+            "SEC-03"
+          ],
+          "argv0_sha256": "561c10bc8802df97ae95a19be97def3e3abfca249b755c34b93244622d06d4d2",
+          "argv_files": [
+            {
+              "archive_reason": "outside the isolated plan and checkout roots",
+              "argument": "node",
+              "artifact": null,
+              "index": 0,
+              "sha256": "561c10bc8802df97ae95a19be97def3e3abfca249b755c34b93244622d06d4d2"
+            },
+            {
+              "archive_reason": null,
+              "argument": "{plan_dir}/checks/run_group.mjs",
+              "artifact": "helpers/e9fd531bb581fbad571d2ab1643ca9e5c027e8ea8022d13f630575e17748c7f4",
+              "index": 1,
+              "sha256": "e9fd531bb581fbad571d2ab1643ca9e5c027e8ea8022d13f630575e17748c7f4"
+            },
+            {
+              "archive_reason": null,
+              "argument": "tests/api/remediation.test.js",
+              "artifact": "helpers/10edadfde2b0a0bd4db07d4fc4183038d395145cbbcdf39e5f420cda49fd5d23",
+              "index": 2,
+              "sha256": "10edadfde2b0a0bd4db07d4fc4183038d395145cbbcdf39e5f420cda49fd5d23"
+            }
+          ],
+          "cwd": ".",
+          "error": null,
+          "exit_code": 1,
+          "expected": "nonzero",
+          "marker": true,
+          "matched": true,
+          "scratch": "scratch/009-e03-sec03-free-essay-api-base",
+          "side": "base",
+          "status": "completed",
+          "stderr": "009-e03-sec03-free-essay-api-base.stderr",
+          "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "stdout": "009-e03-sec03-free-essay-api-base.stdout",
+          "stdout_sha256": "f5c864900119db484e2cc230d664e55f3efb8179622331fc503f6cad0a044223"
+        },
+        "patched": {
+          "argv": [
+            "node",
+            "{plan_dir}/checks/run_group.mjs",
+            "tests/api/remediation.test.js",
+            "SEC-03"
+          ],
+          "argv0_sha256": "561c10bc8802df97ae95a19be97def3e3abfca249b755c34b93244622d06d4d2",
+          "argv_files": [
+            {
+              "archive_reason": "outside the isolated plan and checkout roots",
+              "argument": "node",
+              "artifact": null,
+              "index": 0,
+              "sha256": "561c10bc8802df97ae95a19be97def3e3abfca249b755c34b93244622d06d4d2"
+            },
+            {
+              "archive_reason": null,
+              "argument": "{plan_dir}/checks/run_group.mjs",
+              "artifact": "helpers/e9fd531bb581fbad571d2ab1643ca9e5c027e8ea8022d13f630575e17748c7f4",
+              "index": 1,
+              "sha256": "e9fd531bb581fbad571d2ab1643ca9e5c027e8ea8022d13f630575e17748c7f4"
+            },
+            {
+              "archive_reason": null,
+              "argument": "tests/api/remediation.test.js",
+              "artifact": "helpers/10edadfde2b0a0bd4db07d4fc4183038d395145cbbcdf39e5f420cda49fd5d23",
+              "index": 2,
+              "sha256": "10edadfde2b0a0bd4db07d4fc4183038d395145cbbcdf39e5f420cda49fd5d23"
+            }
+          ],
+          "cwd": ".",
+          "error": null,
+          "exit_code": 0,
+          "expected": "zero",
+          "marker": true,
+          "matched": true,
+          "scratch": "scratch/010-e03-sec03-free-essay-api-patched",
+          "side": "patched",
+          "status": "completed",
+          "stderr": "010-e03-sec03-free-essay-api-patched.stderr",
+          "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "stdout": "010-e03-sec03-free-essay-api-patched.stdout",
+          "stdout_sha256": "4f862d9dad63f09004a951457af51433343ae1b13fc4b0568f276630e39209bb"
+        }
+      }
+    },
+    {
+      "covers": [
+        "SEC-04"
+      ],
+      "id": "e04-sec04-telegram-api",
+      "kind": "exploit",
+      "rationale": "Original finding PoC converted to regression tests; the selected security tests must fail on base and pass after the patch.",
+      "runs": {
+        "base": {
+          "argv": [
+            "node",
+            "{plan_dir}/checks/run_group.mjs",
+            "tests/api/remediation.test.js",
+            "SEC-04"
+          ],
+          "argv0_sha256": "561c10bc8802df97ae95a19be97def3e3abfca249b755c34b93244622d06d4d2",
+          "argv_files": [
+            {
+              "archive_reason": "outside the isolated plan and checkout roots",
+              "argument": "node",
+              "artifact": null,
+              "index": 0,
+              "sha256": "561c10bc8802df97ae95a19be97def3e3abfca249b755c34b93244622d06d4d2"
+            },
+            {
+              "archive_reason": null,
+              "argument": "{plan_dir}/checks/run_group.mjs",
+              "artifact": "helpers/e9fd531bb581fbad571d2ab1643ca9e5c027e8ea8022d13f630575e17748c7f4",
+              "index": 1,
+              "sha256": "e9fd531bb581fbad571d2ab1643ca9e5c027e8ea8022d13f630575e17748c7f4"
+            },
+            {
+              "archive_reason": null,
+              "argument": "tests/api/remediation.test.js",
+              "artifact": "helpers/10edadfde2b0a0bd4db07d4fc4183038d395145cbbcdf39e5f420cda49fd5d23",
+              "index": 2,
+              "sha256": "10edadfde2b0a0bd4db07d4fc4183038d395145cbbcdf39e5f420cda49fd5d23"
+            }
+          ],
+          "cwd": ".",
+          "error": null,
+          "exit_code": 1,
+          "expected": "nonzero",
+          "marker": true,
+          "matched": true,
+          "scratch": "scratch/011-e04-sec04-telegram-api-base",
+          "side": "base",
+          "status": "completed",
+          "stderr": "011-e04-sec04-telegram-api-base.stderr",
+          "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "stdout": "011-e04-sec04-telegram-api-base.stdout",
+          "stdout_sha256": "cca6837ce52462b20deabc4ddf3b24a0b910398948f4bfb47fa2cab626d100c2"
+        },
+        "patched": {
+          "argv": [
+            "node",
+            "{plan_dir}/checks/run_group.mjs",
+            "tests/api/remediation.test.js",
+            "SEC-04"
+          ],
+          "argv0_sha256": "561c10bc8802df97ae95a19be97def3e3abfca249b755c34b93244622d06d4d2",
+          "argv_files": [
+            {
+              "archive_reason": "outside the isolated plan and checkout roots",
+              "argument": "node",
+              "artifact": null,
+              "index": 0,
+              "sha256": "561c10bc8802df97ae95a19be97def3e3abfca249b755c34b93244622d06d4d2"
+            },
+            {
+              "archive_reason": null,
+              "argument": "{plan_dir}/checks/run_group.mjs",
+              "artifact": "helpers/e9fd531bb581fbad571d2ab1643ca9e5c027e8ea8022d13f630575e17748c7f4",
+              "index": 1,
+              "sha256": "e9fd531bb581fbad571d2ab1643ca9e5c027e8ea8022d13f630575e17748c7f4"
+            },
+            {
+              "archive_reason": null,
+              "argument": "tests/api/remediation.test.js",
+              "artifact": "helpers/10edadfde2b0a0bd4db07d4fc4183038d395145cbbcdf39e5f420cda49fd5d23",
+              "index": 2,
+              "sha256": "10edadfde2b0a0bd4db07d4fc4183038d395145cbbcdf39e5f420cda49fd5d23"
+            }
+          ],
+          "cwd": ".",
+          "error": null,
+          "exit_code": 0,
+          "expected": "zero",
+          "marker": true,
+          "matched": true,
+          "scratch": "scratch/012-e04-sec04-telegram-api-patched",
+          "side": "patched",
+          "status": "completed",
+          "stderr": "012-e04-sec04-telegram-api-patched.stderr",
+          "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "stdout": "012-e04-sec04-telegram-api-patched.stdout",
+          "stdout_sha256": "e2c0626f2c134e549969adf762dae295942ed50195e5079673c38df63be8982c"
+        }
+      }
+    },
+    {
+      "covers": [
+        "SEC-07"
+      ],
+      "id": "e05-sec07-suspended-api",
+      "kind": "exploit",
+      "rationale": "Original finding PoC converted to regression tests; the selected security tests must fail on base and pass after the patch.",
+      "runs": {
+        "base": {
+          "argv": [
+            "node",
+            "{plan_dir}/checks/run_group.mjs",
+            "tests/api/remediation.test.js",
+            "SEC-07"
+          ],
+          "argv0_sha256": "561c10bc8802df97ae95a19be97def3e3abfca249b755c34b93244622d06d4d2",
+          "argv_files": [
+            {
+              "archive_reason": "outside the isolated plan and checkout roots",
+              "argument": "node",
+              "artifact": null,
+              "index": 0,
+              "sha256": "561c10bc8802df97ae95a19be97def3e3abfca249b755c34b93244622d06d4d2"
+            },
+            {
+              "archive_reason": null,
+              "argument": "{plan_dir}/checks/run_group.mjs",
+              "artifact": "helpers/e9fd531bb581fbad571d2ab1643ca9e5c027e8ea8022d13f630575e17748c7f4",
+              "index": 1,
+              "sha256": "e9fd531bb581fbad571d2ab1643ca9e5c027e8ea8022d13f630575e17748c7f4"
+            },
+            {
+              "archive_reason": null,
+              "argument": "tests/api/remediation.test.js",
+              "artifact": "helpers/10edadfde2b0a0bd4db07d4fc4183038d395145cbbcdf39e5f420cda49fd5d23",
+              "index": 2,
+              "sha256": "10edadfde2b0a0bd4db07d4fc4183038d395145cbbcdf39e5f420cda49fd5d23"
+            }
+          ],
+          "cwd": ".",
+          "error": null,
+          "exit_code": 1,
+          "expected": "nonzero",
+          "marker": true,
+          "matched": true,
+          "scratch": "scratch/013-e05-sec07-suspended-api-base",
+          "side": "base",
+          "status": "completed",
+          "stderr": "013-e05-sec07-suspended-api-base.stderr",
+          "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "stdout": "013-e05-sec07-suspended-api-base.stdout",
+          "stdout_sha256": "24c458fb322a793a34d2abc73b9846bf021712d92e133e6f7e314bf57cddedf5"
+        },
+        "patched": {
+          "argv": [
+            "node",
+            "{plan_dir}/checks/run_group.mjs",
+            "tests/api/remediation.test.js",
+            "SEC-07"
+          ],
+          "argv0_sha256": "561c10bc8802df97ae95a19be97def3e3abfca249b755c34b93244622d06d4d2",
+          "argv_files": [
+            {
+              "archive_reason": "outside the isolated plan and checkout roots",
+              "argument": "node",
+              "artifact": null,
+              "index": 0,
+              "sha256": "561c10bc8802df97ae95a19be97def3e3abfca249b755c34b93244622d06d4d2"
+            },
+            {
+              "archive_reason": null,
+              "argument": "{plan_dir}/checks/run_group.mjs",
+              "artifact": "helpers/e9fd531bb581fbad571d2ab1643ca9e5c027e8ea8022d13f630575e17748c7f4",
+              "index": 1,
+              "sha256": "e9fd531bb581fbad571d2ab1643ca9e5c027e8ea8022d13f630575e17748c7f4"
+            },
+            {
+              "archive_reason": null,
+              "argument": "tests/api/remediation.test.js",
+              "artifact": "helpers/10edadfde2b0a0bd4db07d4fc4183038d395145cbbcdf39e5f420cda49fd5d23",
+              "index": 2,
+              "sha256": "10edadfde2b0a0bd4db07d4fc4183038d395145cbbcdf39e5f420cda49fd5d23"
+            }
+          ],
+          "cwd": ".",
+          "error": null,
+          "exit_code": 0,
+          "expected": "zero",
+          "marker": true,
+          "matched": true,
+          "scratch": "scratch/014-e05-sec07-suspended-api-patched",
+          "side": "patched",
+          "status": "completed",
+          "stderr": "014-e05-sec07-suspended-api-patched.stderr",
+          "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "stdout": "014-e05-sec07-suspended-api-patched.stdout",
+          "stdout_sha256": "abf8ff36071d065c3d1c3ece45f51f9de2dc6f1b3d5ef2b8bf9bf2263599b38e"
+        }
+      }
+    },
+    {
+      "covers": [
+        "SEC-13"
+      ],
+      "id": "e06-sec13-attempt-race-db",
+      "kind": "exploit",
+      "rationale": "Original finding PoC converted to regression tests; the selected security tests must fail on base and pass after the patch.",
+      "runs": {
+        "base": {
+          "argv": [
+            "node",
+            "{plan_dir}/checks/run_group.mjs",
+            "tests/db/remediation.test.js",
+            "SEC-13"
+          ],
+          "argv0_sha256": "561c10bc8802df97ae95a19be97def3e3abfca249b755c34b93244622d06d4d2",
+          "argv_files": [
+            {
+              "archive_reason": "outside the isolated plan and checkout roots",
+              "argument": "node",
+              "artifact": null,
+              "index": 0,
+              "sha256": "561c10bc8802df97ae95a19be97def3e3abfca249b755c34b93244622d06d4d2"
+            },
+            {
+              "archive_reason": null,
+              "argument": "{plan_dir}/checks/run_group.mjs",
+              "artifact": "helpers/e9fd531bb581fbad571d2ab1643ca9e5c027e8ea8022d13f630575e17748c7f4",
+              "index": 1,
+              "sha256": "e9fd531bb581fbad571d2ab1643ca9e5c027e8ea8022d13f630575e17748c7f4"
+            },
+            {
+              "archive_reason": null,
+              "argument": "tests/db/remediation.test.js",
+              "artifact": "helpers/5e3a83beab786662cd64f3aaa2e0df416a466f931befd5b552090bae78ca0723",
+              "index": 2,
+              "sha256": "5e3a83beab786662cd64f3aaa2e0df416a466f931befd5b552090bae78ca0723"
+            }
+          ],
+          "cwd": ".",
+          "error": null,
+          "exit_code": 1,
+          "expected": "nonzero",
+          "marker": true,
+          "matched": true,
+          "scratch": "scratch/015-e06-sec13-attempt-race-db-base",
+          "side": "base",
+          "status": "completed",
+          "stderr": "015-e06-sec13-attempt-race-db-base.stderr",
+          "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "stdout": "015-e06-sec13-attempt-race-db-base.stdout",
+          "stdout_sha256": "d1129dc2495a6939e76023f96db2170d1901a48d0355144745814ddd4e475818"
+        },
+        "patched": {
+          "argv": [
+            "node",
+            "{plan_dir}/checks/run_group.mjs",
+            "tests/db/remediation.test.js",
+            "SEC-13"
+          ],
+          "argv0_sha256": "561c10bc8802df97ae95a19be97def3e3abfca249b755c34b93244622d06d4d2",
+          "argv_files": [
+            {
+              "archive_reason": "outside the isolated plan and checkout roots",
+              "argument": "node",
+              "artifact": null,
+              "index": 0,
+              "sha256": "561c10bc8802df97ae95a19be97def3e3abfca249b755c34b93244622d06d4d2"
+            },
+            {
+              "archive_reason": null,
+              "argument": "{plan_dir}/checks/run_group.mjs",
+              "artifact": "helpers/e9fd531bb581fbad571d2ab1643ca9e5c027e8ea8022d13f630575e17748c7f4",
+              "index": 1,
+              "sha256": "e9fd531bb581fbad571d2ab1643ca9e5c027e8ea8022d13f630575e17748c7f4"
+            },
+            {
+              "archive_reason": null,
+              "argument": "tests/db/remediation.test.js",
+              "artifact": "helpers/5e3a83beab786662cd64f3aaa2e0df416a466f931befd5b552090bae78ca0723",
+              "index": 2,
+              "sha256": "5e3a83beab786662cd64f3aaa2e0df416a466f931befd5b552090bae78ca0723"
+            }
+          ],
+          "cwd": ".",
+          "error": null,
+          "exit_code": 0,
+          "expected": "zero",
+          "marker": true,
+          "matched": true,
+          "scratch": "scratch/016-e06-sec13-attempt-race-db-patched",
+          "side": "patched",
+          "status": "completed",
+          "stderr": "016-e06-sec13-attempt-race-db-patched.stderr",
+          "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "stdout": "016-e06-sec13-attempt-race-db-patched.stdout",
+          "stdout_sha256": "8b63f99eb4292be250a32e863b81621a818eca30b9e3b584b07421ed75d2d06f"
+        }
+      }
+    },
+    {
+      "covers": [
+        "SEC-18"
+      ],
+      "id": "e07-sec18-check-answer-api",
+      "kind": "exploit",
+      "rationale": "Original finding PoC converted to regression tests; the selected security tests must fail on base and pass after the patch.",
+      "runs": {
+        "base": {
+          "argv": [
+            "node",
+            "{plan_dir}/checks/run_group.mjs",
+            "tests/api/remediation.test.js",
+            "SEC-18: /api/check-answer"
+          ],
+          "argv0_sha256": "561c10bc8802df97ae95a19be97def3e3abfca249b755c34b93244622d06d4d2",
+          "argv_files": [
+            {
+              "archive_reason": "outside the isolated plan and checkout roots",
+              "argument": "node",
+              "artifact": null,
+              "index": 0,
+              "sha256": "561c10bc8802df97ae95a19be97def3e3abfca249b755c34b93244622d06d4d2"
+            },
+            {
+              "archive_reason": null,
+              "argument": "{plan_dir}/checks/run_group.mjs",
+              "artifact": "helpers/e9fd531bb581fbad571d2ab1643ca9e5c027e8ea8022d13f630575e17748c7f4",
+              "index": 1,
+              "sha256": "e9fd531bb581fbad571d2ab1643ca9e5c027e8ea8022d13f630575e17748c7f4"
+            },
+            {
+              "archive_reason": null,
+              "argument": "tests/api/remediation.test.js",
+              "artifact": "helpers/10edadfde2b0a0bd4db07d4fc4183038d395145cbbcdf39e5f420cda49fd5d23",
+              "index": 2,
+              "sha256": "10edadfde2b0a0bd4db07d4fc4183038d395145cbbcdf39e5f420cda49fd5d23"
+            }
+          ],
+          "cwd": ".",
+          "error": null,
+          "exit_code": 1,
+          "expected": "nonzero",
+          "marker": true,
+          "matched": true,
+          "scratch": "scratch/017-e07-sec18-check-answer-api-base",
+          "side": "base",
+          "status": "completed",
+          "stderr": "017-e07-sec18-check-answer-api-base.stderr",
+          "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "stdout": "017-e07-sec18-check-answer-api-base.stdout",
+          "stdout_sha256": "8a5c4227f49ab4cea0f697f352dd42581824544d9e37a8e5e76ebdaebc77edd8"
+        },
+        "patched": {
+          "argv": [
+            "node",
+            "{plan_dir}/checks/run_group.mjs",
+            "tests/api/remediation.test.js",
+            "SEC-18: /api/check-answer"
+          ],
+          "argv0_sha256": "561c10bc8802df97ae95a19be97def3e3abfca249b755c34b93244622d06d4d2",
+          "argv_files": [
+            {
+              "archive_reason": "outside the isolated plan and checkout roots",
+              "argument": "node",
+              "artifact": null,
+              "index": 0,
+              "sha256": "561c10bc8802df97ae95a19be97def3e3abfca249b755c34b93244622d06d4d2"
+            },
+            {
+              "archive_reason": null,
+              "argument": "{plan_dir}/checks/run_group.mjs",
+              "artifact": "helpers/e9fd531bb581fbad571d2ab1643ca9e5c027e8ea8022d13f630575e17748c7f4",
+              "index": 1,
+              "sha256": "e9fd531bb581fbad571d2ab1643ca9e5c027e8ea8022d13f630575e17748c7f4"
+            },
+            {
+              "archive_reason": null,
+              "argument": "tests/api/remediation.test.js",
+              "artifact": "helpers/10edadfde2b0a0bd4db07d4fc4183038d395145cbbcdf39e5f420cda49fd5d23",
+              "index": 2,
+              "sha256": "10edadfde2b0a0bd4db07d4fc4183038d395145cbbcdf39e5f420cda49fd5d23"
+            }
+          ],
+          "cwd": ".",
+          "error": null,
+          "exit_code": 0,
+          "expected": "zero",
+          "marker": true,
+          "matched": true,
+          "scratch": "scratch/018-e07-sec18-check-answer-api-patched",
+          "side": "patched",
+          "status": "completed",
+          "stderr": "018-e07-sec18-check-answer-api-patched.stderr",
+          "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "stdout": "018-e07-sec18-check-answer-api-patched.stdout",
+          "stdout_sha256": "2e8bf4b3690e5d43846066abb764d9715d4763d0ed3db4ddd9da9f77fefd2c27"
+        }
+      }
+    },
+    {
+      "covers": [
+        "server.js"
+      ],
+      "id": "r01-regression-own-api-suite",
+      "kind": "regression",
+      "rationale": "Each revision's own pre-existing route test suite passes (no functional regression in server.js).",
+      "runs": {
+        "base": {
+          "argv": [
+            "node",
+            "{plan_dir}/checks/run_own.mjs",
+            "tests/api/server.test.js"
+          ],
+          "argv0_sha256": "561c10bc8802df97ae95a19be97def3e3abfca249b755c34b93244622d06d4d2",
+          "argv_files": [
+            {
+              "archive_reason": "outside the isolated plan and checkout roots",
+              "argument": "node",
+              "artifact": null,
+              "index": 0,
+              "sha256": "561c10bc8802df97ae95a19be97def3e3abfca249b755c34b93244622d06d4d2"
+            },
+            {
+              "archive_reason": null,
+              "argument": "{plan_dir}/checks/run_own.mjs",
+              "artifact": "helpers/8f349c547710deb52e9e9c4262ebe4c58de467d21ff1243182836831488d4523",
+              "index": 1,
+              "sha256": "8f349c547710deb52e9e9c4262ebe4c58de467d21ff1243182836831488d4523"
+            },
+            {
+              "archive_reason": null,
+              "argument": "tests/api/server.test.js",
+              "artifact": "helpers/7dbae5b548d0ba3640e93d82e1ead5f23ecc4f4a336df7e6668fdab19a036926",
+              "index": 2,
+              "sha256": "7dbae5b548d0ba3640e93d82e1ead5f23ecc4f4a336df7e6668fdab19a036926"
+            }
+          ],
+          "cwd": ".",
+          "error": null,
+          "exit_code": 0,
+          "expected": "zero",
+          "marker": null,
+          "matched": true,
+          "scratch": "scratch/019-r01-regression-own-api-suite-base",
+          "side": "base",
+          "status": "completed",
+          "stderr": "019-r01-regression-own-api-suite-base.stderr",
+          "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "stdout": "019-r01-regression-own-api-suite-base.stdout",
+          "stdout_sha256": "70373c64b754d29e6dc76194823c4a7a44d1ec7ac59e96448c959adfa2133eac"
+        },
+        "patched": {
+          "argv": [
+            "node",
+            "{plan_dir}/checks/run_own.mjs",
+            "tests/api/server.test.js"
+          ],
+          "argv0_sha256": "561c10bc8802df97ae95a19be97def3e3abfca249b755c34b93244622d06d4d2",
+          "argv_files": [
+            {
+              "archive_reason": "outside the isolated plan and checkout roots",
+              "argument": "node",
+              "artifact": null,
+              "index": 0,
+              "sha256": "561c10bc8802df97ae95a19be97def3e3abfca249b755c34b93244622d06d4d2"
+            },
+            {
+              "archive_reason": null,
+              "argument": "{plan_dir}/checks/run_own.mjs",
+              "artifact": "helpers/8f349c547710deb52e9e9c4262ebe4c58de467d21ff1243182836831488d4523",
+              "index": 1,
+              "sha256": "8f349c547710deb52e9e9c4262ebe4c58de467d21ff1243182836831488d4523"
+            },
+            {
+              "archive_reason": null,
+              "argument": "tests/api/server.test.js",
+              "artifact": "helpers/c0ecd9e085926602574860cdff0a75ded83be5be0c44d6dbd527d3d342c81e10",
+              "index": 2,
+              "sha256": "c0ecd9e085926602574860cdff0a75ded83be5be0c44d6dbd527d3d342c81e10"
+            }
+          ],
+          "cwd": ".",
+          "error": null,
+          "exit_code": 0,
+          "expected": "zero",
+          "marker": null,
+          "matched": true,
+          "scratch": "scratch/020-r01-regression-own-api-suite-patched",
+          "side": "patched",
+          "status": "completed",
+          "stderr": "020-r01-regression-own-api-suite-patched.stderr",
+          "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "stdout": "020-r01-regression-own-api-suite-patched.stdout",
+          "stdout_sha256": "70373c64b754d29e6dc76194823c4a7a44d1ec7ac59e96448c959adfa2133eac"
+        }
+      }
+    },
+    {
+      "covers": [
+        "server.js",
+        "supabase/migrations"
+      ],
+      "id": "s01-security-own-auth-and-rls",
+      "kind": "security",
+      "rationale": "Adjacent pre-existing security tests (registration, squatter defence, RLS coverage) pass on both revisions.",
+      "runs": {
+        "base": {
+          "argv": [
+            "node",
+            "{plan_dir}/checks/run_own.mjs",
+            "tests/api/auth.test.js",
+            "tests/db/security.test.js"
+          ],
+          "argv0_sha256": "561c10bc8802df97ae95a19be97def3e3abfca249b755c34b93244622d06d4d2",
+          "argv_files": [
+            {
+              "archive_reason": "outside the isolated plan and checkout roots",
+              "argument": "node",
+              "artifact": null,
+              "index": 0,
+              "sha256": "561c10bc8802df97ae95a19be97def3e3abfca249b755c34b93244622d06d4d2"
+            },
+            {
+              "archive_reason": null,
+              "argument": "{plan_dir}/checks/run_own.mjs",
+              "artifact": "helpers/8f349c547710deb52e9e9c4262ebe4c58de467d21ff1243182836831488d4523",
+              "index": 1,
+              "sha256": "8f349c547710deb52e9e9c4262ebe4c58de467d21ff1243182836831488d4523"
+            },
+            {
+              "archive_reason": null,
+              "argument": "tests/api/auth.test.js",
+              "artifact": "helpers/3a8e21d4d38c0f5549f762a373e37a5d802f0a54444f575d0ca67591820c03ec",
+              "index": 2,
+              "sha256": "3a8e21d4d38c0f5549f762a373e37a5d802f0a54444f575d0ca67591820c03ec"
+            },
+            {
+              "archive_reason": null,
+              "argument": "tests/db/security.test.js",
+              "artifact": "helpers/abf0140ad235c60eca7e533519c3cbb5451595ed01e5275f52ce93d8f992d9cf",
+              "index": 3,
+              "sha256": "abf0140ad235c60eca7e533519c3cbb5451595ed01e5275f52ce93d8f992d9cf"
+            }
+          ],
+          "cwd": ".",
+          "error": null,
+          "exit_code": 0,
+          "expected": "zero",
+          "marker": null,
+          "matched": true,
+          "scratch": "scratch/021-s01-security-own-auth-and-rls-base",
+          "side": "base",
+          "status": "completed",
+          "stderr": "021-s01-security-own-auth-and-rls-base.stderr",
+          "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "stdout": "021-s01-security-own-auth-and-rls-base.stdout",
+          "stdout_sha256": "31eb8820c625ebe97a7ed236e78fea37b8f78162d0c0eae80144fdb93ec427cf"
+        },
+        "patched": {
+          "argv": [
+            "node",
+            "{plan_dir}/checks/run_own.mjs",
+            "tests/api/auth.test.js",
+            "tests/db/security.test.js"
+          ],
+          "argv0_sha256": "561c10bc8802df97ae95a19be97def3e3abfca249b755c34b93244622d06d4d2",
+          "argv_files": [
+            {
+              "archive_reason": "outside the isolated plan and checkout roots",
+              "argument": "node",
+              "artifact": null,
+              "index": 0,
+              "sha256": "561c10bc8802df97ae95a19be97def3e3abfca249b755c34b93244622d06d4d2"
+            },
+            {
+              "archive_reason": null,
+              "argument": "{plan_dir}/checks/run_own.mjs",
+              "artifact": "helpers/8f349c547710deb52e9e9c4262ebe4c58de467d21ff1243182836831488d4523",
+              "index": 1,
+              "sha256": "8f349c547710deb52e9e9c4262ebe4c58de467d21ff1243182836831488d4523"
+            },
+            {
+              "archive_reason": null,
+              "argument": "tests/api/auth.test.js",
+              "artifact": "helpers/3a8e21d4d38c0f5549f762a373e37a5d802f0a54444f575d0ca67591820c03ec",
+              "index": 2,
+              "sha256": "3a8e21d4d38c0f5549f762a373e37a5d802f0a54444f575d0ca67591820c03ec"
+            },
+            {
+              "archive_reason": null,
+              "argument": "tests/db/security.test.js",
+              "artifact": "helpers/abf0140ad235c60eca7e533519c3cbb5451595ed01e5275f52ce93d8f992d9cf",
+              "index": 3,
+              "sha256": "abf0140ad235c60eca7e533519c3cbb5451595ed01e5275f52ce93d8f992d9cf"
+            }
+          ],
+          "cwd": ".",
+          "error": null,
+          "exit_code": 0,
+          "expected": "zero",
+          "marker": null,
+          "matched": true,
+          "scratch": "scratch/022-s01-security-own-auth-and-rls-patched",
+          "side": "patched",
+          "status": "completed",
+          "stderr": "022-s01-security-own-auth-and-rls-patched.stderr",
+          "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "stdout": "022-s01-security-own-auth-and-rls-patched.stdout",
+          "stdout_sha256": "31eb8820c625ebe97a7ed236e78fea37b8f78162d0c0eae80144fdb93ec427cf"
+        }
+      }
+    },
+    {
+      "covers": [
+        "all"
+      ],
+      "id": "t01-suite-npm-test",
+      "kind": "suite",
+      "rationale": "Whole project test suite (unit, api, db) on the patched revision.",
+      "runs": {
+        "patched": {
+          "argv": [
+            "node",
+            "{plan_dir}/checks/run_own.mjs",
+            "tests/unit/*.test.js",
+            "tests/api/*.test.js",
+            "tests/db/*.test.js"
+          ],
+          "argv0_sha256": "561c10bc8802df97ae95a19be97def3e3abfca249b755c34b93244622d06d4d2",
+          "argv_files": [
+            {
+              "archive_reason": "outside the isolated plan and checkout roots",
+              "argument": "node",
+              "artifact": null,
+              "index": 0,
+              "sha256": "561c10bc8802df97ae95a19be97def3e3abfca249b755c34b93244622d06d4d2"
+            },
+            {
+              "archive_reason": null,
+              "argument": "{plan_dir}/checks/run_own.mjs",
+              "artifact": "helpers/8f349c547710deb52e9e9c4262ebe4c58de467d21ff1243182836831488d4523",
+              "index": 1,
+              "sha256": "8f349c547710deb52e9e9c4262ebe4c58de467d21ff1243182836831488d4523"
+            }
+          ],
+          "cwd": ".",
+          "error": null,
+          "exit_code": 0,
+          "expected": "zero",
+          "marker": null,
+          "matched": true,
+          "scratch": "scratch/023-t01-suite-npm-test-patched",
+          "side": "patched",
+          "status": "completed",
+          "stderr": "023-t01-suite-npm-test-patched.stderr",
+          "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "stdout": "023-t01-suite-npm-test-patched.stdout",
+          "stdout_sha256": "172d6be5eb60cb38753f208b723d70dc9f7a59f9926070fc797d8941dd17559c"
+        }
+      }
+    },
+    {
+      "covers": [
+        "SEC-01b"
+      ],
+      "id": "v01-sec01b-scheduled-mock-db",
+      "kind": "variant",
+      "rationale": "Distinct manifestation of the same root cause (other entry point or layer); must fail on base and pass on patched.",
+      "runs": {
+        "base": {
+          "argv": [
+            "node",
+            "{plan_dir}/checks/run_group.mjs",
+            "tests/db/remediation.test.js",
+            "SEC-01b"
+          ],
+          "argv0_sha256": "561c10bc8802df97ae95a19be97def3e3abfca249b755c34b93244622d06d4d2",
+          "argv_files": [
+            {
+              "archive_reason": "outside the isolated plan and checkout roots",
+              "argument": "node",
+              "artifact": null,
+              "index": 0,
+              "sha256": "561c10bc8802df97ae95a19be97def3e3abfca249b755c34b93244622d06d4d2"
+            },
+            {
+              "archive_reason": null,
+              "argument": "{plan_dir}/checks/run_group.mjs",
+              "artifact": "helpers/e9fd531bb581fbad571d2ab1643ca9e5c027e8ea8022d13f630575e17748c7f4",
+              "index": 1,
+              "sha256": "e9fd531bb581fbad571d2ab1643ca9e5c027e8ea8022d13f630575e17748c7f4"
+            },
+            {
+              "archive_reason": null,
+              "argument": "tests/db/remediation.test.js",
+              "artifact": "helpers/5e3a83beab786662cd64f3aaa2e0df416a466f931befd5b552090bae78ca0723",
+              "index": 2,
+              "sha256": "5e3a83beab786662cd64f3aaa2e0df416a466f931befd5b552090bae78ca0723"
+            }
+          ],
+          "cwd": ".",
+          "error": null,
+          "exit_code": 1,
+          "expected": "nonzero",
+          "marker": true,
+          "matched": true,
+          "scratch": "scratch/024-v01-sec01b-scheduled-mock-db-base",
+          "side": "base",
+          "status": "completed",
+          "stderr": "024-v01-sec01b-scheduled-mock-db-base.stderr",
+          "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "stdout": "024-v01-sec01b-scheduled-mock-db-base.stdout",
+          "stdout_sha256": "e6e3a747bbd746359b9b3070e707cfa69ea3c9d20408dc50e5303396e32553bc"
+        },
+        "patched": {
+          "argv": [
+            "node",
+            "{plan_dir}/checks/run_group.mjs",
+            "tests/db/remediation.test.js",
+            "SEC-01b"
+          ],
+          "argv0_sha256": "561c10bc8802df97ae95a19be97def3e3abfca249b755c34b93244622d06d4d2",
+          "argv_files": [
+            {
+              "archive_reason": "outside the isolated plan and checkout roots",
+              "argument": "node",
+              "artifact": null,
+              "index": 0,
+              "sha256": "561c10bc8802df97ae95a19be97def3e3abfca249b755c34b93244622d06d4d2"
+            },
+            {
+              "archive_reason": null,
+              "argument": "{plan_dir}/checks/run_group.mjs",
+              "artifact": "helpers/e9fd531bb581fbad571d2ab1643ca9e5c027e8ea8022d13f630575e17748c7f4",
+              "index": 1,
+              "sha256": "e9fd531bb581fbad571d2ab1643ca9e5c027e8ea8022d13f630575e17748c7f4"
+            },
+            {
+              "archive_reason": null,
+              "argument": "tests/db/remediation.test.js",
+              "artifact": "helpers/5e3a83beab786662cd64f3aaa2e0df416a466f931befd5b552090bae78ca0723",
+              "index": 2,
+              "sha256": "5e3a83beab786662cd64f3aaa2e0df416a466f931befd5b552090bae78ca0723"
+            }
+          ],
+          "cwd": ".",
+          "error": null,
+          "exit_code": 0,
+          "expected": "zero",
+          "marker": true,
+          "matched": true,
+          "scratch": "scratch/025-v01-sec01b-scheduled-mock-db-patched",
+          "side": "patched",
+          "status": "completed",
+          "stderr": "025-v01-sec01b-scheduled-mock-db-patched.stderr",
+          "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "stdout": "025-v01-sec01b-scheduled-mock-db-patched.stdout",
+          "stdout_sha256": "5dda8dfeb28fd3aad1bf0dd2e6f55298b5c01a0152bdfb1f42e628ff3a3a9f9a"
+        }
+      }
+    },
+    {
+      "covers": [
+        "SEC-01"
+      ],
+      "id": "v02-sec01-submit-redaction-api",
+      "kind": "variant",
+      "rationale": "Distinct manifestation of the same root cause (other entry point or layer); must fail on base and pass on patched.",
+      "runs": {
+        "base": {
+          "argv": [
+            "node",
+            "{plan_dir}/checks/run_group.mjs",
+            "tests/api/remediation.test.js",
+            "SEC-01: submitted custom tests"
+          ],
+          "argv0_sha256": "561c10bc8802df97ae95a19be97def3e3abfca249b755c34b93244622d06d4d2",
+          "argv_files": [
+            {
+              "archive_reason": "outside the isolated plan and checkout roots",
+              "argument": "node",
+              "artifact": null,
+              "index": 0,
+              "sha256": "561c10bc8802df97ae95a19be97def3e3abfca249b755c34b93244622d06d4d2"
+            },
+            {
+              "archive_reason": null,
+              "argument": "{plan_dir}/checks/run_group.mjs",
+              "artifact": "helpers/e9fd531bb581fbad571d2ab1643ca9e5c027e8ea8022d13f630575e17748c7f4",
+              "index": 1,
+              "sha256": "e9fd531bb581fbad571d2ab1643ca9e5c027e8ea8022d13f630575e17748c7f4"
+            },
+            {
+              "archive_reason": null,
+              "argument": "tests/api/remediation.test.js",
+              "artifact": "helpers/10edadfde2b0a0bd4db07d4fc4183038d395145cbbcdf39e5f420cda49fd5d23",
+              "index": 2,
+              "sha256": "10edadfde2b0a0bd4db07d4fc4183038d395145cbbcdf39e5f420cda49fd5d23"
+            }
+          ],
+          "cwd": ".",
+          "error": null,
+          "exit_code": 1,
+          "expected": "nonzero",
+          "marker": true,
+          "matched": true,
+          "scratch": "scratch/026-v02-sec01-submit-redaction-api-base",
+          "side": "base",
+          "status": "completed",
+          "stderr": "026-v02-sec01-submit-redaction-api-base.stderr",
+          "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "stdout": "026-v02-sec01-submit-redaction-api-base.stdout",
+          "stdout_sha256": "0b64eae24774e10cb3209e753416fcdbb378146eb388c504c9e478b4e1af1af9"
+        },
+        "patched": {
+          "argv": [
+            "node",
+            "{plan_dir}/checks/run_group.mjs",
+            "tests/api/remediation.test.js",
+            "SEC-01: submitted custom tests"
+          ],
+          "argv0_sha256": "561c10bc8802df97ae95a19be97def3e3abfca249b755c34b93244622d06d4d2",
+          "argv_files": [
+            {
+              "archive_reason": "outside the isolated plan and checkout roots",
+              "argument": "node",
+              "artifact": null,
+              "index": 0,
+              "sha256": "561c10bc8802df97ae95a19be97def3e3abfca249b755c34b93244622d06d4d2"
+            },
+            {
+              "archive_reason": null,
+              "argument": "{plan_dir}/checks/run_group.mjs",
+              "artifact": "helpers/e9fd531bb581fbad571d2ab1643ca9e5c027e8ea8022d13f630575e17748c7f4",
+              "index": 1,
+              "sha256": "e9fd531bb581fbad571d2ab1643ca9e5c027e8ea8022d13f630575e17748c7f4"
+            },
+            {
+              "archive_reason": null,
+              "argument": "tests/api/remediation.test.js",
+              "artifact": "helpers/10edadfde2b0a0bd4db07d4fc4183038d395145cbbcdf39e5f420cda49fd5d23",
+              "index": 2,
+              "sha256": "10edadfde2b0a0bd4db07d4fc4183038d395145cbbcdf39e5f420cda49fd5d23"
+            }
+          ],
+          "cwd": ".",
+          "error": null,
+          "exit_code": 0,
+          "expected": "zero",
+          "marker": true,
+          "matched": true,
+          "scratch": "scratch/027-v02-sec01-submit-redaction-api-patched",
+          "side": "patched",
+          "status": "completed",
+          "stderr": "027-v02-sec01-submit-redaction-api-patched.stderr",
+          "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "stdout": "027-v02-sec01-submit-redaction-api-patched.stdout",
+          "stdout_sha256": "12b37515ad160112a0d3f05ba7c7859f9a08276ee7178aa2d77ba8f6e4427600"
+        }
+      }
+    },
+    {
+      "covers": [
+        "SEC-03"
+      ],
+      "id": "v03-sec03-free-essay-db",
+      "kind": "variant",
+      "rationale": "Distinct manifestation of the same root cause (other entry point or layer); must fail on base and pass on patched.",
+      "runs": {
+        "base": {
+          "argv": [
+            "node",
+            "{plan_dir}/checks/run_group.mjs",
+            "tests/db/remediation.test.js",
+            "SEC-03"
+          ],
+          "argv0_sha256": "561c10bc8802df97ae95a19be97def3e3abfca249b755c34b93244622d06d4d2",
+          "argv_files": [
+            {
+              "archive_reason": "outside the isolated plan and checkout roots",
+              "argument": "node",
+              "artifact": null,
+              "index": 0,
+              "sha256": "561c10bc8802df97ae95a19be97def3e3abfca249b755c34b93244622d06d4d2"
+            },
+            {
+              "archive_reason": null,
+              "argument": "{plan_dir}/checks/run_group.mjs",
+              "artifact": "helpers/e9fd531bb581fbad571d2ab1643ca9e5c027e8ea8022d13f630575e17748c7f4",
+              "index": 1,
+              "sha256": "e9fd531bb581fbad571d2ab1643ca9e5c027e8ea8022d13f630575e17748c7f4"
+            },
+            {
+              "archive_reason": null,
+              "argument": "tests/db/remediation.test.js",
+              "artifact": "helpers/5e3a83beab786662cd64f3aaa2e0df416a466f931befd5b552090bae78ca0723",
+              "index": 2,
+              "sha256": "5e3a83beab786662cd64f3aaa2e0df416a466f931befd5b552090bae78ca0723"
+            }
+          ],
+          "cwd": ".",
+          "error": null,
+          "exit_code": 1,
+          "expected": "nonzero",
+          "marker": true,
+          "matched": true,
+          "scratch": "scratch/028-v03-sec03-free-essay-db-base",
+          "side": "base",
+          "status": "completed",
+          "stderr": "028-v03-sec03-free-essay-db-base.stderr",
+          "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "stdout": "028-v03-sec03-free-essay-db-base.stdout",
+          "stdout_sha256": "573021b568dc5185f657178c2386b77dc353c142e029010941ca572187539bc9"
+        },
+        "patched": {
+          "argv": [
+            "node",
+            "{plan_dir}/checks/run_group.mjs",
+            "tests/db/remediation.test.js",
+            "SEC-03"
+          ],
+          "argv0_sha256": "561c10bc8802df97ae95a19be97def3e3abfca249b755c34b93244622d06d4d2",
+          "argv_files": [
+            {
+              "archive_reason": "outside the isolated plan and checkout roots",
+              "argument": "node",
+              "artifact": null,
+              "index": 0,
+              "sha256": "561c10bc8802df97ae95a19be97def3e3abfca249b755c34b93244622d06d4d2"
+            },
+            {
+              "archive_reason": null,
+              "argument": "{plan_dir}/checks/run_group.mjs",
+              "artifact": "helpers/e9fd531bb581fbad571d2ab1643ca9e5c027e8ea8022d13f630575e17748c7f4",
+              "index": 1,
+              "sha256": "e9fd531bb581fbad571d2ab1643ca9e5c027e8ea8022d13f630575e17748c7f4"
+            },
+            {
+              "archive_reason": null,
+              "argument": "tests/db/remediation.test.js",
+              "artifact": "helpers/5e3a83beab786662cd64f3aaa2e0df416a466f931befd5b552090bae78ca0723",
+              "index": 2,
+              "sha256": "5e3a83beab786662cd64f3aaa2e0df416a466f931befd5b552090bae78ca0723"
+            }
+          ],
+          "cwd": ".",
+          "error": null,
+          "exit_code": 0,
+          "expected": "zero",
+          "marker": true,
+          "matched": true,
+          "scratch": "scratch/029-v03-sec03-free-essay-db-patched",
+          "side": "patched",
+          "status": "completed",
+          "stderr": "029-v03-sec03-free-essay-db-patched.stderr",
+          "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "stdout": "029-v03-sec03-free-essay-db-patched.stdout",
+          "stdout_sha256": "8a8df7923957a6fd0583c5d7b91f124947bebd414c82dd79fe1d926a478080bd"
+        }
+      }
+    },
+    {
+      "covers": [
+        "SEC-04"
+      ],
+      "id": "v04-sec04-telegram-db",
+      "kind": "variant",
+      "rationale": "Distinct manifestation of the same root cause (other entry point or layer); must fail on base and pass on patched.",
+      "runs": {
+        "base": {
+          "argv": [
+            "node",
+            "{plan_dir}/checks/run_group.mjs",
+            "tests/db/remediation.test.js",
+            "SEC-04"
+          ],
+          "argv0_sha256": "561c10bc8802df97ae95a19be97def3e3abfca249b755c34b93244622d06d4d2",
+          "argv_files": [
+            {
+              "archive_reason": "outside the isolated plan and checkout roots",
+              "argument": "node",
+              "artifact": null,
+              "index": 0,
+              "sha256": "561c10bc8802df97ae95a19be97def3e3abfca249b755c34b93244622d06d4d2"
+            },
+            {
+              "archive_reason": null,
+              "argument": "{plan_dir}/checks/run_group.mjs",
+              "artifact": "helpers/e9fd531bb581fbad571d2ab1643ca9e5c027e8ea8022d13f630575e17748c7f4",
+              "index": 1,
+              "sha256": "e9fd531bb581fbad571d2ab1643ca9e5c027e8ea8022d13f630575e17748c7f4"
+            },
+            {
+              "archive_reason": null,
+              "argument": "tests/db/remediation.test.js",
+              "artifact": "helpers/5e3a83beab786662cd64f3aaa2e0df416a466f931befd5b552090bae78ca0723",
+              "index": 2,
+              "sha256": "5e3a83beab786662cd64f3aaa2e0df416a466f931befd5b552090bae78ca0723"
+            }
+          ],
+          "cwd": ".",
+          "error": null,
+          "exit_code": 1,
+          "expected": "nonzero",
+          "marker": true,
+          "matched": true,
+          "scratch": "scratch/030-v04-sec04-telegram-db-base",
+          "side": "base",
+          "status": "completed",
+          "stderr": "030-v04-sec04-telegram-db-base.stderr",
+          "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "stdout": "030-v04-sec04-telegram-db-base.stdout",
+          "stdout_sha256": "65436f039da672a1dd3bd9d8c38b80ecb9fee3789852481b01f07f2fc4373473"
+        },
+        "patched": {
+          "argv": [
+            "node",
+            "{plan_dir}/checks/run_group.mjs",
+            "tests/db/remediation.test.js",
+            "SEC-04"
+          ],
+          "argv0_sha256": "561c10bc8802df97ae95a19be97def3e3abfca249b755c34b93244622d06d4d2",
+          "argv_files": [
+            {
+              "archive_reason": "outside the isolated plan and checkout roots",
+              "argument": "node",
+              "artifact": null,
+              "index": 0,
+              "sha256": "561c10bc8802df97ae95a19be97def3e3abfca249b755c34b93244622d06d4d2"
+            },
+            {
+              "archive_reason": null,
+              "argument": "{plan_dir}/checks/run_group.mjs",
+              "artifact": "helpers/e9fd531bb581fbad571d2ab1643ca9e5c027e8ea8022d13f630575e17748c7f4",
+              "index": 1,
+              "sha256": "e9fd531bb581fbad571d2ab1643ca9e5c027e8ea8022d13f630575e17748c7f4"
+            },
+            {
+              "archive_reason": null,
+              "argument": "tests/db/remediation.test.js",
+              "artifact": "helpers/5e3a83beab786662cd64f3aaa2e0df416a466f931befd5b552090bae78ca0723",
+              "index": 2,
+              "sha256": "5e3a83beab786662cd64f3aaa2e0df416a466f931befd5b552090bae78ca0723"
+            }
+          ],
+          "cwd": ".",
+          "error": null,
+          "exit_code": 0,
+          "expected": "zero",
+          "marker": true,
+          "matched": true,
+          "scratch": "scratch/031-v04-sec04-telegram-db-patched",
+          "side": "patched",
+          "status": "completed",
+          "stderr": "031-v04-sec04-telegram-db-patched.stderr",
+          "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "stdout": "031-v04-sec04-telegram-db-patched.stdout",
+          "stdout_sha256": "c0542e3f0f683807486462b6b6c1538025813d9c719d03b3a28f313e7429ed74"
+        }
+      }
+    },
+    {
+      "covers": [
+        "SEC-07"
+      ],
+      "id": "v05-sec07-suspension-db",
+      "kind": "variant",
+      "rationale": "Distinct manifestation of the same root cause (other entry point or layer); must fail on base and pass on patched.",
+      "runs": {
+        "base": {
+          "argv": [
+            "node",
+            "{plan_dir}/checks/run_group.mjs",
+            "tests/db/remediation.test.js",
+            "SEC-07"
+          ],
+          "argv0_sha256": "561c10bc8802df97ae95a19be97def3e3abfca249b755c34b93244622d06d4d2",
+          "argv_files": [
+            {
+              "archive_reason": "outside the isolated plan and checkout roots",
+              "argument": "node",
+              "artifact": null,
+              "index": 0,
+              "sha256": "561c10bc8802df97ae95a19be97def3e3abfca249b755c34b93244622d06d4d2"
+            },
+            {
+              "archive_reason": null,
+              "argument": "{plan_dir}/checks/run_group.mjs",
+              "artifact": "helpers/e9fd531bb581fbad571d2ab1643ca9e5c027e8ea8022d13f630575e17748c7f4",
+              "index": 1,
+              "sha256": "e9fd531bb581fbad571d2ab1643ca9e5c027e8ea8022d13f630575e17748c7f4"
+            },
+            {
+              "archive_reason": null,
+              "argument": "tests/db/remediation.test.js",
+              "artifact": "helpers/5e3a83beab786662cd64f3aaa2e0df416a466f931befd5b552090bae78ca0723",
+              "index": 2,
+              "sha256": "5e3a83beab786662cd64f3aaa2e0df416a466f931befd5b552090bae78ca0723"
+            }
+          ],
+          "cwd": ".",
+          "error": null,
+          "exit_code": 1,
+          "expected": "nonzero",
+          "marker": true,
+          "matched": true,
+          "scratch": "scratch/032-v05-sec07-suspension-db-base",
+          "side": "base",
+          "status": "completed",
+          "stderr": "032-v05-sec07-suspension-db-base.stderr",
+          "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "stdout": "032-v05-sec07-suspension-db-base.stdout",
+          "stdout_sha256": "1c6546eb8eed5fef34fcc34618016953c7861aeecc9ca830d4d373011d18f5f3"
+        },
+        "patched": {
+          "argv": [
+            "node",
+            "{plan_dir}/checks/run_group.mjs",
+            "tests/db/remediation.test.js",
+            "SEC-07"
+          ],
+          "argv0_sha256": "561c10bc8802df97ae95a19be97def3e3abfca249b755c34b93244622d06d4d2",
+          "argv_files": [
+            {
+              "archive_reason": "outside the isolated plan and checkout roots",
+              "argument": "node",
+              "artifact": null,
+              "index": 0,
+              "sha256": "561c10bc8802df97ae95a19be97def3e3abfca249b755c34b93244622d06d4d2"
+            },
+            {
+              "archive_reason": null,
+              "argument": "{plan_dir}/checks/run_group.mjs",
+              "artifact": "helpers/e9fd531bb581fbad571d2ab1643ca9e5c027e8ea8022d13f630575e17748c7f4",
+              "index": 1,
+              "sha256": "e9fd531bb581fbad571d2ab1643ca9e5c027e8ea8022d13f630575e17748c7f4"
+            },
+            {
+              "archive_reason": null,
+              "argument": "tests/db/remediation.test.js",
+              "artifact": "helpers/5e3a83beab786662cd64f3aaa2e0df416a466f931befd5b552090bae78ca0723",
+              "index": 2,
+              "sha256": "5e3a83beab786662cd64f3aaa2e0df416a466f931befd5b552090bae78ca0723"
+            }
+          ],
+          "cwd": ".",
+          "error": null,
+          "exit_code": 0,
+          "expected": "zero",
+          "marker": true,
+          "matched": true,
+          "scratch": "scratch/033-v05-sec07-suspension-db-patched",
+          "side": "patched",
+          "status": "completed",
+          "stderr": "033-v05-sec07-suspension-db-patched.stderr",
+          "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "stdout": "033-v05-sec07-suspension-db-patched.stdout",
+          "stdout_sha256": "21173cf8306463bcfd1a694761d39533f1d2bce003870b00d903b6ef9fc465ae"
+        }
+      }
+    },
+    {
+      "covers": [
+        "SEC-18"
+      ],
+      "id": "v06-sec18-start-practice-api",
+      "kind": "variant",
+      "rationale": "Distinct manifestation of the same root cause (other entry point or layer); must fail on base and pass on patched.",
+      "runs": {
+        "base": {
+          "argv": [
+            "node",
+            "{plan_dir}/checks/run_group.mjs",
+            "tests/api/remediation.test.js",
+            "SEC-18: /api/start-practice"
+          ],
+          "argv0_sha256": "561c10bc8802df97ae95a19be97def3e3abfca249b755c34b93244622d06d4d2",
+          "argv_files": [
+            {
+              "archive_reason": "outside the isolated plan and checkout roots",
+              "argument": "node",
+              "artifact": null,
+              "index": 0,
+              "sha256": "561c10bc8802df97ae95a19be97def3e3abfca249b755c34b93244622d06d4d2"
+            },
+            {
+              "archive_reason": null,
+              "argument": "{plan_dir}/checks/run_group.mjs",
+              "artifact": "helpers/e9fd531bb581fbad571d2ab1643ca9e5c027e8ea8022d13f630575e17748c7f4",
+              "index": 1,
+              "sha256": "e9fd531bb581fbad571d2ab1643ca9e5c027e8ea8022d13f630575e17748c7f4"
+            },
+            {
+              "archive_reason": null,
+              "argument": "tests/api/remediation.test.js",
+              "artifact": "helpers/10edadfde2b0a0bd4db07d4fc4183038d395145cbbcdf39e5f420cda49fd5d23",
+              "index": 2,
+              "sha256": "10edadfde2b0a0bd4db07d4fc4183038d395145cbbcdf39e5f420cda49fd5d23"
+            }
+          ],
+          "cwd": ".",
+          "error": null,
+          "exit_code": 1,
+          "expected": "nonzero",
+          "marker": true,
+          "matched": true,
+          "scratch": "scratch/034-v06-sec18-start-practice-api-base",
+          "side": "base",
+          "status": "completed",
+          "stderr": "034-v06-sec18-start-practice-api-base.stderr",
+          "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "stdout": "034-v06-sec18-start-practice-api-base.stdout",
+          "stdout_sha256": "ce92505e1783c90996374212a0fe1c04d5f02b61e873a37eb8b5818695eabfbd"
+        },
+        "patched": {
+          "argv": [
+            "node",
+            "{plan_dir}/checks/run_group.mjs",
+            "tests/api/remediation.test.js",
+            "SEC-18: /api/start-practice"
+          ],
+          "argv0_sha256": "561c10bc8802df97ae95a19be97def3e3abfca249b755c34b93244622d06d4d2",
+          "argv_files": [
+            {
+              "archive_reason": "outside the isolated plan and checkout roots",
+              "argument": "node",
+              "artifact": null,
+              "index": 0,
+              "sha256": "561c10bc8802df97ae95a19be97def3e3abfca249b755c34b93244622d06d4d2"
+            },
+            {
+              "archive_reason": null,
+              "argument": "{plan_dir}/checks/run_group.mjs",
+              "artifact": "helpers/e9fd531bb581fbad571d2ab1643ca9e5c027e8ea8022d13f630575e17748c7f4",
+              "index": 1,
+              "sha256": "e9fd531bb581fbad571d2ab1643ca9e5c027e8ea8022d13f630575e17748c7f4"
+            },
+            {
+              "archive_reason": null,
+              "argument": "tests/api/remediation.test.js",
+              "artifact": "helpers/10edadfde2b0a0bd4db07d4fc4183038d395145cbbcdf39e5f420cda49fd5d23",
+              "index": 2,
+              "sha256": "10edadfde2b0a0bd4db07d4fc4183038d395145cbbcdf39e5f420cda49fd5d23"
+            }
+          ],
+          "cwd": ".",
+          "error": null,
+          "exit_code": 0,
+          "expected": "zero",
+          "marker": true,
+          "matched": true,
+          "scratch": "scratch/035-v06-sec18-start-practice-api-patched",
+          "side": "patched",
+          "status": "completed",
+          "stderr": "035-v06-sec18-start-practice-api-patched.stderr",
+          "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "stdout": "035-v06-sec18-start-practice-api-patched.stdout",
+          "stdout_sha256": "afb4a02d90e03ad1882a064c2ccf5aad085cad137b3d52868e69779d1c973d05"
+        }
+      }
+    },
+    {
+      "covers": [
+        "SEC-18"
+      ],
+      "id": "v07-sec18-practice-rpc-db",
+      "kind": "variant",
+      "rationale": "Distinct manifestation of the same root cause (other entry point or layer); must fail on base and pass on patched.",
+      "runs": {
+        "base": {
+          "argv": [
+            "node",
+            "{plan_dir}/checks/run_group.mjs",
+            "tests/db/remediation.test.js",
+            "SEC-18"
+          ],
+          "argv0_sha256": "561c10bc8802df97ae95a19be97def3e3abfca249b755c34b93244622d06d4d2",
+          "argv_files": [
+            {
+              "archive_reason": "outside the isolated plan and checkout roots",
+              "argument": "node",
+              "artifact": null,
+              "index": 0,
+              "sha256": "561c10bc8802df97ae95a19be97def3e3abfca249b755c34b93244622d06d4d2"
+            },
+            {
+              "archive_reason": null,
+              "argument": "{plan_dir}/checks/run_group.mjs",
+              "artifact": "helpers/e9fd531bb581fbad571d2ab1643ca9e5c027e8ea8022d13f630575e17748c7f4",
+              "index": 1,
+              "sha256": "e9fd531bb581fbad571d2ab1643ca9e5c027e8ea8022d13f630575e17748c7f4"
+            },
+            {
+              "archive_reason": null,
+              "argument": "tests/db/remediation.test.js",
+              "artifact": "helpers/5e3a83beab786662cd64f3aaa2e0df416a466f931befd5b552090bae78ca0723",
+              "index": 2,
+              "sha256": "5e3a83beab786662cd64f3aaa2e0df416a466f931befd5b552090bae78ca0723"
+            }
+          ],
+          "cwd": ".",
+          "error": null,
+          "exit_code": 1,
+          "expected": "nonzero",
+          "marker": true,
+          "matched": true,
+          "scratch": "scratch/036-v07-sec18-practice-rpc-db-base",
+          "side": "base",
+          "status": "completed",
+          "stderr": "036-v07-sec18-practice-rpc-db-base.stderr",
+          "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "stdout": "036-v07-sec18-practice-rpc-db-base.stdout",
+          "stdout_sha256": "af3816ef4ef13d1638bf67170170038d715bd93e00a0da61ebaee5200b4c4459"
+        },
+        "patched": {
+          "argv": [
+            "node",
+            "{plan_dir}/checks/run_group.mjs",
+            "tests/db/remediation.test.js",
+            "SEC-18"
+          ],
+          "argv0_sha256": "561c10bc8802df97ae95a19be97def3e3abfca249b755c34b93244622d06d4d2",
+          "argv_files": [
+            {
+              "archive_reason": "outside the isolated plan and checkout roots",
+              "argument": "node",
+              "artifact": null,
+              "index": 0,
+              "sha256": "561c10bc8802df97ae95a19be97def3e3abfca249b755c34b93244622d06d4d2"
+            },
+            {
+              "archive_reason": null,
+              "argument": "{plan_dir}/checks/run_group.mjs",
+              "artifact": "helpers/e9fd531bb581fbad571d2ab1643ca9e5c027e8ea8022d13f630575e17748c7f4",
+              "index": 1,
+              "sha256": "e9fd531bb581fbad571d2ab1643ca9e5c027e8ea8022d13f630575e17748c7f4"
+            },
+            {
+              "archive_reason": null,
+              "argument": "tests/db/remediation.test.js",
+              "artifact": "helpers/5e3a83beab786662cd64f3aaa2e0df416a466f931befd5b552090bae78ca0723",
+              "index": 2,
+              "sha256": "5e3a83beab786662cd64f3aaa2e0df416a466f931befd5b552090bae78ca0723"
+            }
+          ],
+          "cwd": ".",
+          "error": null,
+          "exit_code": 0,
+          "expected": "zero",
+          "marker": true,
+          "matched": true,
+          "scratch": "scratch/037-v07-sec18-practice-rpc-db-patched",
+          "side": "patched",
+          "status": "completed",
+          "stderr": "037-v07-sec18-practice-rpc-db-patched.stderr",
+          "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "stdout": "037-v07-sec18-practice-rpc-db-patched.stdout",
+          "stdout_sha256": "a97fbaf5a630d83f35dfa38b5f0e32dfe023e686c1453174e700c86f083c1163"
+        }
+      }
+    }
+  ],
+  "cleanup_errors": [],
+  "coverage": {
+    "behavior": 1,
+    "control": 1,
+    "exploit": 7,
+    "regression": 1,
+    "security": 1,
+    "suite": 1,
+    "variant": 7
+  },
+  "finding": {
+    "id": "SEC-REMEDIATION",
+    "summary": "Answer-key disclosure (SEC-01/01b), missing admin/suspension checks (SEC-02/07), per-session free AI quota (SEC-03), Telegram id squatting (SEC-04), attempt-cap race (SEC-13), missing input validation (SEC-18)"
+  },
+  "inputs": {
+    "base_commit": "5f45f453368004dec43b44bcd85b0bce754e2261",
+    "changed_files": [
+      "docs/redesign/prod-backup/gen_rollback_008.mjs",
+      "docs/redesign/prod-backup/rollback_008.sql",
+      "lib/entitlements.js",
+      "lib/ipBlacklist.js",
+      "package-lock.json",
+      "package.json",
+      "server.js",
+      "supabase/migrations/008_exam_integrity_remediation.sql",
+      "tests/api/config.test.js",
+      "tests/api/fakeSupabase.js",
+      "tests/api/remediation.test.js",
+      "tests/api/server.test.js",
+      "tests/db/pg.js",
+      "tests/db/remediation.test.js",
+      "tests/db/rollback008.test.js",
+      "tests/unit/csp-config.test.js",
+      "tests/unit/ip-blacklist.test.js",
+      "tests/unit/katex-version.test.js",
+      "vercel.json"
+    ],
+    "evidence_level": "runtime",
+    "forwarded_env": {},
+    "patch_sha256": "850a85e92a52fbe2bb130173966153fc51b8cef31b23305e9933005b32c799cf",
+    "patched_commit": "2be20f082a99b2075b917fe241421d8224ccc558",
+    "plan_sha256": "0027cc074e761bbb0b4a25f3fd3f496f21d9ed7a6d97eb13d50f53a384082f06",
+    "submodules": {}
+  },
+  "schema_version": "2.0"
+}

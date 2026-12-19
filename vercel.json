@@ -24,6 +24,10 @@
           "value": "default-src 'self'; script-src 'self' 'unsafe-inline' https://challenges.cloudflare.com https://telegram.org; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' data: https://fonts.gstatic.com; img-src 'self' data: blob: https://*.supabase.co; connect-src 'self' https://*.supabase.co wss://*.supabase.co https://challenges.cloudflare.com https://oauth.telegram.org; frame-src 'self' https://challenges.cloudflare.com https://oauth.telegram.org; object-src 'none'; base-uri 'self'; frame-ancestors 'self'"
         },
         {
+          "key": "Content-Security-Policy-Report-Only",
+          "value": "default-src 'self'; script-src 'self' https://challenges.cloudflare.com https://telegram.org; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' data: https://fonts.gstatic.com; img-src 'self' data: blob: https://*.supabase.co; connect-src 'self' https://*.supabase.co wss://*.supabase.co https://challenges.cloudflare.com https://oauth.telegram.org; frame-src 'self' https://challenges.cloudflare.com https://oauth.telegram.org; object-src 'none'; base-uri 'self'; frame-ancestors 'self'"
+        },
+        {
           "key": "X-Frame-Options",
           "value": "DENY"
         },

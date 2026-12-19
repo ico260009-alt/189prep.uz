@@ -10,12 +10,12 @@ import { createClient } from '@supabase/supabase-js';
 import { asyncHandler } from './lib/asyncHandler.js';
 import { cacheGet, cacheSet } from './lib/cache.js';
 import { createRateLimitStore } from './lib/rateLimitStore.js';
-import { rejectIfNotUuid } from './lib/validate.js';
+import { rejectIfNotUuid, isUuid } from './lib/validate.js';
 import { extractGeminiText, extractGroqText } from './lib/aiResponse.js';
 import { ipBlacklistMiddleware } from './lib/ipBlacklist.js';
-import { loadProfileEntitlement, requirePaidSubscription } from './lib/entitlements.js';
+import { loadProfileEntitlement, requirePaidSubscription, requireActiveAccount, requireAdmin } from './lib/entitlements.js';
 import { verifyTelegramPayload } from './lib/telegramAuth.js';
-import { gradeSubmission } from './lib/scoring.js';
+import { registerExamApi } from './lib/examApi.js';
 import { verifyTurnstile, isValidCaptchaTokenShape } from './lib/turnstile.js';
 import { validateRegistration, normalizeEmail, pickRedirectOrigin } from './shared/authValidation.js';
 
@@ -40,7 +40,20 @@ const supabase = createClient(supabaseUrl, supabaseKey);
 const supabaseAdmin = process.env.SUPABASE_SECRET_KEY ? createClient(
   supabaseUrl,
   process.env.SUPABASE_SECRET_KEY // SECURE: Uses Secret Key for backend admin tasks
-) : supabase; // Fallback to normal client if no secret key (will fail admin tasks but won't crash boot)
+) : supabase; // Local development only: see SERVICE_KEY_MISSING below.
+
+// Without the service key every "admin" query above silently runs with the publishable
+// key: RLS denials come back as empty results, so the IP blacklist and login logging fail
+// open (audit SEC-15). In a deployed environment that is a misconfiguration, and the API
+// refuses to serve (503) instead of running degraded. Local development keeps working.
+const IS_DEPLOYED = process.env.NODE_ENV === 'production' || !!process.env.VERCEL;
+const SERVICE_KEY_MISSING = IS_DEPLOYED && !process.env.SUPABASE_SECRET_KEY;
+if (SERVICE_KEY_MISSING) {
+  console.error('SUPABASE_SECRET_KEY is not set: the API will answer 503 until it is configured.');
+}
+if (IS_DEPLOYED && !process.env.REDIS_URL) {
+  console.warn('REDIS_URL is not set: rate limits are counted per server instance (audit SEC-10).');
+}
 
 const getUserSupabase = (req) => {
   return createClient(supabaseUrl, supabaseKey, {
@@ -97,7 +110,11 @@ const isLocalDevOrigin = (origin) => process.env.NODE_ENV !== 'production' && !p
 app.use(cors({
   origin: function (origin, callback) {
     if (!origin) return callback(null, true);
-    if (process.env.NODE_ENV !== 'production') return callback(null, true);
+    // Outside production, local dev servers are allowed in addition to the site's own
+    // origins - never an arbitrary origin (audit SEC-21).
+    if (isLocalDevOrigin(origin)) {
+      return callback(null, true);
+    }
     // Don't throw an error, just return false to let the browser block it
     callback(null, isAllowedOrigin(origin));
   },
@@ -107,6 +124,13 @@ app.use(cors({
 // Enforces the blacklist the admin Security panel manages (previously display-only - see
 // lib/ipBlacklist.js). Applied globally, before any route or body parsing.
 app.use(ipBlacklistMiddleware(supabaseAdmin));
+
+app.use((req, res, next) => {
+  if (SERVICE_KEY_MISSING && req.path !== '/api/health') {
+    return res.status(503).json({ error: 'Service temporarily unavailable' });
+  }
+  next();
+});
 
 // Default body limit for most endpoints (answers, session IDs, chat messages, etc.)
 // Prevents large payload DoS on the vast majority of routes.
@@ -120,10 +144,10 @@ const defaultJsonParser = express.json({ limit: '100kb' });
 const largeBodyJsonParser = express.json({ limit: '20mb' });
 const LARGE_BODY_PATHS = new Set(['/parse-pdf', '/api/detect-boxes', '/api/parse-cropped']);
 
+// The large-body routes are admin-only: their body is parsed inside the route, after
+// authMiddleware and requireAdmin, so nobody else can make the server buffer 20 MB.
 app.use((req, res, next) => {
-  if (LARGE_BODY_PATHS.has(req.path)) {
-    return largeBodyJsonParser(req, res, next);
-  }
+  if (LARGE_BODY_PATHS.has(req.path)) return next();
   return defaultJsonParser(req, res, next);
 });
 
@@ -132,6 +156,7 @@ app.use((req, res, next) => {
 const LONG_RUNNING_PATHS = new Set([
   '/parse-pdf', '/api/detect-boxes', '/api/parse-cropped', '/api/submit-exam',
   '/api/grade-answer', '/api/grade-essay', '/api/analyze-progress', '/api/ai-tutor',
+  '/api/start-exam', '/api/get-exam-questions', '/api/exam/finalize-expired',
 ]);
 app.use((req, res, next) => {
   const ms = LONG_RUNNING_PATHS.has(req.path) ? 60000 : 10000;
@@ -167,11 +192,31 @@ const strictLimiter = rateLimit({
   message: { error: 'Strict rate limit exceeded. Slow down.' }
 });
 
+// Exam autosave: one request per answered question at most every ~800 ms while typing,
+// batched, so 120 per minute per user leaves headroom without allowing floods.
+const saveLimiter = rateLimit({
+  windowMs: 60 * 1000,
+  max: 120,
+  keyGenerator,
+  store: rateLimitStore('examsave'),
+  message: { error: 'Too many requests, please try again later.' }
+});
+
 const aiLimiter = rateLimit({
   windowMs: 15 * 60 * 1000,
   max: 30,
   keyGenerator,
   store: rateLimitStore('ai'),
+  message: { error: 'Too many requests, please try again later.' }
+});
+
+// Client-side login logging (one call per sign-in): enough for real use, not for flooding
+// the admin login log (audit SEC-09).
+const authLogLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: 10,
+  keyGenerator,
+  store: rateLimitStore('auth-log'),
   message: { error: 'Too many requests, please try again later.' }
 });
 
@@ -237,16 +282,18 @@ app.get('/api/health', asyncHandler(async (req, res) => {
   try {
     const { error } = await supabase.from('mock_tests').select('id', { head: true, count: 'exact' }).limit(1);
     dbOk = !error;
-    if (error) dbError = error.message;
+    if (error) dbError = error.code || 'query_failed';
   } catch (e) {
-    dbError = e.message;
+    dbError = e?.name || 'unreachable';
   }
+  // The reason is logged, not returned: this endpoint is public (audit SEC-16).
+  if (!dbOk) console.error('Health check: database unavailable:', dbError);
 
-  const healthy = dbOk;
+  const healthy = dbOk && !SERVICE_KEY_MISSING;
   res.status(healthy ? 200 : 503).json({
     status: healthy ? 'ok' : 'degraded',
     db: dbOk ? 'ok' : 'error',
-    dbError: dbOk ? undefined : dbError,
+    config: SERVICE_KEY_MISSING ? 'error' : undefined,
     latencyMs: Date.now() - startedAt,
     timestamp: new Date().toISOString(),
   });
@@ -332,8 +379,16 @@ app.post('/api/auth/telegram', apiLimiter, async (req, res) => {
       return res.status(500).json({ error: 'Server configuration error' });
     }
 
-    const email = `tg_${id}@t.me`;
-    const password = crypto.createHmac('sha256', process.env.SUPABASE_SECRET_KEY).update(String(id)).digest('hex');
+    // Telegram ids are positive integers. Only the canonical decimal form names an account,
+    // so '0123' and '123' can never be two spellings of one identity (audit SEC-04).
+    const tgId = String(id);
+    if (!/^[1-9][0-9]{0,14}$/.test(tgId)) {
+      await logLoginAttempt(req, { userId: null, success: false, reason: 'invalid_payload' });
+      return res.status(400).json({ error: 'Invalid Telegram payload' });
+    }
+
+    const email = `tg_${tgId}@t.me`;
+    const password = crypto.createHmac('sha256', process.env.SUPABASE_SECRET_KEY).update(tgId).digest('hex');
 
     // A throwaway client per login: signing in on the shared module-level client would
     // store this user's session in it, and every later server-side query made through that
@@ -354,15 +409,26 @@ app.post('/api/auth/telegram', apiLimiter, async (req, res) => {
         email_confirm: true,
         // app_metadata can only be written with the secret key, so it (unlike user_metadata,
         // which the user can edit) is a trustworthy record that this account is Telegram's.
-        app_metadata: { telegram_id: Number(id) },
+        app_metadata: { telegram_id: Number(tgId) },
         user_metadata: {
           full_name: `${first_name || ''} ${last_name || ''}`.trim() || username || 'Telegram User',
           avatar_url: photo_url || '',
-          telegram_id: id,
+          telegram_id: tgId,
           telegram_username: username
         }
       });
       let { data: newUser, error: createError } = await createTelegramUser();
+
+      // Two first logins of the same Telegram user at once: the other request created the
+      // account a moment ago, so its sign-in now succeeds. Only then is the address
+      // treated as possibly squatted.
+      if (createError && isAlreadyRegisteredError(createError)) {
+        const again = await loginClient.auth.signInWithPassword({ email, password });
+        if (!again.error && again.data?.session) {
+          await logLoginAttempt(req, { userId: again.data.user.id, success: true, reason: null });
+          return res.json({ session: again.data.session, user: again.data.user });
+        }
+      }
 
       // The address exists but its password didn't match. tg_<id>@t.me is only ever minted
       // here, for a signature-verified Telegram id, so an *unconfirmed* account holding it
@@ -482,7 +548,7 @@ app.post('/api/auth/register', registerIpLimiter, registerEmailLimiter, async (r
 });
 
 // Endpoint to log client-side logins (e.g. Google OAuth or email/password) so their IP/Device is tracked
-app.post('/api/auth/log', authMiddleware, async (req, res) => {
+app.post('/api/auth/log', authMiddleware, authLogLimiter, async (req, res) => {
   try {
     await logLoginAttempt(req, { userId: req.user.id, success: true, reason: 'client_auth' });
     res.json({ success: true });
@@ -491,10 +557,10 @@ app.post('/api/auth/log', authMiddleware, async (req, res) => {
   }
 });
 
-app.post('/parse-pdf', authMiddleware, aiLimiter, async (req, res) => {
+app.post('/parse-pdf', authMiddleware, requireAdmin(supabaseAdmin), aiLimiter, largeBodyJsonParser, async (req, res) => {
   try {
-    const { pdfBase64 } = req.body;
-    if (!pdfBase64) {
+    const { pdfBase64 } = req.body || {};
+    if (!pdfBase64 || typeof pdfBase64 !== 'string') {
       return res.status(400).json({ error: 'No PDF provided' });
     }
 
@@ -543,11 +609,13 @@ Rules:
     while (retries > 0) {
       try {
         response = await fetch(
-          `https://generativelanguage.googleapis.com/v1beta/models/gemini-flash-latest:generateContent?key=${GEMINI_API_KEY}`,
+          `https://generativelanguage.googleapis.com/v1beta/models/gemini-flash-latest:generateContent`,
           {
             method: 'POST',
             headers: {
               'Content-Type': 'application/json',
+              // In a header, not the URL: URLs end up in proxy and error logs (audit SEC-17).
+              'x-goog-api-key': GEMINI_API_KEY,
             },
             body: JSON.stringify({
               contents: [
@@ -605,7 +673,8 @@ Rules:
     try {
       parsedQuestions = JSON.parse(extractedText);
     } catch (parseError) {
-      console.error("Failed to parse Gemini output. Raw text:", extractedText);
+      // Length only: the raw model output is not written to the logs (audit SEC-17).
+      console.error('Failed to parse Gemini output (length %d)', extractedText.length);
       throw new Error("AI gegerated invalid JSON format. Please try again.");
     }
 
@@ -617,10 +686,10 @@ Rules:
   }
 });
 
-app.post('/api/detect-boxes', authMiddleware, aiLimiter, async (req, res) => {
+app.post('/api/detect-boxes', authMiddleware, requireAdmin(supabaseAdmin), aiLimiter, largeBodyJsonParser, async (req, res) => {
   try {
-    const { pageBase64 } = req.body;
-    if (!pageBase64) {
+    const { pageBase64 } = req.body || {};
+    if (!pageBase64 || typeof pageBase64 !== 'string') {
       return res.status(400).json({ error: 'No page image provided' });
     }
 
@@ -705,7 +774,7 @@ If no questions are found, return an empty array [].`;
     try {
       boxes = JSON.parse(text);
     } catch (err) {
-      console.error("Failed to parse boxes:", text);
+      console.error('Failed to parse boxes (length %d)', text.length);
       boxes = [];
     }
 
@@ -716,10 +785,10 @@ If no questions are found, return an empty array [].`;
   }
 });
 
-app.post('/api/parse-cropped', authMiddleware, aiLimiter, async (req, res) => {
+app.post('/api/parse-cropped', authMiddleware, requireAdmin(supabaseAdmin), aiLimiter, largeBodyJsonParser, async (req, res) => {
   try {
-    const { imageBase64 } = req.body;
-    if (!imageBase64) {
+    const { imageBase64 } = req.body || {};
+    if (!imageBase64 || typeof imageBase64 !== 'string') {
       return res.status(400).json({ error: 'No image provided' });
     }
 
@@ -816,7 +885,7 @@ Do not wrap in \`\`\`json.`;
     try {
       parsedQuestion = JSON.parse(text);
     } catch (err) {
-      console.error("Failed to parse single question:", text);
+      console.error('Failed to parse single question (length %d)', text.length);
       throw new Error("AI generated invalid JSON");
     }
 
@@ -868,7 +937,18 @@ app.post('/api/start-exam', authMiddleware, apiLimiter, async (req, res) => {
       return res.status(403).json({ error: 'Premium subscription required' });
     }
 
-    // 3. Create (or resume) the session atomically. Runs AS THE USER so auth.uid() is the
+    // 3. Before a new session replaces older ones: grade the user's sessions whose time
+    // ran out (from their autosaved answers) so they are not lost as "abandoned", and
+    // fold a running pause of this test's session into its deadline so it is resumed
+    // rather than replaced.
+    await examApi.finalizeExpiredFor(req.user.id);
+    const { data: pausedRows } = await supabaseAdmin.from('test_sessions').select('id')
+      .eq('user_id', req.user.id).eq('test_id', testId).eq('status', 'in_progress').not('paused_at', 'is', null);
+    for (const row of pausedRows || []) {
+      await supabaseAdmin.rpc('resume_exam_session', { p_session_id: row.id, p_user_id: req.user.id });
+    }
+
+    // 4. Create (or resume) the session atomically. Runs AS THE USER so auth.uid() is the
     // caller; the RPC also checks the availability window for new sessions.
     const userClient = getUserSupabase(req);
     const { data: sessionId, error: rpcError } = await userClient.rpc('create_exam_session', { p_test_id: testId });
@@ -883,14 +963,20 @@ app.post('/api/start-exam', authMiddleware, apiLimiter, async (req, res) => {
       return res.status(500).json({ error: 'Failed to start exam session' });
     }
 
-    res.json({ success: true, sessionId });
+    let state = null;
+    try {
+      const { data: row } = await supabaseAdmin.from('test_sessions').select('*').eq('id', sessionId).single();
+      if (row) state = await examApi.loadState(row, req.user.id);
+    } catch { /* state is optional here; get-exam-questions returns it too */ }
+
+    res.json({ success: true, sessionId, state });
   } catch (err) {
     console.error(err);
     res.status(500).json({ error: 'Internal Server Error' });
   }
 });
 
-app.post('/api/get-exam-questions', authMiddleware, apiLimiter, async (req, res) => {
+app.post('/api/get-exam-questions', authMiddleware, apiLimiter, requireActiveAccount(supabaseAdmin), async (req, res) => {
   try {
     const { sessionId } = req.body;
     if (!sessionId) return res.status(400).json({ error: 'sessionId is required' });
@@ -899,7 +985,7 @@ app.post('/api/get-exam-questions', authMiddleware, apiLimiter, async (req, res)
     // Verify session
     const { data: session, error: sessionError } = await supabaseAdmin
       .from('test_sessions')
-      .select('test_id, user_id, status, expires_at, session_type')
+      .select('*')
       .eq('id', sessionId)
       .single();
 
@@ -911,7 +997,21 @@ app.post('/api/get-exam-questions', authMiddleware, apiLimiter, async (req, res)
       return res.status(403).json({ error: 'Unauthorized session access' });
     }
 
-    if (session.status !== 'in_progress' || session.session_type !== 'exam' || new Date(session.expires_at) <= new Date()) {
+    if (session.status === 'completed') {
+      return res.status(409).json({ error: 'Exam is already finished', code: 'completed', sessionId });
+    }
+    if (session.status !== 'in_progress' || session.session_type !== 'exam') {
+      return res.status(400).json({ error: 'Invalid or expired exam session' });
+    }
+
+    // The deadline is the server's (it moves with pauses). A session whose time is over is
+    // graded from its autosaved answers, and the client is sent to its results.
+    const state = await examApi.loadState(session, req.user.id);
+    if (state.expired) {
+      if (!state.legacy) {
+        const done = await examApi.finalizeSession(session, req.user.id, { reason: 'timeout' });
+        if (done.ok) return res.status(409).json({ error: 'Exam time is over', code: 'completed', sessionId });
+      }
       return res.status(400).json({ error: 'Invalid or expired exam session' });
     }
 
@@ -926,17 +1026,13 @@ app.post('/api/get-exam-questions', authMiddleware, apiLimiter, async (req, res)
       return res.status(500).json({ error: 'Failed to fetch questions' });
     }
 
-    res.json({ questions });
+    const saved = await examApi.loadSavedAnswers(sessionId);
+    res.json({ questions, state, saved: examApi.savedForClient(saved) });
   } catch (err) {
     console.error('get-exam-questions error:', err);
     res.status(500).json({ error: 'Internal Server Error' });
   }
 });
-
-// Seconds after expires_at during which a submission is still accepted, so the client's
-// timer auto-submit (which fires at 00:00 and then needs a network round trip) isn't
-// rejected. Mirrored by finalize_exam_submission() (migration 004).
-const SUBMIT_GRACE_SECONDS = 60;
 
 const GEMINI_MODEL_URL = 'https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent';
 
@@ -980,143 +1076,75 @@ async function geminiWrittenEquivalence(question, userAnswer) {
   }
 }
 
-app.post('/api/submit-exam', authMiddleware, apiLimiter, async (req, res) => {
+const ANSWER_FIELDS = ['correct_option_index', 'correct_answer_text', 'explanation_uz', 'explanation_ru', 'correct'];
+
+// Removes the answer fields of questions whose test is sealed for this user
+// (public.answer_key_locked_tests, migration 008). Fails closed: if the check cannot run,
+// every key is withheld.
+async function withholdSealedKeys(userId, gradedQuestions) {
+  const testIds = [...new Set(gradedQuestions.map((q) => q.test_id).filter(Boolean))];
+  if (testIds.length === 0) return gradedQuestions;
+  let sealed;
   try {
-    const { sessionId, answers } = req.body;
-    const userId = req.user.id;
-
-    if (!sessionId || !answers || typeof answers !== 'object' || Array.isArray(answers)) {
-      return res.status(400).json({ error: 'sessionId and answers are required' });
-    }
-    if (rejectIfNotUuid(res, sessionId, 'sessionId')) return;
-
-    // 1. Load and validate the session (ownership, state, deadline + grace). The atomic
-    // finalize in step 4 re-checks all of this, so a concurrent double submit can't
-    // complete twice.
-    const { data: session, error: sessionError } = await supabaseAdmin
-      .from('test_sessions')
-      .select('id, test_id, user_id, status, session_type, expires_at')
-      .eq('id', sessionId)
-      .single();
-
-    const deadlinePassed = session?.expires_at
-      && new Date(session.expires_at).getTime() + SUBMIT_GRACE_SECONDS * 1000 <= Date.now();
-    if (sessionError || !session || session.user_id !== userId || session.status !== 'in_progress' || deadlinePassed) {
-      return res.status(400).json({ error: 'Invalid, expired, or already submitted session' });
-    }
-
-    const testId = session.test_id;
-
-    // 2. Fetch test info and questions (with answer keys) via the service role
-    let examSystem = null;   // practice/custom sessions use each question's own points
-    let questions = [];
-
-    if (session.session_type === 'exam') {
-      const [{ data: tInfo }, { data: qData }] = await Promise.all([
-        supabaseAdmin.from('mock_tests').select('exam_system').eq('id', testId).single(),
-        supabaseAdmin.from('questions').select('*').eq('test_id', testId).order('order_num', { ascending: true }),
-      ]);
-      examSystem = tInfo?.exam_system || 'dtm';
-      questions = qData || [];
-    } else {
-      // Practice session submitted as an exam (Custom Test flow)
-      const { data: sqData } = await supabaseAdmin.from('session_questions')
-        .select('questions(*)')
-        .eq('session_id', sessionId);
-      questions = sqData ? sqData.map(sq => sq.questions).filter(Boolean) : [];
-    }
-
-    if (questions.length === 0) return res.status(500).json({ error: 'Failed to grade questions: No questions found' });
-
-    // 3. Grade on the server against the stored answer keys. A-Level written answers that
-    // don't match exactly are checked for mathematical equivalence (previously this was
-    // done in the browser with answer keys the browser never receives, so A-Level always
-    // scored 0 - audit E1).
-    const result = await gradeSubmission({
-      questions,
-      answers,
-      examSystem,
-      writtenGrader: examSystem === 'alevel' ? geminiWrittenEquivalence : null,
-    });
-    if (!result.scoreIsFinite) {
-      console.error(`submit-exam: non-finite score for session ${sessionId} - scored as 0. Check question points.`);
-    }
-
-    // 4. Persist atomically: complete session + score + attempts in one transaction.
-    const { error: finalizeError } = await supabaseAdmin.rpc('finalize_exam_submission', {
-      p_session_id: sessionId,
-      p_user_id: userId,
-      p_score: result.score,
-      p_attempts: result.attempts,
-      p_grace_seconds: SUBMIT_GRACE_SECONDS,
-    });
-
-    if (finalizeError) {
-      const msg = finalizeError.message || '';
-      if (msg.includes('already submitted') || msg.includes('expired')) {
-        return res.status(400).json({ error: 'Invalid, expired, or already submitted session' });
-      }
-      const functionMissing = finalizeError.code === 'PGRST202' || /finalize_exam_submission/.test(msg);
-      if (!functionMissing) {
-        console.error('submit-exam: finalize failed:', finalizeError);
-        return res.status(500).json({ error: 'Failed to save exam results' });
-      }
-      // Migration 004 not applied yet: fall back to the previous sequential writes, but
-      // check every result so a failure is reported instead of silently lost.
-      console.warn('submit-exam: finalize_exam_submission() missing - apply supabase/migrations/004_exam_submission.sql');
-      let complete = supabaseAdmin
-        .from('test_sessions')
-        .update({ status: 'completed', completed_at: new Date().toISOString(), score: result.score })
-        .eq('id', sessionId)
-        .eq('user_id', userId)
-        .eq('status', 'in_progress');
-      if (session.expires_at) {
-        complete = complete.gt('expires_at', new Date(Date.now() - SUBMIT_GRACE_SECONDS * 1000).toISOString());
-      }
-      const { data: done, error: completeError } = await complete.select('id').single();
-      if (completeError || !done) {
-        return res.status(400).json({ error: 'Invalid, expired, or already submitted session' });
-      }
-      const { error: insertError } = await supabaseAdmin.from('attempts')
-        .insert(result.attempts.map(a => ({ ...a, user_id: userId, test_id: a.test_id ?? testId })));
-      if (insertError) {
-        console.error('submit-exam: attempts insert failed after session completion:', insertError);
-        return res.status(500).json({ error: 'Failed to save exam results' });
-      }
-    }
-
-    res.json({
-      success: true,
-      score: result.score,
-      maxScore: result.maxScore,
-      correctCount: result.correctCount,
-      gradedQuestions: result.gradedQuestions,
-    });
-  } catch (error) {
-    console.error('Submit Exam Error:', error);
-    res.status(500).json({ error: 'Internal Server Error' });
+    const { data, error } = await supabaseAdmin.rpc('answer_key_locked_tests', { p_user_id: userId, p_test_ids: testIds });
+    if (error) throw new Error(error.code || 'rpc_failed');
+    sealed = new Set((data || []).map((row) => (typeof row === 'string' ? row : row?.answer_key_locked_tests)).filter(Boolean));
+  } catch (err) {
+    console.error('Answer-key seal check failed; withholding all keys:', err.message);
+    sealed = new Set(testIds);
   }
+  return gradedQuestions.map((q) => {
+    if (!q.test_id || !sealed.has(q.test_id)) return q;
+    const copy = { ...q, answer_locked: true };
+    for (const f of ANSWER_FIELDS) delete copy[f];
+    return copy;
+  });
+}
+
+// /api/submit-exam and the /api/exam/* endpoints live in lib/examApi.js.
+const examApi = registerExamApi(app, {
+  supabaseAdmin, authMiddleware, apiLimiter, saveLimiter, requireActiveAccount, cacheGet, cacheSet,
+  writtenGraderFor: (examSystem) => (examSystem === 'alevel' ? geminiWrittenEquivalence : null),
+  withholdSealedKeys,
 });
 
-app.post('/api/start-practice', authMiddleware, apiLimiter, async (req, res) => {
+const PRACTICE_DIFFICULTIES = new Set(['easy', 'medium', 'hard']);
+
+app.post('/api/start-practice', authMiddleware, apiLimiter, requireActiveAccount(supabaseAdmin), async (req, res) => {
   try {
-    const { questionIds, subject, difficulty, count } = req.body; 
-    const userId = req.user.id;
+    const { questionIds, subject, difficulty, count } = req.body || {};
 
     if (subject && count) {
-      // 1. RANDOM GENERATION MODE
+      // 1. RANDOM GENERATION MODE. Validated here (audit SEC-18); the database keeps its own
+      // cap of 200 questions as well.
+      if (typeof subject !== 'string' || subject.trim() === '' || subject.length > 100) {
+        return res.status(400).json({ error: 'Invalid subject' });
+      }
+      const n = typeof count === 'string' && /^\d{1,3}$/.test(count) ? Number(count) : count;
+      if (!Number.isInteger(n) || n < 1 || n > 200) {
+        return res.status(400).json({ error: 'count must be an integer from 1 to 200' });
+      }
+      let diffArray = null;
+      if (difficulty !== undefined && difficulty !== null) {
+        if (!Array.isArray(difficulty) || difficulty.length > 3 || !difficulty.every((d) => PRACTICE_DIFFICULTIES.has(d))) {
+          return res.status(400).json({ error: 'Invalid difficulty' });
+        }
+        diffArray = difficulty.length > 0 ? difficulty : null;
+      }
+
       const userClient = getUserSupabase(req);
-      
-      const diffArray = Array.isArray(difficulty) && difficulty.length > 0 ? difficulty : null;
-      
-      const { data: sessionId, error: rpcError } = await userClient.rpc('generate_random_practice_session', { 
-        p_subject: subject, 
-        p_difficulties: diffArray, 
-        p_limit: count 
+      const { data: sessionId, error: rpcError } = await userClient.rpc('generate_random_practice_session', {
+        p_subject: subject.trim(),
+        p_difficulties: diffArray,
+        p_limit: n
       });
 
       if (rpcError || !sessionId) {
-        console.error('Session generation failed:', rpcError);
+        const msg = rpcError?.message || '';
+        if (msg.includes('No matching questions')) return res.status(404).json({ error: 'No matching questions found' });
+        if (msg.includes('suspended')) return res.status(403).json({ error: 'Account suspended or profile not found', code: 'account_unavailable' });
+        if (msg.includes('Invalid question count')) return res.status(400).json({ error: 'count must be an integer from 1 to 200' });
+        console.error('Session generation failed:', rpcError?.code || 'unknown');
         return res.status(500).json({ error: 'Amaliyot yaratishda xatolik yuz berdi' });
       }
 
@@ -1130,6 +1158,9 @@ app.post('/api/start-practice', authMiddleware, apiLimiter, async (req, res) => 
 
     if (questionIds.length > 200) {
       return res.status(400).json({ error: 'Too many questions (max 200)' });
+    }
+    if (!questionIds.every(isUuid)) {
+      return res.status(400).json({ error: 'questionIds must be UUIDs' });
     }
 
     // Validate questionIds (No need to check mock test status, users can practice any valid question they have bookmarked or attempted)
@@ -1150,7 +1181,10 @@ app.post('/api/start-practice', authMiddleware, apiLimiter, async (req, res) => 
     const { data: sessionId, error: rpcError } = await userClient.rpc('create_practice_session', { p_question_ids: finalQids });
 
     if (rpcError || !sessionId) {
-      console.error('Session creation failed:', rpcError);
+      const msg = rpcError?.message || '';
+      if (msg.includes('No accessible questions')) return res.status(404).json({ error: 'No accessible questions in this selection' });
+      if (msg.includes('suspended')) return res.status(403).json({ error: 'Account suspended or profile not found', code: 'account_unavailable' });
+      console.error('Session creation failed:', rpcError?.code || 'unknown');
       return res.status(500).json({ error: 'Failed to assign practice questions' });
     }
 
@@ -1161,13 +1195,22 @@ app.post('/api/start-practice', authMiddleware, apiLimiter, async (req, res) => 
   }
 });
 
-app.post('/api/check-answer', authMiddleware, strictLimiter, async (req, res) => {
+app.post('/api/check-answer', authMiddleware, strictLimiter, requireActiveAccount(supabaseAdmin), async (req, res) => {
   try {
-    const { sessionId, questionId, userAnswer } = req.body;
-    const userId = req.user.id;
+    const { sessionId, questionId, userAnswer } = req.body || {};
 
-    if (!sessionId || !questionId || userAnswer === undefined) {
+    // Validated at the boundary (audit SEC-18): malformed ids and missing/empty/oversized
+    // answers are a 400, never a 500.
+    if (!sessionId || !questionId || userAnswer === undefined || userAnswer === null) {
       return res.status(400).json({ error: 'sessionId, questionId, and userAnswer required' });
+    }
+    if (rejectIfNotUuid(res, sessionId, 'sessionId')) return;
+    if (rejectIfNotUuid(res, questionId, 'questionId')) return;
+    const answer = typeof userAnswer === 'number' && Number.isInteger(userAnswer) && userAnswer >= 0
+      ? String(userAnswer)
+      : typeof userAnswer === 'string' ? userAnswer.trim() : null;
+    if (answer === null || answer === '' || answer.length > 2000) {
+      return res.status(400).json({ error: 'userAnswer must be a non-empty string (max 2000 characters) or an option index' });
     }
 
     // 1. Atomically execute checking via secure RPC
@@ -1175,16 +1218,21 @@ app.post('/api/check-answer', authMiddleware, strictLimiter, async (req, res) =>
     const { data: result, error: rpcError } = await userClient.rpc('check_practice_answer', {
       p_session_id: sessionId,
       p_question_id: questionId,
-      p_user_answer: userAnswer.toString()
+      p_user_answer: answer
     });
 
     if (rpcError) {
+      // Fixed client messages: the database text is never passed through.
       const msg = rpcError.message || '';
-      if (msg.includes('Invalid') || msg.includes('expired') || msg.includes('unauthorized')) return res.status(403).json({ error: msg });
-      if (msg.includes('Maximum attempts') || msg.includes('already answered')) return res.status(429).json({ error: msg });
-      if (msg.includes('not found')) return res.status(404).json({ error: msg });
-      
-      console.error('Check Answer RPC Error:', rpcError);
+      if (msg.includes('locked until its exam is over')) return res.status(403).json({ error: 'This question is locked until its exam is over', code: 'answer_locked' });
+      if (msg.includes('Account suspended')) return res.status(403).json({ error: 'Account suspended or profile not found', code: 'account_unavailable' });
+      if (msg.includes('Answer is required')) return res.status(400).json({ error: 'userAnswer must be a non-empty string (max 2000 characters) or an option index' });
+      if (msg.includes('Invalid') || msg.includes('expired') || msg.includes('unauthorized')) return res.status(403).json({ error: 'Invalid or expired practice session' });
+      if (msg.includes('Maximum attempts')) return res.status(429).json({ error: 'Maximum attempts reached for this question' });
+      if (msg.includes('already answered')) return res.status(429).json({ error: 'Question already answered' });
+      if (msg.includes('not found')) return res.status(404).json({ error: 'Question not found in this session' });
+
+      console.error('Check Answer RPC Error:', rpcError.code || 'unknown');
       return res.status(500).json({ error: 'Internal Server Error' });
     }
 
@@ -1202,7 +1250,7 @@ app.post('/api/check-answer', authMiddleware, strictLimiter, async (req, res) =>
 // request body, so any answer could be graded as correct (audit I2), and it was usable
 // mid-exam as an answer oracle. Exams are now graded in /api/submit-exam; this endpoint is
 // kept (no longer called by the app) with server-side keys only.
-app.post('/api/grade-answer', authMiddleware, aiLimiter, async (req, res) => {
+app.post('/api/grade-answer', authMiddleware, aiLimiter, requireActiveAccount(supabaseAdmin), async (req, res) => {
   try {
     const { sessionId, questionId, userAnswer } = req.body || {};
     if (!sessionId || !questionId || typeof userAnswer !== 'string' || !userAnswer.trim()) {
@@ -1243,9 +1291,12 @@ app.post('/api/grade-answer', authMiddleware, aiLimiter, async (req, res) => {
   }
 });
 
-// Paid feature, with one exception: an essay written inside an exam session can be graded
-// once per session for any user, so free mocks that contain an essay keep working.
-// Returns { ok, claimed, examSystem, topic } or { ok: false, status, error }.
+// Paid feature, with one exception: the essay of a mock (or of a custom test) can be graded
+// once for a user without a subscription, so free mocks that contain an essay keep working.
+// The free grading is counted per user and essay question in the database
+// (public.free_essay_gradings, migration 008): new sessions, retakes, other devices and
+// parallel requests do not create more (audit SEC-03).
+// Returns { ok, claim, examContext } or { ok: false, status, error, code }.
 async function authorizeEssayGrading(req, sessionId) {
   const ent = await loadProfileEntitlement(supabaseAdmin, req.user.id);
   if (!ent.profile || ent.suspended) return { ok: false, status: 403, error: 'Account suspended or profile not found' };
@@ -1277,41 +1328,51 @@ async function authorizeEssayGrading(req, sessionId) {
     const { data: test } = testIdForRubric
       ? await supabaseAdmin.from('mock_tests').select('exam_system').eq('id', testIdForRubric).single()
       : { data: null };
-    examContext = { session, examSystem: test?.exam_system || null, topic: essayQ.text };
+    examContext = { session, essayQuestionId: essayQ.id, examSystem: test?.exam_system || null, topic: essayQ.text };
   }
 
-  if (ent.active) return { ok: true, claimed: false, examContext };
+  if (ent.active) return { ok: true, claim: null, examContext };
 
   if (!examContext) return { ok: false, status: 403, error: 'Premium subscription required', code: 'subscription_required' };
 
-  // Claim the one free grading for this session atomically (in progress, or submitted
-  // within the last 15 minutes - the app grades the essay alongside submission).
-  const recentCutoff = new Date(Date.now() - 15 * 60 * 1000).toISOString();
-  const { data: claimed, error: claimError } = await supabaseAdmin
-    .from('test_sessions')
-    .update({ essay_graded_at: new Date().toISOString() })
-    .eq('id', sessionId)
-    .eq('user_id', req.user.id)
-    .is('essay_graded_at', null)
-    .or(`status.eq.in_progress,completed_at.gte.${recentCutoff}`)
-    .select('id')
-    .single();
-  if (claimError || !claimed) {
+  // The session must be in progress, or submitted within the last 15 minutes (the app
+  // grades the essay alongside submission).
+  const s = examContext.session;
+  const recent = s.status === 'in_progress'
+    || (s.status === 'completed' && s.completed_at && Date.parse(s.completed_at) >= Date.now() - 15 * 60 * 1000);
+  if (!recent) {
     return { ok: false, status: 403, error: 'Essay for this exam was already graded', code: 'essay_already_graded' };
   }
-  return { ok: true, claimed: true, examContext };
+
+  // Atomic claim in the database. Fails closed: if it cannot run, no free grading.
+  const { data: claimed, error: claimError } = await supabaseAdmin.rpc('claim_free_essay_grading', {
+    p_user_id: req.user.id,
+    p_question_id: examContext.essayQuestionId,
+    p_session_id: s.id,
+  });
+  if (claimError) {
+    console.error('Free essay grading claim failed:', claimError.code || 'unknown');
+    return { ok: false, status: 503, error: 'Essay grading is temporarily unavailable', code: 'grading_unavailable' };
+  }
+  if (claimed !== true) {
+    return { ok: false, status: 403, error: 'Essay for this exam was already graded', code: 'essay_already_graded' };
+  }
+  return { ok: true, claim: { userId: req.user.id, questionId: examContext.essayQuestionId }, examContext };
 }
 
-async function releaseEssayClaim(sessionId) {
+async function settleEssayClaim(claim, succeeded) {
+  if (!claim) return;
   try {
-    await supabaseAdmin.from('test_sessions').update({ essay_graded_at: null }).eq('id', sessionId);
+    const fn = succeeded ? 'complete_free_essay_grading' : 'release_free_essay_grading';
+    const { error } = await supabaseAdmin.rpc(fn, { p_user_id: claim.userId, p_question_id: claim.questionId });
+    if (error) throw new Error(error.code || 'rpc_failed');
   } catch (err) {
-    console.error('Failed to release essay grading claim:', err.message);
+    console.error('Failed to settle the free essay grading claim:', succeeded ? 'complete' : 'release', err.message);
   }
 }
 
 app.post('/api/grade-essay', authMiddleware, aiLimiter, async (req, res) => {
-  let claimedSessionId = null;
+  let claim = null;
   try {
     const { essay, lang, sessionId } = req.body || {};
     let { topic, essayType } = req.body || {};
@@ -1325,7 +1386,7 @@ app.post('/api/grade-essay', authMiddleware, aiLimiter, async (req, res) => {
     if (essay.length > 20000) {
       return res.status(400).json({ error: 'Essay too long (max 20,000 characters)' });
     }
-    if (topic && topic.length > 1000) {
+    if (topic !== undefined && topic !== null && (typeof topic !== 'string' || topic.length > 1000)) {
       return res.status(400).json({ error: 'Topic too long' });
     }
 
@@ -1336,7 +1397,7 @@ app.post('/api/grade-essay', authMiddleware, aiLimiter, async (req, res) => {
 
     const auth = await authorizeEssayGrading(req, sessionId);
     if (!auth.ok) return res.status(auth.status).json({ error: auth.error, code: auth.code });
-    if (auth.claimed) claimedSessionId = sessionId;
+    claim = auth.claim;
     if (auth.examContext) {
       // Inside an exam the rubric and topic come from the exam itself, not the client.
       essayType = auth.examContext.examSystem === 'ielts' ? 'ielts_task2' : 'onatili';
@@ -1423,13 +1484,15 @@ ${essay}
        }
     }
 
+    await settleEssayClaim(claim, true);
+    claim = null;
     res.json(jsonResponse);
 
   } catch (error) {
-    console.error("AI Essay Grading Error:", error);
+    console.error("AI Essay Grading Error:", error?.message || 'unknown');
     // Don't burn the user's one free grading on a provider failure.
-    if (claimedSessionId) await releaseEssayClaim(claimedSessionId);
-    res.status(500).json({ error: 'Internal server error during essay grading' });
+    await settleEssayClaim(claim, false);
+    if (!res.headersSent) res.status(500).json({ error: 'Internal server error during essay grading' });
   }
 });
 

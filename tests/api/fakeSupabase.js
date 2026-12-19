@@ -25,6 +25,7 @@ function compare(a, b) {
 function matchCondition(row, col, opExpr) {
   const dot = opExpr.indexOf('.');
   const op = opExpr.slice(0, dot);
+  if (op === 'not') return !matchCondition(row, col, opExpr.slice(dot + 1));
   const raw = decodeURIComponent(opExpr.slice(dot + 1));
   const v = row[col];
   switch (op) {
@@ -147,6 +148,9 @@ export function createFakeSupabase({ tables = {}, users = {}, rpc = {}, jwtToken
         }
       }
       if (url.pathname === '/auth/v1/admin/users' && req.method === 'POST') {
+        // Test hook: lets a test model another request that created the same user a moment
+        // earlier (a race between two first logins).
+        if (db.onAdminCreateUser) db.onAdminCreateUser(json);
         if (Object.values(db.users).some((u) => u.email === json.email)) return send(422, { error_code: 'email_exists', msg: 'A user with this email address has already been registered' });
         const user = { id: `tg-user-${Object.keys(db.users).length + 1}`, aud: 'authenticated', role: 'authenticated', email: json.email, user_metadata: json.user_metadata, app_metadata: json.app_metadata || {}, email_confirmed_at: json.email_confirm ? new Date().toISOString() : null };
         db.users[`token-${user.id}`] = user;
@@ -171,6 +175,8 @@ export function createFakeSupabase({ tables = {}, users = {}, rpc = {}, jwtToken
       const tableMatch = url.pathname.match(/^\/rest\/v1\/(\w+)$/);
       if (!tableMatch) return send(404, { message: 'not found' });
       const table = tableMatch[1];
+      // Test hook: make a table fail like an unreachable or broken database.
+      if (db.failTables?.has(table)) return send(500, { code: 'XX000', message: 'could not connect to server at 10.0.0.5:5432' });
       db.tables[table] ||= [];
       const rows = db.tables[table];
 
@@ -186,8 +192,18 @@ export function createFakeSupabase({ tables = {}, users = {}, rpc = {}, jwtToken
       const matches = (r) => filters.every((f) => f(r));
       const single = (req.headers.accept || '').includes('vnd.pgrst.object');
       const project = (r) => {
-        if (/questions\(\*\)/.test(select)) {
+        if (/questions\(/.test(select)) {
           return { ...r, questions: (db.tables.questions || []).find((q) => q.id === r.question_id) || null };
+        }
+        // Plain column lists are projected like PostgREST does, so a route that selects
+        // only safe columns is tested as such.
+        if (select !== '*' && !select.includes('(') && !select.includes('*')) {
+          const cols = select.split(',').map((c) => c.trim()).filter(Boolean);
+          return Object.fromEntries(cols.filter((c) => c in r).map((c) => [c, r[c]]));
+        }
+        // mock_tests(...) embed through test_id, as PostgREST resolves the foreign key.
+        if (/mock_tests\(/.test(select) && 'test_id' in r) {
+          return { ...r, mock_tests: (db.tables.mock_tests || []).find((t) => t.id === r.test_id) || null };
         }
         return { ...r };
       };

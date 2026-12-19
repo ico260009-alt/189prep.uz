@@ -1,6 +1,6 @@
 import { createRequire } from 'node:module';
 const require = createRequire(import.meta.url);
-import { test } from 'node:test';
+import { test, describe } from 'node:test';
 import assert from 'node:assert/strict';
 import { toCsv } from '../../src/pages/Admin/csv.js';
 
@@ -41,4 +41,29 @@ test('in Tashkent, 09:00 local is stored as 04:00Z', () => {
     "import('" + new URL('../../src/pages/Admin/validate.js', import.meta.url).href + "').then(m => process.stdout.write(m.fromLocalInput('2027-01-10T09:00')))"],
     { env: { ...process.env, TZ: 'Asia/Tashkent' } }).toString();
   assert.equal(out, '2027-01-10T04:00:00.000Z');
+});
+
+import { questionKeyError, normalizeScoringConfigInput } from '../../src/pages/Admin/validate.js';
+
+describe('admin answer-key validation for the exam engine types', () => {
+  test('choice types need a valid correct option', () => {
+    assert.equal(questionKeyError({ question_type: 'mcq', options: ['a', 'b'], correct_option_index: 1 }), null);
+    assert.match(questionKeyError({ question_type: 'mcq', options: ['a', 'b'], correct_option_index: 2 }), /variant/);
+    assert.match(questionKeyError({ question_type: 'true_false', options: ['a', 'b', 'c'], correct_option_index: 0 }), /ikkita/);
+  });
+  test('numeric keys must be numbers; tolerance non-negative', () => {
+    assert.equal(questionKeyError({ question_type: 'numeric', correct_answer_text: '2,5', answer_tolerance: '0.1' }), null);
+    assert.match(questionKeyError({ question_type: 'numeric', correct_answer_text: 'two' }), /son/);
+    assert.match(questionKeyError({ question_type: 'numeric', correct_answer_text: '2', answer_tolerance: -1 }), /chegarasi/);
+  });
+  test('multi-select needs at least one valid option', () => {
+    assert.equal(questionKeyError({ question_type: 'multi_select', options: ['a', 'b', 'c'], correct_answer_text: '[0,2]' }), null);
+    assert.match(questionKeyError({ question_type: 'multi_select', options: ['a', 'b'], correct_answer_text: '[]' }), /Kamida/);
+    assert.match(questionKeyError({ question_type: 'multi_select', options: ['a', 'b'], correct_answer_text: '[5]' }), /noto‘g‘ri/);
+  });
+  test('scoring options are reduced to what the database accepts', () => {
+    assert.deepEqual(normalizeScoringConfigInput({ multiSelect: 'strict', negativeMarking: '0.25' }), { multiSelect: 'strict', negativeMarking: 0.25 });
+    assert.deepEqual(normalizeScoringConfigInput({ multiSelect: 'x', negativeMarking: '5' }), { negativeMarking: 1 });
+    assert.deepEqual(normalizeScoringConfigInput({ multiSelect: 'partial', negativeMarking: '' }), { multiSelect: 'partial' });
+  });
 });

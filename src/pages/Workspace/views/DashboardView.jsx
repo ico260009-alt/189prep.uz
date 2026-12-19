@@ -34,6 +34,7 @@ export default function DashboardView({ lang, user, onNavigate, stats }) {
           .from('test_sessions')
           .select('score, completed_at, test_id, mock_tests(title, subject, exam_system)')
           .eq('user_id', user.id)
+          .eq('status', 'completed')
           .order('completed_at', { ascending: false });
 
         if (allSessions && allSessions.length > 0) {

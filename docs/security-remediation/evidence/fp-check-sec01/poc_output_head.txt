@@ -1,0 +1,24 @@
+KEY OBTAINED | N0 unsealed (negative PoC) | create_practice_session + check_practice_answer | {"isCorrect": false, "attemptsLeft": 0, "correctAnswer": null, "explanation_ru": null, "explanation_uz": "SECR
+no key       | S1 exam in progress, practice made before | check_practice_answer | ERR:ERROR:  Question is locked until its exam is over
+no key       | S2 exam in progress, new practice | create_practice_session + check | no practice session admitted
+no key       | S2 exam in progress, random practice | generate_random_practice_session + check | no practice session admitted
+no key       | S2 exam in progress | PostgREST/RLS: SELECT questions | ""
+no key       | S2 exam in progress | RLS: bookmark join to questions | ""
+no key       | S2 exam in progress | get_practice_questions(session) | {"id": "c0000000-0000-4000-8000-000000000001", "text": "question", "topic": null, "points": 1, "status": "publ
+no key       | S2 exam in progress | get_question_metadata | {"id": "c0000000-0000-4000-8000-000000000001", "topic": null, "test_id": "b00000
+no key       | S2 exam in progress | RLS: own attempts (is_correct oracle) | ""
+no key       | S3 not open yet | create_practice_session + check | no practice session admitted
+no key       | S3 not open yet | generate_random_practice_session + check | no practice session admitted
+no key       | S3 not open yet | PostgREST/RLS: SELECT questions | ""
+no key       | S3 not open yet | RLS: bookmark join to questions | ""
+no key       | S3 not open yet | get_question_metadata | 
+no key       | S3 not open yet | RLS: own attempts (is_correct oracle) | ""
+no key       | S4 live, not completed | create_practice_session + check | no practice session admitted
+no key       | S4 live, not completed | generate_random_practice_session + check | no practice session admitted
+no key       | S4 live, not completed | PostgREST/RLS: SELECT questions | ""
+no key       | S4 live, not completed | RLS: bookmark join to questions | ""
+no key       | S4 live, not completed | get_question_metadata | 
+no key       | S4 live, not completed | RLS: own attempts (is_correct oracle) | ""
+no key       | S2 exam in progress | call service-only answer_key_locked_tests | permission denied
+
+mode=head negativePoC=key obtained (probes work) sealedPathsLeaking=0
