@@ -325,11 +325,15 @@ describe('/api/submit-exam grading and persistence (audit E1, phase 2)', () => {
     ]);
   });
 
-  test('a second submission of the same session is rejected and stores nothing more', async () => {
+  test('a second submission of the same session stores nothing more and returns the stored result', async () => {
     const sid = addSession('free', 't-alevel');
     await call('/api/submit-exam', { user: 'free', body: { sessionId: sid, answers: { qa2: 0 } } });
-    const r = await call('/api/submit-exam', { user: 'free', body: { sessionId: sid, answers: { qa2: 0 } } });
-    assert.equal(r.status, 400);
+    // Retries (lost response, double click, second tab) are idempotent since EX-06: the
+    // stored score is returned, nothing is graded or written again.
+    const r = await call('/api/submit-exam', { user: 'free', body: { sessionId: sid, answers: { qa2: 1, qa1: '3/4' } } });
+    assert.equal(r.status, 200);
+    assert.equal(r.body.alreadySubmitted, true);
+    assert.equal(r.body.score, 1);
     assert.equal(fake.tables.attempts.length, 3);
   });
 

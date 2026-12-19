@@ -1,12 +1,13 @@
 import React, { useState, useEffect } from 'react';
-import { Plus, Pencil, Trash2, ListChecks, Eye, EyeOff } from 'lucide-react';
+import { Plus, Pencil, Trash2, ListChecks, Eye, EyeOff, BarChart3 } from 'lucide-react';
 import Modal from '../../../components/ui/Modal';
 import { PageHead, LoadingState, ErrorState, EmptyState } from '../../../components/ui/States';
 import { formatDayTime } from '../../../lib/format';
 import { useAdminFeedback } from '../useAdminFeedback';
-import { toLocalInput, fromLocalInput } from '../validate';
+import { toLocalInput, fromLocalInput, normalizeScoringConfigInput } from '../validate';
 import { supabase } from '../../../lib/supabase';
 import AdminQuestionsManager from './AdminQuestionsManager';
+import AdminTestResults from './AdminTestResults';
 
 const MILLIY_SERTIFIKAT_SUBJECTS = [
   "Matematika",
@@ -18,7 +19,7 @@ const MILLIY_SERTIFIKAT_SUBJECTS = [
   "Ingliz tili"
 ];
 
-const EMPTY_FORM = { title: '', subject: '', dtm_main1: '', dtm_main2: '', duration_minutes: 180, question_count: 90, is_premium: false, available_from: '', available_until: '', exam_system: 'dtm', paper_number: '', variant_name: '' };
+const EMPTY_FORM = { title: '', subject: '', dtm_main1: '', dtm_main2: '', duration_minutes: 180, question_count: 90, is_premium: false, available_from: '', available_until: '', exam_system: 'dtm', paper_number: '', variant_name: '', sc_multi: 'partial', sc_negative: '' };
 
 const SYSTEMS = [
   ['dtm', 'DTM'], ['milliy_sertifikat', 'Milliy sertifikat'], ['alevel', 'Cambridge A-Level'],
@@ -31,6 +32,7 @@ export default function AdminTests() {
   const [loading, setLoading] = useState(true);
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [managingTest, setManagingTest] = useState(null);
+  const [resultsTest, setResultsTest] = useState(null);
   const [editingTestId, setEditingTestId] = useState(null);
   const [currentPage, setCurrentPage] = useState(1);
   const itemsPerPage = 10;
@@ -50,7 +52,9 @@ export default function AdminTests() {
     available_until: '',
     exam_system: 'dtm',
     paper_number: '',
-    variant_name: ''
+    variant_name: '',
+    sc_multi: 'partial',
+    sc_negative: '',
   });
 
   const fetchTests = async () => {
@@ -97,6 +101,12 @@ export default function AdminTests() {
       delete insertData.variant_name;
       delete insertData.dtm_main1;
       delete insertData.dtm_main2;
+      delete insertData.sc_multi;
+      delete insertData.sc_negative;
+      // scoring_config exists from migration 009 on; leave it out against an older schema.
+      if (tests.length === 0 || 'scoring_config' in tests[0]) {
+        insertData.scoring_config = normalizeScoringConfigInput({ multiSelect: formData.sc_multi, negativeMarking: formData.sc_negative });
+      }
 
       if (editingTestId) {
         const { error } = await supabase.from('mock_tests').update(insertData).eq('id', editingTestId);
@@ -182,6 +192,8 @@ export default function AdminTests() {
       exam_system: t.exam_system || 'dtm',
       paper_number: t.paper_number || '',
       variant_name: t.exam_system === 'alevel' ? t.title.split(' - Paper')[0] : '',
+      sc_multi: t.scoring_config?.multiSelect === 'strict' ? 'strict' : 'partial',
+      sc_negative: t.scoring_config?.negativeMarking ? String(t.scoring_config.negativeMarking) : '',
     });
     setIsModalOpen(true);
   };
@@ -253,6 +265,7 @@ export default function AdminTests() {
                     <td>
                       <div className="admin-actions" style={{ justifyContent: 'flex-end', flexWrap: 'nowrap' }}>
                         <button type="button" className="btn btn--ghost btn--icon btn--sm" title="Savollar" aria-label={`${t.title}: savollar`} onClick={() => setManagingTest(t)}><ListChecks size={16} /></button>
+                        <button type="button" className="btn btn--ghost btn--icon btn--sm" title="Natijalar" aria-label={`${t.title}: natijalar`} onClick={() => setResultsTest(t)}><BarChart3 size={16} /></button>
                         <button type="button" className="btn btn--ghost btn--icon btn--sm" title={t.is_hidden ? 'Ko‘rsatish' : 'Yashirish'} aria-label={`${t.title}: ${t.is_hidden ? 'ko‘rsatish' : 'yashirish'}`} onClick={() => toggleVisibility(t)}>{t.is_hidden ? <EyeOff size={16} /> : <Eye size={16} />}</button>
                         <button type="button" className="btn btn--ghost btn--icon btn--sm" title="Tahrirlash" aria-label={`${t.title}: tahrirlash`} onClick={() => openEdit(t)}><Pencil size={16} /></button>
                         <button type="button" className="btn btn--ghost btn--icon btn--sm" title="O‘chirish" aria-label={`${t.title}: o‘chirish`} onClick={() => handleDelete(t)}><Trash2 size={16} /></button>
@@ -272,6 +285,8 @@ export default function AdminTests() {
           )}
         </section>
       )}
+
+      <AdminTestResults test={resultsTest} onClose={() => setResultsTest(null)} />
 
       <Modal
         open={isModalOpen}
@@ -363,6 +378,24 @@ export default function AdminTests() {
             <input type="checkbox" checked={formData.is_premium} onChange={(e) => set({ is_premium: e.target.checked })} />
             <span>Faqat Pro obunachilar uchun</span>
           </label>
+
+          <fieldset className="stack stack-sm" style={{ border: 0, padding: 0, margin: 0 }}>
+            <legend className="label">Baholash sozlamalari</legend>
+            <div className="grid-2" style={{ gap: 'var(--space-md)' }}>
+              <label className="field">
+                <span className="label">Bir nechta javobli savollar</span>
+                <select className="select" value={formData.sc_multi} onChange={(e) => set({ sc_multi: e.target.value })}>
+                  <option value="partial">Qisman ball (to‘g‘ri belgilar − noto‘g‘ri belgilar)</option>
+                  <option value="strict">Faqat to‘liq to‘g‘ri javobga ball</option>
+                </select>
+              </label>
+              <label className="field">
+                <span className="label">Noto‘g‘ri javob uchun jarima (0–1)</span>
+                <input type="number" min="0" max="1" step="0.05" className="input" value={formData.sc_negative} placeholder="0" onChange={(e) => set({ sc_negative: e.target.value })} />
+              </label>
+            </div>
+            <p className="help">Jarima faqat variantli va to‘g‘ri/noto‘g‘ri savollarga qo‘llanadi; javobsiz savolga jarima yo‘q, umumiy ball 0 dan pastga tushmaydi. DTM va Milliy sertifikat uchun 0 qoldiring.</p>
+          </fieldset>
 
           <div className="modal__foot">
             <button type="button" className="btn" onClick={closeModal} disabled={saving}>Bekor qilish</button>

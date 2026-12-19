@@ -1,0 +1,56 @@
+tests/e2e/exam_engine.py — 2026-12-19 08:34:44 UTC
+53/53 checks passed
+
+PASS open: exam renders with the server timer — 00:30:01
+PASS open: question 1 of 5 shown
+PASS open: questions arrive without answer keys or explanations — leaked=[]
+PASS open: server state (deadline, serverNow) sent with the questions
+PASS start: exactly one in-progress session created on the server
+PASS answer: choice saved to the server
+PASS switch: changed answer replaces the saved one
+PASS switch: only one radio selected
+PASS flag: flag stored with the answer
+PASS flag: grid shows the flag
+PASS answer: numeric saved as typed
+PASS answer: multi-select saved as a list
+PASS refresh: same question reopened
+PASS refresh: multi-select answer restored
+PASS refresh: choice restored
+PASS refresh: flag restored
+PASS refresh: numeric answer restored
+PASS refresh: the same session resumed (no new attempt)
+PASS offline: indicator says answers are kept on the device
+PASS offline: unsent answer kept in local storage
+PASS offline: answer delivered after reconnecting
+PASS pause: questions hidden while paused
+PASS pause: recorded on the server
+PASS pause: resumed
+PASS review: unanswered count shown before submitting
+PASS confirm: cancelling keeps the exam open
+PASS confirm: nothing submitted yet
+PASS result: score computed on the server (5 of 7 raw points = 53.6 / 75) — 53.6 / 75
+PASS result: unanswered counted separately
+PASS result: partial credit shown for the multi-select question
+PASS result: explanation shown
+PASS submit: session completed once
+PASS submit: one attempt row per question
+PASS submit: finalize called once despite the double click
+PASS duplicate: a repeated submit returns the stored result
+PASS duplicate: nothing written twice
+PASS integrity: a client-sent score is ignored
+PASS history: completed exam listed
+PASS history: stored review opens later with the same score
+PASS history: time per question and flags in the review
+PASS unauthorized: another student cannot open the review
+PASS unauthorized: review API refuses another student (404)
+PASS unauthorized: questions API refuses another student (403)
+PASS unauthorized: no token, no save (401)
+PASS expiry: exam submitted automatically when the server deadline passed
+PASS expiry: graded with the saved answer (1 of 7 = 10.7 / 75) — 10.7 / 75
+PASS away: expired session graded on return and listed
+PASS away: graded from autosaved answers (2 raw points), reason timeout — score=2
+PASS mobile: no horizontal overflow
+PASS mobile: answer targets at least 44 px tall — min=54.796875
+PASS mobile: question grid opens as a panel
+PASS mobile: submit and results work
+PASS mobile: results page has no horizontal overflow

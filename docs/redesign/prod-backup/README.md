@@ -49,3 +49,32 @@ Project confirmed as production from the live bundle and Vercel config; full rec
 
 ## Recovery
 Roll the application back first, then run `2026-12-18_prod_rollback_007-008.sql` in the SQL editor.
+
+# Production migration 009 + 010, 2026-12-19 (08:37 UTC)
+
+Project `huypttxfusayjkacsuod` (production, as identified on 2026-12-18; migration history ended at 008).
+Approved by the owner in the session that built the exam engine.
+
+## Before (read-only)
+- Row checksums (md5 of every row, ordered by row text) of all 18 public tables, e.g. profiles 64 `fa0f75ea…`,
+  test_sessions 105 `12b62439…`, attempts 2876 `10f0b39a…`, questions 496 `7f3f83de…`, mock_tests 14 `eafcc822…`.
+- 28 sessions `in_progress`, all past their deadline (Aug–Dec 2026), none with autosaved answers. Found here, this
+  led to commit `dd838c4`: the expiry sweep only grades sessions with saved answers, so these stay as they are.
+- `check_practice_answer` on production equals the 008 definition that `rollback_009.sql` restores
+  (md5 of the body `994d4266…`, 3,663 characters; ACL postgres/authenticated/service_role, which the rollback keeps).
+
+## Applied
+- 009 as `20261219083705 009_exam_engine` (the file without its BEGIN/COMMIT; the tool runs it in one transaction).
+- 010 (`ALTER FUNCTION … SET search_path`) for the two advisor warnings 009 introduced.
+
+## After (verified)
+- All 18 tables: same row count and same checksum over their pre-009 columns. No row changed.
+- `exam_session_answers`: 0 rows, RLS enabled and forced, `authenticated` has SELECT only.
+- The new functions: executable by `service_role` only; `check_practice_answer`/`create_exam_session` grants unchanged.
+- Trigger `trg_enforce_session_lifecycle` present. `list_expired_exam_sessions` lists none of the 28 old sessions.
+- Security advisors: no new warnings after 010 (remaining entries predate 009).
+
+## Recovery
+Roll the Vercel deployment back to `dpl_B3BAKAS4rE5Z6o7dJFCmbqjVTNyL` (commit `90d5dde`) first, then run
+`rollback_009.sql` in the SQL editor (it also drops the two functions 010 altered). It is refused while a question
+uses a 009-only type.

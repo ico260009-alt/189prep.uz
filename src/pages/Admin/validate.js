@@ -20,3 +20,42 @@ export function fromLocalInput(value) {
   const d = new Date(value);
   return Number.isNaN(d.getTime()) ? null : d.toISOString();
 }
+
+const NUMBER_RE = /^[-+]?(\d+([.,]\d*)?|[.,]\d+)([eE][-+]?\d{1,3})?$/;
+
+// Checks an answer key before an admin saves a question. Returns an error message in
+// Uzbek, or null when the key is usable. Mirrors what lib/scoring.js can grade.
+export function questionKeyError(q) {
+  const type = q?.question_type || 'mcq';
+  const options = Array.isArray(q?.options) ? q.options : [];
+  if (type === 'mcq' || type === 'matching' || type === 'true_false') {
+    const i = q.correct_option_index;
+    if (!Number.isInteger(i) || i < 0 || i >= options.length) return 'To‘g‘ri variantni belgilang.';
+    if (type === 'true_false' && options.length !== 2) return 'To‘g‘ri/noto‘g‘ri savolida ikkita variant bo‘ladi.';
+    return null;
+  }
+  if (type === 'numeric') {
+    if (!NUMBER_RE.test(String(q.correct_answer_text ?? '').trim())) return 'To‘g‘ri javob son bo‘lishi kerak (masalan: 2,5).';
+    const tol = q.answer_tolerance;
+    if (tol !== null && tol !== undefined && tol !== '' && !(Number(tol) >= 0)) return 'Xatolik chegarasi 0 yoki musbat son bo‘lishi kerak.';
+    return null;
+  }
+  if (type === 'multi_select') {
+    let key;
+    try { key = JSON.parse(q.correct_answer_text || '[]'); } catch { key = null; }
+    if (!Array.isArray(key) || key.length === 0) return 'Kamida bitta to‘g‘ri variantni belgilang.';
+    if (!key.every((i) => Number.isInteger(i) && i >= 0 && i < options.length)) return 'To‘g‘ri variantlar ro‘yxati noto‘g‘ri.';
+    return null;
+  }
+  if (type === 'written' && !String(q.correct_answer_text ?? '').trim()) return 'To‘g‘ri javobni yozing.';
+  return null;
+}
+
+// Per-test scoring options (mock_tests.scoring_config), as the database accepts them.
+export function normalizeScoringConfigInput({ multiSelect, negativeMarking }) {
+  const out = {};
+  if (multiSelect === 'strict' || multiSelect === 'partial') out.multiSelect = multiSelect;
+  const n = Number(negativeMarking);
+  if (Number.isFinite(n) && n > 0) out.negativeMarking = Math.min(1, Math.round(n * 100) / 100);
+  return out;
+}

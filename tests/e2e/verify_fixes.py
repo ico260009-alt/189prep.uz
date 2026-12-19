@@ -350,7 +350,7 @@ def alevel_checks(browser):
     check("A-Level paper 1 sends option A as 0 and the written answer",
           sent.get("c0000000-0000-4000-8000-000000000001") == 0 and sent.get("c0000000-0000-4000-8000-000000000002") == "2x",
           str(sent))
-    page.get_by_role("button", name="Keyingi qismga o'tish").click()
+    page.get_by_role("button", name=re.compile("Keyingi qismga o['‘]tish")).click()
     try:
         page.wait_for_selector("text=g is approximately", timeout=20000)
     except Exception:

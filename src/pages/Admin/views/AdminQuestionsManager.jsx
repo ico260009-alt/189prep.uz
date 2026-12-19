@@ -5,6 +5,7 @@ import MathText from '../../../components/MathText';
 import Modal from '../../../components/ui/Modal';
 import { PageHead, LoadingState, ErrorState, EmptyState } from '../../../components/ui/States';
 import { useAdminFeedback } from '../useAdminFeedback';
+import { questionKeyError } from '../validate';
 
 const STATUS_LABEL = { published: 'Nashr qilingan', pending_review: 'Kutilmoqda', draft: 'Qaytarilgan' };
 const STATUS_TONE = { published: 'tag--success', pending_review: 'tag--warning', draft: 'tag--error' };
@@ -14,6 +15,9 @@ const TYPE_LABEL = {
   written: 'Yozma javob (ochiq savol)',
   multipart_ab: 'Ikki qismli yozma (A, B)',
   matching: 'Moslashtirish (A–F)',
+  true_false: 'To‘g‘ri / noto‘g‘ri',
+  multi_select: 'Bir nechta to‘g‘ri javob',
+  numeric: 'Sonli javob',
   essay: 'Esse (AI taxminiy baholaydi)',
 };
 const LETTERS = 'ABCDEF';
@@ -46,8 +50,20 @@ function blankQuestion(orderNum) {
   };
 }
 
+function multiKey(text) {
+  try { const k = JSON.parse(text || '[]'); return Array.isArray(k) ? k : []; } catch { return []; }
+}
+
 function Answer({ q }) {
   const type = q.question_type || 'mcq';
+  if (type === 'numeric') {
+    return (
+      <div className="well t-small">
+        <span className="t-strong">To‘g‘ri javob: </span><span className="fig">{q.correct_answer_text || '-'}</span>
+        {Number(q.answer_tolerance) > 0 && <span className="t-muted"> (± {q.answer_tolerance})</span>}
+      </div>
+    );
+  }
   if (type === 'written' || type === 'essay') {
     return (
       <div className="well t-small">
@@ -68,7 +84,7 @@ function Answer({ q }) {
   return (
     <div className="admin-q__opts">
       {(q.options || []).map((opt, i) => {
-        const right = q.correct_option_index === i;
+        const right = type === 'multi_select' ? multiKey(q.correct_answer_text).includes(i) : q.correct_option_index === i;
         return (
           <div key={i} className="admin-q__opt" data-correct={right || undefined}>
             <span className={`tag ${right ? 'tag--success' : ''}`}>{LETTERS[i]}</span>
@@ -301,6 +317,7 @@ export default function AdminQuestionsManager({ test, onBack }) {
       question_type: q.question_type || 'mcq',
       image_url: q.image_url || null,
       correct_answer_text: q.correct_answer_text || null,
+      answer_tolerance: q.question_type === 'numeric' && q.answer_tolerance !== '' && q.answer_tolerance != null ? Number(q.answer_tolerance) : null,
       topic: q.topic || null,
       difficulty: q.difficulty || null,
     }));
@@ -377,7 +394,11 @@ export default function AdminQuestionsManager({ test, onBack }) {
 
   const handleSaveEdit = async (e) => {
     e.preventDefault();
-    const q = editingQuestion;
+    const keyError = questionKeyError(editingQuestion);
+    if (keyError) { notify(keyError, 'error'); return; }
+    const q = editingQuestion.question_type === 'numeric'
+      ? { ...editingQuestion, answer_tolerance: editingQuestion.answer_tolerance === '' || editingQuestion.answer_tolerance == null ? null : Number(editingQuestion.answer_tolerance) }
+      : editingQuestion;
     if (q.isManualNew) {
       const { isManualNew: _omit, ...rest } = q;
       setQuestions((prev) => [...prev, rest]);
@@ -410,7 +431,22 @@ export default function AdminQuestionsManager({ test, onBack }) {
         options = options.slice(0, 4);
         if (correct >= 4) correct = 0;
       }
-      return { ...prev, question_type: type, options, correct_option_index: correct };
+      if (type === 'true_false') {
+        options = ['To‘g‘ri', 'Noto‘g‘ri'];
+        if (correct !== 0 && correct !== 1) correct = 0;
+      }
+      let key = prev.correct_answer_text;
+      if (type === 'multi_select') {
+        while (options.length < 4) options.push('');
+        key = JSON.stringify(multiKey(prev.correct_answer_text).filter((i) => i < options.length));
+        correct = null;
+      } else if (type === 'numeric') {
+        key = /^[-+]?[\d.,]+$/.test(String(prev.correct_answer_text || '')) ? prev.correct_answer_text : '';
+      } else if (prev.question_type === 'multi_select' || prev.question_type === 'numeric') {
+        key = '';
+      }
+      if (['mcq', 'matching', 'true_false'].includes(type) && !Number.isInteger(correct)) correct = 0;
+      return { ...prev, question_type: type, options, correct_option_index: correct, correct_answer_text: key };
     });
   };
 
@@ -598,7 +634,71 @@ export default function AdminQuestionsManager({ test, onBack }) {
               </div>
             </div>
 
-            {(eqType === 'mcq' || eqType === 'matching') && (
+            {eqType === 'multi_select' && (
+              <fieldset className="field" style={{ border: 0, padding: 0, margin: 0 }}>
+                <legend className="label">Variantlar, barcha to‘g‘rilarini belgilang</legend>
+                <div className="stack-sm">
+                  {(eq.options || []).map((opt, idx) => {
+                    const key = multiKey(eq.correct_answer_text);
+                    return (
+                      <div key={idx} className="admin-q__opt" style={{ gridTemplateColumns: '2.5rem minmax(0, 1fr)' }}>
+                        <label className="check">
+                          <input
+                            type="checkbox"
+                            checked={key.includes(idx)}
+                            onChange={(e) => {
+                              const next = e.target.checked ? [...new Set([...key, idx])] : key.filter((i) => i !== idx);
+                              edit({ correct_answer_text: JSON.stringify(next.sort((a, b) => a - b)) });
+                            }}
+                          />
+                          <span className="visually-hidden">To‘g‘ri javob </span>{LETTERS[idx]}
+                        </label>
+                        <input
+                          className="input"
+                          type="text"
+                          aria-label={`${LETTERS[idx]} varianti`}
+                          value={opt}
+                          onChange={(e) => { const options = [...eq.options]; options[idx] = e.target.value; edit({ options }); }}
+                        />
+                      </div>
+                    );
+                  })}
+                </div>
+                <div className="cluster">
+                  {(eq.options || []).length < 6 && <button type="button" className="btn btn--sm" onClick={() => edit({ options: [...eq.options, ''] })}>Variant qo‘shish</button>}
+                  {(eq.options || []).length > 2 && (
+                    <button
+                      type="button"
+                      className="btn btn--ghost btn--sm"
+                      onClick={() => {
+                        const options = eq.options.slice(0, -1);
+                        edit({ options, correct_answer_text: JSON.stringify(multiKey(eq.correct_answer_text).filter((i) => i < options.length)) });
+                      }}
+                    >
+                      Oxirgi variantni olib tashlash
+                    </button>
+                  )}
+                </div>
+                <p className="help">Ball sozlamasi testda: qisman ball (standart) yoki faqat to‘liq to‘g‘ri javobga ball.</p>
+              </fieldset>
+            )}
+
+            {eqType === 'numeric' && (
+              <div className="grid-2">
+                <div className="field">
+                  <label className="label" htmlFor="q-numeric">To‘g‘ri javob (son)</label>
+                  <input id="q-numeric" className="input fig" type="text" inputMode="decimal" required value={eq.correct_answer_text || ''} onChange={(e) => edit({ correct_answer_text: e.target.value })} />
+                  <p className="help">Vergul yoki nuqta: 2,5 = 2.5</p>
+                </div>
+                <div className="field">
+                  <label className="label" htmlFor="q-tolerance">Ruxsat etilgan xatolik (±)</label>
+                  <input id="q-tolerance" className="input fig" type="number" min="0" step="any" value={eq.answer_tolerance ?? ''} onChange={(e) => edit({ answer_tolerance: e.target.value })} />
+                  <p className="help">Bo‘sh yoki 0: aniq javob talab qilinadi.</p>
+                </div>
+              </div>
+            )}
+
+            {(eqType === 'mcq' || eqType === 'matching' || eqType === 'true_false') && (
               <fieldset className="field" style={{ border: 0, padding: 0, margin: 0 }}>
                 <legend className="label">Variantlar, to‘g‘risini belgilang</legend>
                 <div className="stack-sm">
@@ -614,6 +714,7 @@ export default function AdminQuestionsManager({ test, onBack }) {
                         aria-label={`${LETTERS[idx]} varianti`}
                         value={opt}
                         placeholder={eqType === 'matching' ? 'Ixtiyoriy matn' : ''}
+                        readOnly={eqType === 'true_false'}
                         onChange={(e) => {
                           const options = [...eq.options];
                           options[idx] = e.target.value;
