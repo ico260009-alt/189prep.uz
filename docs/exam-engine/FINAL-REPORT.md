@@ -8,18 +8,21 @@ Base: `90d5dde` (production code at the start of the work).
 | | Implemented | Tested | Deployed |
 |---|---|---|---|
 | Competitor research (public pages only) and 189Prep audit | Yes, `docs/competitor-analysis/`, `docs/189prep-audit/` | n/a | n/a |
-| DB: migration 009 (autosave, server pause, deadlines, lifecycle, new types, scoring config) | Yes | Yes: local PostgreSQL 16, 36 tests + rollback + production rehearsal | **No.** Needs owner approval |
-| API: `lib/examApi.js` + `server.js` exam routes | Yes | Yes: 200 API tests (in-memory Supabase fake), 53 browser checks against the real `server.js` | **No** |
-| Scoring: true/false, numeric, multi-select, partial credit, negative marking | Yes | Yes: unit + API + DB (practice checker) | **No** |
-| Exam UI: server timer, autosave, offline queue, pause, flags, review dialog, auto-submit | Yes | Yes: 53 browser checks, desktop + mobile | **No** |
-| Results history ("Natijalarim"), persistent review, topic/time analytics | Yes | Yes: browser + API | **No** |
-| Admin: new question types, tolerance, scoring options, per-test results | Yes | Unit (validation helpers); UI not browser-tested | **No** |
+| DB: migration 009 (autosave, server pause, deadlines, lifecycle, new types, scoring config) | Yes | Yes: local PostgreSQL 16, 36 tests + rollback + production rehearsal | **Yes**, production 2026-12-19 08:37 UTC (+010), checksums unchanged |
+| API: `lib/examApi.js` + `server.js` exam routes | Yes | Yes: 200 API tests (in-memory Supabase fake), 53 browser checks against the real `server.js` | **Yes**, production 2026-12-19 08:41 UTC |
+| Scoring: true/false, numeric, multi-select, partial credit, negative marking | Yes | Yes: unit + API + DB (practice checker) | **Yes**, production 2026-12-19 08:41 UTC |
+| Exam UI: server timer, autosave, offline queue, pause, flags, review dialog, auto-submit | Yes | Yes: 53 browser checks, desktop + mobile | **Yes**, production 2026-12-19 08:41 UTC |
+| Results history ("Natijalarim"), persistent review, topic/time analytics | Yes | Yes: browser + API | **Yes**, production 2026-12-19 08:41 UTC |
+| Admin: new question types, tolerance, scoring options, per-test results | Yes | Unit (validation helpers); UI not browser-tested | **Yes**, production 2026-12-19 08:41 UTC |
 | EX-15 (P3): inline essay highlights, photo essays, video explanations, formula sheet | **No** (needs cost, storage and content decisions by the owner) | — | — |
 | Essay submission and AI evaluation | Unchanged; existing flow kept and still works with the new submit | Existing tests pass | Already in production (unchanged) |
 
-Nothing was deployed. No production database, Supabase project or Vercel setting was read
-or changed during the implementation. The steps that need approval are listed in
-[deployment.md](deployment.md).
+**Deployed 2026-12-19 with the owner's approval.** Migrations 009 and 010 were applied to the
+production Supabase project after a read-only backup (all 18 tables keep identical checksums;
+record in `docs/redesign/prod-backup/README.md`). PR #2 was merged into `main` and Vercel built
+production deployment `dpl_DZDtrWxk6VaHxMBgpKjXpdNkuaXL` (commit `e60b62f`), serving 189prep.uz.
+Post-deploy: the API function starts, no runtime errors. Not yet done: an end-to-end smoke test on
+production with a test account. Rollback: Vercel rollback to `dpl_B3BAKAS4rE5Z6o7dJFCmbqjVTNyL`.
 
 ## 2. What was built
 
@@ -83,8 +86,7 @@ Each score rates the branch as it stands, not production. Production still runs 
 
 ## 5. Known limitations
 
-1. **Not deployed.** Migration 009 and the code need the owner's approval
-   ([deployment.md](deployment.md)).
+1. **Production smoke test with a test account** (start, answer, refresh, pause, submit, history) has not been run yet.
 2. **EX-15 not implemented** (P3): inline essay error highlights, photo essays, video
    explanations, formula sheet.
 3. **Fake backend in API and browser tests.** `tests/api/fakeSupabase.js` models PostgREST and
