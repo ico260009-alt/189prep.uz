@@ -1,27 +1,35 @@
-import React, { useState, useEffect } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  Bookmark, LogOut, ChevronLeft, ChevronRight, Pause, Play, Flag, Clock, AlertCircle, Grid3x3
+  Bookmark, LogOut, ChevronLeft, ChevronRight, Pause, Play, Flag, Clock, AlertCircle, Grid3x3,
+  CloudCheck, CloudOff, Loader2,
 } from 'lucide-react';
 import { supabase } from '../../lib/supabase';
 import HighlightableText from '../../components/exam/HighlightableText';
 import MathText from '../../components/MathText';
 import Modal from '../../components/ui/Modal';
 import { LoadingState } from '../../components/ui/States';
+import QuestionInput from '../../components/exam/questionTypes/QuestionInput';
+import { TYPE_LABELS } from '../../components/exam/questionTypes/labels';
+import { examApi, ExamApiError } from '../../lib/examApiClient';
+import {
+  answerForUi, buildResult, clockOffsetMs, formatClock, isAnswered, pauseSecondsLeft, remainingSeconds,
+} from '../../lib/examLogic';
+import { useExamAutosave, clearPending } from './useExamAutosave';
 import './Exam.css';
 
-// A stable, per-exam key so progress/result caching never collides between different
-// tests/practice sets, and survives exactly as long as it should (see clearExamCache).
+// The server owns the exam: its deadline (which moves only with a server-side pause), the
+// saved answers, the submission and the score. This component shows that state, keeps a
+// local copy of answers for the screen, and autosaves every change (useExamAutosave).
+// localStorage keeps only the screen position, A-Level progress between papers, and the
+// answers not yet acknowledged by the server.
+
 function getExamKey(testId, customConfig) {
-  if (customConfig?.isALevel) {
-    return `alevel:${(customConfig.papers || []).map(p => p.id).join(',')}`;
-  }
-  if (customConfig) {
-    return `custom:${(customConfig.questionIds || []).join(',') || 'random'}`;
-  }
+  if (customConfig?.isALevel) return `alevel:${(customConfig.papers || []).map((p) => p.id).join(',')}`;
+  if (customConfig) return `custom:${(customConfig.questionIds || []).join(',') || 'random'}`;
   return `test:${testId}`;
 }
 
-const PROGRESS_TTL_MS = 6 * 60 * 60 * 1000; // 6 hours
+const PROGRESS_TTL_MS = 6 * 60 * 60 * 1000;
 const progressKey = (examKey) => `exam_progress:${examKey}`;
 const resultKey = (examKey) => `exam_result:${examKey}`;
 
@@ -35,7 +43,7 @@ function readCached(key) {
       return null;
     }
     return parsed;
-  } catch (e) {
+  } catch {
     localStorage.removeItem(key);
     return null;
   }
@@ -44,10 +52,7 @@ function readCached(key) {
 function writeCached(key, value) {
   try {
     localStorage.setItem(key, JSON.stringify({ ...value, savedAt: Date.now() }));
-  } catch (e) {
-    // localStorage can throw (quota, private-browsing) - progress caching is a nice-to-have,
-    // never let it break the actual exam flow.
-  }
+  } catch { /* quota or private mode: never let caching break the exam */ }
 }
 
 function clearExamCache(examKey) {
@@ -55,7 +60,23 @@ function clearExamCache(examKey) {
   localStorage.removeItem(resultKey(examKey));
 }
 
+function readPendingForUi(sessionId) {
+  try { return JSON.parse(localStorage.getItem(`exam_pending:${sessionId}`) || '{}') || {}; } catch { return {}; }
+}
+
+const NUMERIC_RE = /^[-+]?(\d+([.,]\d*)?|[.,]\d+)([eE][-+]?\d{1,3})?$/;
+
+const SAVE_LABELS = {
+  idle: null,
+  saving: 'Saqlanmoqda…',
+  saved: 'Saqlandi',
+  offline: 'Internet yo‘q: javoblar shu qurilmada saqlanmoqda',
+  error: 'Saqlashda xato, qayta urinilmoqda',
+  closed: 'Imtihon yakunlangan',
+};
+
 export default function ExamLayout({ user, testId, customConfig, onExamComplete, onExit }) {
+  const examKey = getExamKey(testId, customConfig);
   const [questions, setQuestions] = useState([]);
   const [testInfo, setTestInfo] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -63,210 +84,182 @@ export default function ExamLayout({ user, testId, customConfig, onExamComplete,
   const [retryCount, setRetryCount] = useState(0);
 
   const [currentIndex, setCurrentIndex] = useState(0);
-  const [answers, setAnswers] = useState({}); // { questionId: selectedOptionIndex }
-  const [bookmarks, setBookmarks] = useState(new Set()); // Set of questionIds
+  const [answers, setAnswers] = useState({});
+  const [flags, setFlags] = useState(new Set());          // this attempt's "review later" marks
+  const [bookmarks, setBookmarks] = useState(new Set());  // saved questions (bookmarks table)
 
-  const [timeLeft, setTimeLeft] = useState(180 * 60); // Default 180 mins
-  const [isPaused, setIsPaused] = useState(false);
+  // Server time. serverState.deadline is authoritative; offset maps device time to server time.
+  const [serverState, setServerState] = useState(null);
+  const offsetRef = useRef(0);
+  const [clientDeadline, setClientDeadline] = useState(null); // custom tests: no server timer
+  const [now, setNow] = useState(() => Date.now());
+  const [pauseBusy, setPauseBusy] = useState(false);
+
   const [submitting, setSubmitting] = useState(false);
-  // examResult is no longer internal state — the result is handed off to App via
-  // onExamComplete(), which navigates to /exam/results and persists it to sessionStorage.
-
-  // Modals state
-  const [showBookmarks, setShowBookmarks] = useState(false);
+  const submittingRef = useRef(false);
   const [showGrid, setShowGrid] = useState(false);
   const [showExitConfirm, setShowExitConfirm] = useState(false);
-  const [examNotice, setExamNotice] = useState(null); // { tone: 'error' | 'success' | 'warning', text }
+  const [examNotice, setExamNotice] = useState(null);
   const [showReviewModal, setShowReviewModal] = useState(false);
-  
+  const [showFlagged, setShowFlagged] = useState(false);
   const [showErrorReport, setShowErrorReport] = useState(false);
   const [reportMessage, setReportMessage] = useState('');
   const [isSubmittingReport, setIsSubmittingReport] = useState(false);
 
-  // Pause limits state
-  const [pauseCount, setPauseCount] = useState(0);
-  const [pauseTimeLeft, setPauseTimeLeft] = useState(5 * 60); // 5 minutes max
+  // Time on each question (ms), counted while it is on screen and the exam is running.
+  const timeSpent = useRef({});
+  const activeSince = useRef(null);
 
-  // A-Level Specific State
-  // Each paper is submitted to the server (and graded there) as soon as it is finished, so
-  // a refresh during the break resumes at the next paper with earlier results kept.
-  const [savedALevel] = useState(() => (customConfig?.isALevel ? readCached(progressKey(getExamKey(testId, customConfig))) : null));
+  // A-Level: each paper is submitted (and graded on the server) when it is finished.
+  const [savedALevel] = useState(() => (customConfig?.isALevel ? readCached(progressKey(examKey)) : null));
   const [currentPaperIndex, setCurrentPaperIndex] = useState(() => savedALevel?.alevelPaperIndex || 0);
   const [isALevelBreak, setIsALevelBreak] = useState(false);
-  const [allALevelAnswers, setAllALevelAnswers] = useState({});
-  const [allALevelQuestions, setAllALevelQuestions] = useState([]);
   const [allALevelResults, setAllALevelResults] = useState(() => savedALevel?.allALevelResults || []);
   const [isAiGrading, setIsAiGrading] = useState(false);
 
-  // Essay Specific State
-  // Essay logic handled dynamically via question_type === 'essay'
+  const isTimedByServer = !!serverState?.deadline;
+  const paused = !!serverState?.paused;
 
-  // Fetch test and questions
+  const applyState = useCallback((state, sentAt, receivedAt) => {
+    if (!state) return;
+    if (sentAt && receivedAt && state.serverNow) offsetRef.current = clockOffsetMs(state.serverNow, sentAt, receivedAt);
+    setServerState(state);
+  }, []);
+
+  const finishFromServer = useCallback(async (sid, meta) => {
+    // The session is already completed (another tab, an earlier submit, or the time ran
+    // out while away): show its stored result.
+    const data = await examApi.review(sid);
+    const resultObj = buildResult({ ...data, sessionId: sid }, meta);
+    clearPending(sid);
+    clearExamCache(examKey);
+    onExamComplete(resultObj);
+  }, [examKey, onExamComplete]);
+
+  const autosave = useExamAutosave(sessionId, {
+    enabled: !!sessionId && !submitting,
+    onState: (state) => setServerState((prev) => ({ ...prev, ...state })),
+    onClosed: (code) => {
+      if (code === 'paused') { refreshState(); return; }
+      if (code === 'expired') { handleSubmitRef.current({ auto: true }); return; }
+      if (code === 'closed' && sessionId) {
+        finishFromServer(sessionId, resultMeta()).catch(() => setExamNotice({ tone: 'error', text: 'Imtihon yakunlangan. Natijani “Natijalarim” bo‘limida ko‘ring.' }));
+      }
+    },
+  });
+
+  const resultMeta = () => ({
+    subjectName: testInfo?.title || testInfo?.subject || customConfig?.subject || 'Test',
+    testId: testId || testInfo?.id || null,
+    examSystem: testInfo?.exam_system || (customConfig?.isALevel ? 'alevel' : (customConfig ? 'custom' : 'dtm')),
+  });
+
+  // Restores saved answers, flags and time from the server, then anything this device
+  // had not sent yet (newer than the server copy).
+  const restoreAnswers = useCallback((qs, saved, sid) => {
+    const byId = new Map(qs.map((q) => [q.id, q]));
+    const next = {};
+    const nextFlags = new Set();
+    for (const row of saved || []) {
+      const q = byId.get(row.questionId);
+      if (!q) continue;
+      if (row.answer !== null && row.answer !== undefined) next[q.id] = answerForUi(q, row.answer);
+      if (row.flagged) nextFlags.add(q.id);
+      timeSpent.current[q.id] = Math.max(timeSpent.current[q.id] || 0, row.timeSpentMs || 0);
+    }
+    for (const item of Object.values(readPendingForUi(sid))) {
+      const q = byId.get(item.questionId);
+      if (!q) continue;
+      if (item.answer === null || item.answer === undefined) delete next[q.id];
+      else next[q.id] = answerForUi(q, item.answer);
+      if (item.flagged) nextFlags.add(q.id); else nextFlags.delete(q.id);
+    }
+    setAnswers(next);
+    setFlags(nextFlags);
+  }, []);
+
+  // Load the exam.
   useEffect(() => {
     let ignore = false;
-    const examKey = getExamKey(testId, customConfig);
+
+    async function startServerExam(paperTestId) {
+      const sentAt = Date.now();
+      const start = await examApi.start(paperTestId);
+      if (ignore) return null;
+      setSessionId(start.sessionId);
+      if (start.state) applyState(start.state, sentAt, Date.now());
+      const qSent = Date.now();
+      let qData;
+      try {
+        qData = await examApi.questions(start.sessionId);
+      } catch (err) {
+        if (err instanceof ExamApiError && err.code === 'completed') {
+          await finishFromServer(start.sessionId, { subjectName: null, testId: paperTestId });
+          return null;
+        }
+        throw err;
+      }
+      if (ignore) return null;
+      if (qData.state) applyState(qData.state, qSent, Date.now());
+      setQuestions(qData.questions || []);
+      restoreAnswers(qData.questions || [], qData.saved, start.sessionId);
+      return start.sessionId;
+    }
 
     async function loadData() {
       try {
-        if (ignore) return;
         setLoading(true);
-
-        // 1. If this exam was already completed (and the user is on /exam after a refresh),
-        // hand the cached result off to App so it navigates to /exam/results.
         const cachedResult = readCached(resultKey(examKey));
         if (cachedResult) {
-          if (ignore) return;
           setLoading(false);
           onExamComplete(cachedResult.examResult);
           return;
         }
-
         const cachedProgress = readCached(progressKey(examKey));
 
-        if (customConfig && customConfig.isALevel) {
-          const currentPaper = customConfig.papers[currentPaperIndex];
-          if (ignore) return;
-          setTestInfo(currentPaper);
-          setTimeLeft(currentPaper.duration_minutes * 60);
-
-          const tokenResult = await supabase.auth.getSession();
-          const jwt = tokenResult.data.session?.access_token;
-
-          const startRes = await fetch('/api/start-exam', {
-             method: 'POST',
-             headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${jwt}` },
-             body: JSON.stringify({ testId: currentPaper.id })
-          });
-
-          if (!startRes.ok) throw new Error('Failed to start A-Level session');
-          const { sessionId: newSessionId } = await startRes.json();
-          if (ignore) return;
-          setSessionId(newSessionId);
-
-          const qRes = await fetch('/api/get-exam-questions', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${jwt}` },
-            body: JSON.stringify({ sessionId: newSessionId })
-          });
-          if (qRes.ok) {
-            const { questions: qData } = await qRes.json();
-            if (ignore) return;
-            if (qData) setQuestions(qData);
-          }
-
-          if (cachedProgress && cachedProgress.sessionId === newSessionId) {
-            setAnswers(cachedProgress.answers || {});
-            setCurrentIndex(cachedProgress.currentIndex || 0);
-            if (cachedProgress.allALevelAnswers) setAllALevelAnswers(cachedProgress.allALevelAnswers);
-            if (cachedProgress.allALevelQuestions) setAllALevelQuestions(cachedProgress.allALevelQuestions);
-          }
-
+        if (customConfig?.isALevel) {
+          const paper = customConfig.papers[currentPaperIndex];
+          setTestInfo({ ...paper, exam_system: 'alevel' });
+          const sid = await startServerExam(paper.id);
+          if (sid && cachedProgress?.sessionId === sid) setCurrentIndex(cachedProgress.currentIndex || 0);
         } else if (customConfig) {
           setTestInfo({ subject: customConfig.subject, duration_minutes: customConfig.duration_minutes });
-          setTimeLeft(customConfig.duration_minutes * 60);
-
-          const tokenResult = await supabase.auth.getSession();
-          const jwt = tokenResult.data.session?.access_token;
-
+          const { data: auth } = await supabase.auth.getSession();
           const startRes = await fetch('/api/start-practice', {
-             method: 'POST',
-             headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${jwt}` },
-             body: JSON.stringify({ questionIds: customConfig.questionIds })
-          });
-
-          if (!startRes.ok) throw new Error('Failed to start custom session');
-          const { sessionId: newSessionId } = await startRes.json();
-          if (ignore) return;
-          setSessionId(newSessionId);
-
-          const { data: qData } = await supabase.rpc('get_practice_questions', { p_session_id: newSessionId });
-          if (ignore) return;
-          if (qData) setQuestions(qData);
-
-          if (cachedProgress && cachedProgress.sessionId === newSessionId) {
-            setAnswers(cachedProgress.answers || {});
-            setCurrentIndex(cachedProgress.currentIndex || 0);
-          }
-        } else if (testId) {
-          // Kick off the client-side test-metadata fetch, auth/session lookup, and
-          // bookmarks fetch concurrently - none of them depend on each other, and the
-          // old sequential version added a full extra round-trip's worth of latency to
-          // every exam load for no reason.
-          const [{ data: testData }, tokenResult, bookmarksResult] = await Promise.all([
-            supabase.from('mock_tests').select('*').eq('id', testId).single(),
-            supabase.auth.getSession(),
-            user
-              ? supabase.from('bookmarks').select('question_id').eq('user_id', user.id)
-              : Promise.resolve({ data: null }),
-          ]);
-
-          if (ignore) return;
-
-          if (testData) {
-            setTestInfo(testData);
-            setTimeLeft(testData.duration_minutes * 60);
-          }
-          if (bookmarksResult?.data) {
-            setBookmarks(new Set(bookmarksResult.data.map(b => b.question_id)));
-          }
-
-          const jwt = tokenResult.data.session?.access_token;
-
-          // Start exam securely, then fetch questions - these two are necessarily
-          // sequential (the second needs the session id from the first).
-          const startRes = await fetch('/api/start-exam', {
-             method: 'POST',
-             headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${jwt}` },
-             body: JSON.stringify({ testId })
-          });
-
-          if (!startRes.ok) {
-            const err = await startRes.json();
-            throw new Error(err.error || 'Failed to start exam session');
-          }
-
-          const { sessionId: newSessionId } = await startRes.json();
-          if (ignore) return;
-          setSessionId(newSessionId);
-
-          const qRes = await fetch('/api/get-exam-questions', {
             method: 'POST',
-            headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${jwt}` },
-            body: JSON.stringify({ sessionId: newSessionId })
+            headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${auth.session?.access_token || ''}` },
+            body: JSON.stringify({ questionIds: customConfig.questionIds }),
           });
-
-          if (!qRes.ok) {
-             const qErr = await qRes.json();
-             const errMsg = qErr.error || 'Failed to fetch questions';
-             // If the session was expired/invalid, wipe the stale cache so a fresh
-             // session will be created on the very next attempt instead of re-using
-             // the same dead session id.
-             if (errMsg.toLowerCase().includes('expired') || errMsg.toLowerCase().includes('invalid')) {
-               clearExamCache(examKey);
-             }
-             throw new Error(errMsg);
-          }
-
-          const { questions: qData } = await qRes.json();
+          if (!startRes.ok) throw new Error('Failed to start custom session');
+          const { sessionId: sid } = await startRes.json();
           if (ignore) return;
-          if (qData) {
-            setQuestions(qData);
-          }
-
-          // create_exam_session (called by /api/start-exam) resumes the same in-progress
-          // session on a refresh rather than creating a new one - so if our cached progress
-          // was saved against that SAME session, it's still valid and we restore it. If the
-          // session id differs (e.g. the old one expired and a new attempt was created),
-          // the stale progress is simply left uncached rather than applied.
-          if (cachedProgress && cachedProgress.sessionId === newSessionId) {
-            setAnswers(cachedProgress.answers || {});
-            setCurrentIndex(cachedProgress.currentIndex || 0);
-          }
+          setSessionId(sid);
+          const { data: qData } = await supabase.rpc('get_practice_questions', { p_session_id: sid });
+          if (ignore) return;
+          setQuestions(qData || []);
+          let saved = [];
+          try { saved = (await examApi.state(sid)).saved || []; } catch { /* autosave not available yet */ }
+          restoreAnswers(qData || [], saved, sid);
+          // A custom test has no server deadline; its timer is kept on this device.
+          const sameSession = cachedProgress?.sessionId === sid;
+          setClientDeadline(sameSession && cachedProgress.clientDeadline
+            ? cachedProgress.clientDeadline
+            : Date.now() + (customConfig.duration_minutes || 60) * 60_000);
+          if (sameSession) setCurrentIndex(cachedProgress.currentIndex || 0);
+        } else if (testId) {
+          const [{ data: testData }, bookmarksResult] = await Promise.all([
+            supabase.from('mock_tests').select('*').eq('id', testId).single(),
+            user ? supabase.from('bookmarks').select('question_id').eq('user_id', user.id) : Promise.resolve({ data: null }),
+          ]);
+          if (ignore) return;
+          if (testData) setTestInfo(testData);
+          if (bookmarksResult?.data) setBookmarks(new Set(bookmarksResult.data.map((b) => b.question_id)));
+          const sid = await startServerExam(testId);
+          if (sid && cachedProgress?.sessionId === sid) setCurrentIndex(cachedProgress.currentIndex || 0);
         }
       } catch (error) {
-        console.error("Error loading test", error);
-        if (ignore) return;
-        setTestInfo({ error: error.message });
+        console.error('Error loading test', error);
+        if (!ignore) setTestInfo((prev) => ({ ...(prev || {}), error: error.message }));
       } finally {
         if (!ignore) setLoading(false);
       }
@@ -274,397 +267,272 @@ export default function ExamLayout({ user, testId, customConfig, onExamComplete,
 
     if (testId || customConfig) loadData();
     return () => { ignore = true; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [testId, customConfig, user?.id, currentPaperIndex, retryCount]);
 
-  // Live-save progress (answers + current position) as the user works, scoped to this
-  // exam and session, so a refresh can restore exactly where they left off. Replaces the
-  // old beforeunload-based snapshot, which built a fake "result" on every unload
-  // (including a plain refresh mid-exam) and sent the user straight to a results screen
-  // they hadn't earned yet.
+  // Screen position (and A-Level progress) survives a reload.
   useEffect(() => {
     if (!sessionId || loading) return;
-    const examKey = getExamKey(testId, customConfig);
     writeCached(progressKey(examKey), {
       sessionId,
-      answers,
       currentIndex,
-      allALevelAnswers: customConfig?.isALevel ? allALevelAnswers : undefined,
-      allALevelQuestions: customConfig?.isALevel ? allALevelQuestions : undefined,
+      clientDeadline: clientDeadline || undefined,
       alevelPaperIndex: customConfig?.isALevel ? currentPaperIndex : undefined,
       allALevelResults: customConfig?.isALevel ? allALevelResults : undefined,
     });
-  }, [sessionId, answers, currentIndex, loading, testId, customConfig, allALevelAnswers, allALevelQuestions, currentPaperIndex, allALevelResults]);
+  }, [sessionId, currentIndex, loading, examKey, customConfig, currentPaperIndex, allALevelResults, clientDeadline]);
 
-  // Timer logic for Exam
+  // One clock tick per second drives the timer display.
   useEffect(() => {
-    if (loading || isPaused || submitting || timeLeft <= 0) return;
+    if (loading || submitting) return undefined;
+    const t = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(t);
+  }, [loading, submitting]);
 
-    const timer = setInterval(() => {
-      setTimeLeft(prev => {
-        if (prev <= 1) {
-          clearInterval(timer);
-          handleSubmit();
-          return 0;
-        }
-        return prev - 1;
-      });
-    }, 1000);
+  const refreshState = useCallback(async () => {
+    if (!sessionId || !isTimedByServer) return;
+    const sentAt = Date.now();
+    try {
+      const data = await examApi.state(sessionId);
+      applyState(data.state, sentAt, Date.now());
+      if (data.state?.status === 'completed') finishFromServer(sessionId, resultMeta()).catch(() => {});
+    } catch { /* keep the last known state; the next tick retries */ }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [sessionId, isTimedByServer, applyState]);
 
-    return () => clearInterval(timer);
-  }, [loading, isPaused, submitting, timeLeft]);
-
-  // Timer logic for Pause limit
+  // Re-read the server clock when the tab comes back (a sleeping device stops timers).
   useEffect(() => {
-    if (!isPaused || submitting || pauseTimeLeft <= 0) return;
+    const onVisible = () => { if (document.visibilityState === 'visible') refreshState(); };
+    document.addEventListener('visibilitychange', onVisible);
+    window.addEventListener('focus', onVisible);
+    return () => {
+      document.removeEventListener('visibilitychange', onVisible);
+      window.removeEventListener('focus', onVisible);
+    };
+  }, [refreshState]);
 
-    const pauseTimer = setInterval(() => {
-      setPauseTimeLeft(prev => {
-        if (prev <= 1) {
-          clearInterval(pauseTimer);
-          setIsPaused(false);
-          setExamNotice({ tone: 'warning', text: 'Pauza vaqti tugadi (5 daqiqa). Taymer yana ishlayapti.' });
-          return 0;
-        }
-        return prev - 1;
-      });
-    }, 1000);
+  const timeLeft = isTimedByServer
+    ? remainingSeconds(serverState.deadline, offsetRef.current, now)
+    : clientDeadline ? Math.max(0, Math.ceil((clientDeadline - now) / 1000)) : null;
+  const pauseLeft = paused ? pauseSecondsLeft(serverState, offsetRef.current, now) : 0;
+  const totalSeconds = (testInfo?.duration_minutes || customConfig?.duration_minutes || 0) * 60;
 
-    return () => clearInterval(pauseTimer);
-  }, [isPaused, submitting, pauseTimeLeft]);
+  // Time is up: submit. The server grades what it has if this request is late.
+  useEffect(() => {
+    if (loading || submitting || paused || timeLeft === null || questions.length === 0) return;
+    if (timeLeft <= 0) handleSubmitRef.current({ auto: true });
+  }, [timeLeft, loading, submitting, paused, questions.length]);
 
-  // Progress persistence is now handled by the live-save effect above (runs on every
-  // answer/position change) rather than a beforeunload handler - see the comment there
-  // for why the old approach caused a refresh mid-exam to jump to a fake results screen.
+  // A pause that used up its allowance ends on the server by itself; pick that up.
+  useEffect(() => {
+    if (paused && pauseLeft <= 0) refreshState();
+  }, [paused, pauseLeft, refreshState]);
 
-  const formatTime = (seconds) => {
-    const h = Math.floor(seconds / 3600);
-    const m = Math.floor((seconds % 3600) / 60);
-    const s = seconds % 60;
-    return `${h.toString().padStart(2, '0')}:${m.toString().padStart(2, '0')}:${s.toString().padStart(2, '0')}`;
+  // Warn before closing the tab mid-exam (answers are saved, but the clock keeps running).
+  useEffect(() => {
+    if (loading || submitting || !sessionId) return undefined;
+    const onBeforeUnload = (e) => { e.preventDefault(); e.returnValue = ''; };
+    window.addEventListener('beforeunload', onBeforeUnload);
+    return () => window.removeEventListener('beforeunload', onBeforeUnload);
+  }, [loading, submitting, sessionId]);
+
+  // ---- time per question ----
+  const stopClock = useCallback(() => {
+    const q = questions[currentIndex];
+    if (q && activeSince.current) {
+      timeSpent.current[q.id] = (timeSpent.current[q.id] || 0) + (Date.now() - activeSince.current);
+    }
+    activeSince.current = null;
+  }, [questions, currentIndex]);
+
+  useEffect(() => {
+    if (loading || paused || submitting) return undefined;
+    activeSince.current = Date.now();
+    return () => stopClock();
+  }, [currentIndex, loading, paused, submitting, stopClock]);
+
+  const timeFor = (qid) => {
+    const running = questions[currentIndex]?.id === qid && activeSince.current ? Date.now() - activeSince.current : 0;
+    return (timeSpent.current[qid] || 0) + running;
   };
 
-  const handleSelectOption = (questionId, optionIndex) => {
-    setAnswers(prev => ({
-      ...prev,
-      [questionId]: optionIndex
-    }));
+  // ---- answers and flags ----
+  const sendItem = (q, value, flagged) => {
+    if (!q || !sessionId) return;
+    if (q.question_type === 'numeric' && value !== null && value !== undefined && !NUMERIC_RE.test(String(value).trim())) return;
+    autosave.queue(q.id, { answer: isAnswered(q, value) ? value : null, flagged, timeSpentMs: timeFor(q.id) });
+  };
+
+  const setAnswer = (q, value) => {
+    if (paused || submitting) return;
+    setAnswers((prev) => {
+      const next = { ...prev };
+      if (value === null || value === undefined || value === '') delete next[q.id]; else next[q.id] = value;
+      return next;
+    });
+    sendItem(q, value, flags.has(q.id));
+  };
+
+  const toggleFlag = (q) => {
+    const on = !flags.has(q.id);
+    setFlags((prev) => {
+      const next = new Set(prev);
+      if (on) next.add(q.id); else next.delete(q.id);
+      return next;
+    });
+    sendItem(q, answers[q.id] ?? null, on);
+  };
+
+  const goTo = (index) => {
+    if (index < 0 || index >= questions.length) return;
+    const q = questions[currentIndex];
+    stopClock();
+    // Record time on the question being left (with its current answer and flag).
+    if (q && (timeSpent.current[q.id] || 0) > 1000) sendItem(q, answers[q.id] ?? null, flags.has(q.id));
+    setCurrentIndex(index);
   };
 
   const toggleBookmark = async (questionId) => {
     const isBookmarked = bookmarks.has(questionId);
-
-    // Optimistic UI update
-    setBookmarks(prev => {
-      const newSet = new Set(prev);
-      if (isBookmarked) newSet.delete(questionId);
-      else newSet.add(questionId);
-      return newSet;
+    setBookmarks((prev) => {
+      const next = new Set(prev);
+      if (isBookmarked) next.delete(questionId); else next.add(questionId);
+      return next;
     });
-
     try {
-      if (isBookmarked) {
-        await supabase.from('bookmarks').delete().match({ user_id: user.id, question_id: questionId });
-      } else {
-        await supabase.from('bookmarks').insert([{ user_id: user.id, question_id: questionId }]);
-      }
+      if (isBookmarked) await supabase.from('bookmarks').delete().match({ user_id: user.id, question_id: questionId });
+      else await supabase.from('bookmarks').insert([{ user_id: user.id, question_id: questionId }]);
     } catch (err) {
-      console.error("Failed to toggle bookmark", err);
-      // Revert on error
-      setBookmarks(prev => {
-        const newSet = new Set(prev);
-        if (isBookmarked) newSet.add(questionId);
-        else newSet.delete(questionId);
-        return newSet;
+      console.error('Failed to toggle bookmark', err);
+      setBookmarks((prev) => {
+        const next = new Set(prev);
+        if (isBookmarked) next.add(questionId); else next.delete(questionId);
+        return next;
       });
     }
   };
 
-  const handleSubmit = async () => {
-    if (submitting || isAiGrading) return;
+  // ---- pause ----
+  const togglePause = async () => {
+    if (!sessionId || pauseBusy || !isTimedByServer) return;
+    setPauseBusy(true);
+    const sentAt = Date.now();
+    try {
+      const data = paused ? await examApi.resume(sessionId) : await examApi.pause(sessionId);
+      applyState(data.state, sentAt, Date.now());
+    } catch (err) {
+      setExamNotice({ tone: 'warning', text: err.code === 'pause_limit' ? 'Pauza limiti tugagan (2 marta, jami 5 daqiqa).' : `Pauzani o‘zgartirib bo‘lmadi: ${err.message}` });
+    } finally {
+      setPauseBusy(false);
+    }
+  };
 
-    if (customConfig && customConfig.isALevel) {
-      // Submit THIS paper to the server, which grades it against the stored answer keys
-      // (written answers are checked for mathematical equivalence there) and saves the
-      // session and attempts. The browser never has the answer keys, so grading here
-      // always produced 0 and nothing was saved (audit E1).
-      setIsAiGrading(true);
-      let paperData;
-      try {
-        const jwt = (await supabase.auth.getSession()).data.session?.access_token || '';
-        const response = await fetch('/api/submit-exam', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${jwt}` },
-          body: JSON.stringify({ sessionId, answers }),
+  // ---- submit ----
+  const gradeEssay = async (essayQuestion, essayText) => {
+    try {
+      const apiUrl = import.meta.env.VITE_API_URL || (window.location.hostname === 'localhost' ? 'http://localhost:3001' : '');
+      const { data: auth } = await supabase.auth.getSession();
+      const response = await fetch(`${apiUrl}/api/grade-essay`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${auth.session?.access_token || ''}` },
+        body: JSON.stringify({
+          sessionId, topic: essayQuestion.text || 'Mavzu kiritilmagan', essay: essayText, lang: 'uz',
+          essayType: testInfo?.exam_system === 'ielts' ? 'ielts_task2' : 'onatili',
+        }),
+      });
+      const data = await response.json();
+      let score = null;
+      const match = data?.score ? String(data.score).match(/([0-9]+[.,]?[0-9]*)/) : null;
+      if (match) score = parseFloat(match[0].replace(',', '.'));
+      return { score, max: score === null ? null : (testInfo?.exam_system === 'ielts' ? 9 : 24), feedback: data };
+    } catch (err) {
+      console.error('Essay grading error:', err);
+      return null;
+    }
+  };
+
+  const submitToServer = async () => {
+    stopClock();
+    const data = await examApi.submit(sessionId, answers);
+    if (data.alreadySubmitted) return { ...(await examApi.review(sessionId)), sessionId };
+    return data;
+  };
+
+  const handleSubmit = async ({ auto = false } = {}) => {
+    if (submittingRef.current || isAiGrading || !sessionId) return;
+    submittingRef.current = true;
+    setSubmitting(true);
+    if (auto) setExamNotice({ tone: 'warning', text: 'Vaqt tugadi. Javoblaringiz topshirilmoqda…' });
+
+    try {
+      if (customConfig?.isALevel) {
+        setIsAiGrading(true);
+        const data = await submitToServer();
+        const paper = customConfig.papers[currentPaperIndex];
+        const newResults = [...allALevelResults, {
+          paperId: paper?.id, sessionId, score: Number(data.score) || 0, maxScore: Number(data.maxScore) || 0,
+          gradedQuestions: data.gradedQuestions || [], correctCount: Number(data.correctCount) || 0,
+          unansweredCount: Number(data.unansweredCount) || 0, timeSpentSeconds: data.timeSpentSeconds ?? 0,
+        }];
+        setAllALevelResults(newResults);
+        clearPending(sessionId);
+        if (currentPaperIndex < customConfig.papers.length - 1) {
+          writeCached(progressKey(examKey), { sessionId: null, currentIndex: 0, alevelPaperIndex: currentPaperIndex + 1, allALevelResults: newResults });
+          setIsAiGrading(false);
+          setShowReviewModal(false);
+          setIsALevelBreak(true);
+          submittingRef.current = false;
+          setSubmitting(false);
+          return;
+        }
+        const combined = {
+          score: newResults.reduce((s, r) => s + r.score, 0),
+          maxScore: newResults.reduce((s, r) => s + r.maxScore, 0),
+          correctCount: newResults.reduce((s, r) => s + r.correctCount, 0),
+          unansweredCount: newResults.reduce((s, r) => s + r.unansweredCount, 0),
+          timeSpentSeconds: newResults.reduce((s, r) => s + (r.timeSpentSeconds || 0), 0),
+          gradedQuestions: newResults.flatMap((r) => r.gradedQuestions),
+        };
+        const resultObj = buildResult(combined, {
+          subjectName: `A-Level Mathematics (${customConfig.level}) - ${customConfig.combo}`,
+          testId: customConfig.papers[0].id, examSystem: 'alevel',
         });
-        paperData = await response.json().catch(() => ({}));
-        if (!response.ok) throw new Error(paperData.error || 'Failed to submit paper');
-      } catch (error) {
-        console.error(error);
+        resultObj.sessionIds = newResults.map((r) => r.sessionId);
+        setShowReviewModal(false);
+        writeCached(resultKey(examKey), { examResult: resultObj });
+        localStorage.removeItem(progressKey(examKey));
         setIsAiGrading(false);
-        setExamNotice({ tone: 'error', text: 'Javoblarni yuborib bo‘lmadi: ' + error.message + '. Internetni tekshirib, qayta topshiring.' });
+        onExamComplete(resultObj);
         return;
       }
 
-      const newResults = [...allALevelResults, {
-        paperId: customConfig.papers[currentPaperIndex]?.id,
-        score: Number(paperData.score) || 0,
-        maxScore: Number(paperData.maxScore) || 0,
-        gradedQuestions: paperData.gradedQuestions || [],
-        answers,
-      }];
-      const newAllAnswers = { ...allALevelAnswers, ...answers };
-      const newAllQuestions = [...allALevelQuestions, ...questions];
-      setAllALevelResults(newResults);
-      setAllALevelAnswers(newAllAnswers);
-      setAllALevelQuestions(newAllQuestions);
-      const examKey = getExamKey(testId, customConfig);
+      const essayQuestion = questions.find((q) => q.question_type === 'essay');
+      const essayText = essayQuestion ? (answers[essayQuestion.id] || '') : '';
+      const shouldGradeEssay = !!essayQuestion && essayText.trim().length > 30;
+      if (shouldGradeEssay) setIsAiGrading(true);
 
-      if (currentPaperIndex < customConfig.papers.length - 1) {
-        // Remember progress so a refresh during the break continues with the next paper.
-        writeCached(progressKey(examKey), {
-          sessionId: null, answers: {}, currentIndex: 0,
-          alevelPaperIndex: currentPaperIndex + 1, allALevelResults: newResults,
-          allALevelAnswers: newAllAnswers, allALevelQuestions: newAllQuestions,
-        });
-        setIsAiGrading(false);
-        setShowReviewModal(false); // otherwise the submit dialog stays open over the next paper
-        setIsALevelBreak(true);
-        return; // wait for user to continue
-      }
-
-      // Last paper: combine the server-graded results of every paper.
-      const allGraded = newResults.flatMap(r => r.gradedQuestions);
-      const mergedAnswers = Object.assign({}, ...newResults.map(r => r.answers));
-      const earned = Number(newResults.reduce((sum, r) => sum + r.score, 0).toFixed(1));
-      const max = Number(newResults.reduce((sum, r) => sum + r.maxScore, 0).toFixed(1));
-      const resultObj = {
-        subject: { name: `A-Level Mathematics (${customConfig.level}) - ${customConfig.combo}`, id: customConfig.papers[0].id, system: 'alevel' },
-        questions: allGraded,
-        answers: Object.fromEntries(
-          Object.entries(mergedAnswers).map(([qid, ansVal]) => {
-            const q = allGraded.find(item => item.id === qid);
-            if (!q) return [qid, null];
-            if (q.question_type === 'written') return [qid, ansVal];
-            let opts = q.options;
-            if (typeof opts === 'string') {
-              try { opts = JSON.parse(opts); } catch (e) { opts = null; }
-            }
-            return [qid, opts ? opts[ansVal] : null];
-          })
-        ),
-        correctCount: allGraded.filter(q => q.is_correct).length,
-        earnedBall: earned,
-        maxBall: max,
-        testScore: earned,
-        timeSpent: null
-      };
-      setShowReviewModal(false);
-      writeCached(resultKey(examKey), { examResult: resultObj });
-      localStorage.removeItem(progressKey(examKey));
+      // Essay grading (AI) and server grading are independent: run them together.
+      const [data, essay] = await Promise.all([
+        submitToServer(),
+        shouldGradeEssay ? gradeEssay(essayQuestion, essayText) : Promise.resolve(null),
+      ]);
       setIsAiGrading(false);
-      // Hand the result off to App, which will persist it and navigate to /exam/results
-      onExamComplete(resultObj);
-      return;
-    }
-
-    // Normal non-ALevel submit
-    setSubmitting(true);
-    let score = 0;
-    let maxScore = 0;
-    let correctAnswersCount = 0;
-    questions.forEach((q, idx) => {
-      let questionPoints = q.points || 1;
-      if (testInfo?.exam_system === 'dtm') {
-        if (idx < 30) questionPoints = 1.1;
-        else if (idx < 60) questionPoints = 3.1;
-        else questionPoints = 2.1;
-      }
-      if (q.question_type !== 'essay') {
-        maxScore += questionPoints;
-      }
-
-      if (q.question_type === 'written') {
-        const userAns = (answers[q.id] || '').toString().trim().toLowerCase();
-        const correctAnsStr = (q.correct_answer_text || '').toString().trim().toLowerCase();
-        const correctAnswers = correctAnsStr.split(',').map(a => a.trim()).filter(a => a !== '');
-        if (correctAnswers.includes(userAns) && userAns !== '') {
-          score += questionPoints;
-          correctAnswersCount++;
-        }
-      } else if (q.question_type !== 'essay') {
-        if (String(answers[q.id]) === String(q.correct_option_index)) {
-          score += questionPoints;
-          correctAnswersCount++;
-        }
-      }
-    });
-
-    let finalTestScore = score;
-    let finalMaxScore = maxScore;
-    
-    if (testInfo?.exam_system === 'milliy_sertifikat' && maxScore > 0) {
-      finalTestScore = Number(((score / maxScore) * 75).toFixed(1));
-      finalMaxScore = 75;
-    }
-
-    let essayScore = null;
-    let essayFeedbackData = null;
-
-    const essayQuestion = questions.find(q => q.question_type === 'essay');
-    const essayAnswerText = essayQuestion ? (answers[essayQuestion.id] || '') : '';
-    const shouldGradeEssay = essayQuestion && essayAnswerText.trim().length > 30;
-
-    if (shouldGradeEssay) setIsAiGrading(true);
-
-    try {
-      const timeSpentSecs = (testInfo ? testInfo.duration_minutes * 60 : 180 * 60) - timeLeft;
-
-      // Essay grading (AI call, can take several seconds) and submitting answers for
-      // authoritative server-side scoring are independent of each other - they used to be
-      // awaited one after another, which is a large part of why results felt slow to load
-      // whenever an exam included an essay question. Running them concurrently cuts that
-      // wait roughly in half.
-      const essayGradingPromise = shouldGradeEssay
-        ? (async () => {
-            try {
-              const apiUrl = import.meta.env.VITE_API_URL || (window.location.hostname === 'localhost' ? 'http://localhost:3001' : '');
-              const response = await fetch(`${apiUrl}/api/grade-essay`, {
-                method: 'POST',
-                headers: {
-                  'Content-Type': 'application/json',
-                  'Authorization': 'Bearer ' + ((await supabase.auth.getSession()).data.session?.access_token || '')
-                },
-                body: JSON.stringify({
-                  // The server grades an exam essay once per session (free or paid) and
-                  // takes the topic/rubric from the exam itself.
-                  sessionId,
-                  topic: essayQuestion.text || 'Mavzu kiritilmagan',
-                  essay: essayAnswerText,
-                  lang: 'uz',
-                  essayType: testInfo?.exam_system === 'ielts' ? 'ielts_task2' : 'onatili'
-                })
-              });
-              const data = await response.json();
-              essayFeedbackData = data;
-              if (data.score) {
-                const match = String(data.score).match(/([0-9]+[\.,]?[0-9]*)/);
-                if (match) essayScore = parseFloat(match[0].replace(',', '.'));
-              }
-            } catch (err) {
-              console.error("Essay grading error:", err);
-            } finally {
-              setIsAiGrading(false);
-            }
-          })()
-        : Promise.resolve();
-
-      let serverQuestions = null;
-      let serverCorrectCount = correctAnswersCount;
-      let serverScore = finalTestScore;
-
-      const submitPromise = sessionId
-        ? (async () => {
-            const tokenResult = await supabase.auth.getSession();
-            const jwt = tokenResult.data.session?.access_token;
-
-            const response = await fetch('/api/submit-exam', {
-              method: 'POST',
-              headers: {
-                'Content-Type': 'application/json',
-                'Authorization': `Bearer ${jwt}`
-              },
-              body: JSON.stringify({
-                sessionId: sessionId,
-                answers: answers,
-                timeSpentSecs: timeSpentSecs
-              })
-            });
-
-            if (!response.ok) {
-              const errData = await response.json();
-              throw new Error(errData.error || 'Failed to submit exam');
-            }
-
-            const data = await response.json();
-            serverScore = data.score; // Authoritative score for non-essay questions
-            if (data.gradedQuestions) {
-              serverQuestions = data.gradedQuestions;
-              serverCorrectCount = data.gradedQuestions.filter(q => q.is_correct).length;
-            }
-          })()
-        : Promise.resolve();
-
-      await Promise.all([essayGradingPromise, submitPromise]);
-
-      // Blend the essay score (if any) into the authoritative server score, instead of
-      // silently discarding it - the server intentionally doesn't grade essay questions
-      // itself (that's this AI call's job), so it has to be combined client-side.
-      let finalCalculatedScore = Number(serverScore.toFixed ? serverScore.toFixed(1) : serverScore);
-      
-      if (testInfo?.exam_system === 'milliy_sertifikat' && maxScore > 0 && sessionId) {
-        finalCalculatedScore = Number(((serverScore / maxScore) * 75).toFixed(1));
-        finalTestScore = finalCalculatedScore;
-      }
-
-      // The essay is reported separately on its own scale (Ona tili: out of 24, IELTS: band).
-      // It is NOT averaged into the test score: the official weighting is not documented, and
-      // averaging a 75-point value with a 24-point one produced a meaningless number.
-      const essayScoreVal = essayScore !== null ? essayScore : null;
-
+      const resultObj = buildResult({ ...data, sessionId }, { ...resultMeta(), essay });
       setShowReviewModal(false);
-
-      const resultQuestions = serverQuestions || questions.map((q, i) => {
-        let pts = q.points || 1;
-        if (testInfo?.exam_system === 'dtm') {
-          if (i < 30) pts = 1.1;
-          else if (i < 60) pts = 3.1;
-          else pts = 2.1;
-        }
-        return {
-          ...q,
-          points: pts,
-          correct: q.question_type === 'written' ? q.correct_answer_text : (q.options ? q.options[q.correct_option_index] : '')
-        };
-      });
-
-      const resultObj = {
-        subject: { name: testInfo?.subject || 'Test', id: testId, system: testInfo?.exam_system || 'dtm' },
-        questions: resultQuestions,
-        answers: Object.fromEntries(
-          Object.entries(answers).map(([qid, ansVal]) => {
-            const q = resultQuestions.find(item => item.id === qid);
-            if (!q) return [qid, null];
-            if (q.question_type === 'written') return [qid, ansVal];
-
-            let opts = q.options;
-            if (typeof opts === 'string') {
-              try { opts = JSON.parse(opts); } catch(e) {}
-            }
-            return [qid, opts ? opts[ansVal] : null];
-          })
-        ),
-        correctCount: serverQuestions ? serverCorrectCount : correctAnswersCount,
-        earnedBall: finalCalculatedScore,
-        maxBall: Number(finalMaxScore.toFixed(1)),
-        timeSpent: formatTime(timeSpentSecs),
-        testScore: Number(finalTestScore.toFixed(1)),
-        essayScore: essayScoreVal,
-        essayMax: essayScoreVal === null ? null : (testInfo?.exam_system === 'ielts' ? 9 : 24),
-        essayFeedback: essayFeedbackData
-      };
-
-      // Persist result cache (for 6h) in case of immediate refresh before /exam/results renders,
-      // then hand off to App which navigates to /exam/results with sessionStorage persistence.
-      const examKey = getExamKey(testId, customConfig);
+      clearPending(sessionId);
       writeCached(resultKey(examKey), { examResult: resultObj });
       localStorage.removeItem(progressKey(examKey));
       onExamComplete(resultObj);
     } catch (error) {
       console.error(error);
-      setExamNotice({ tone: 'error', text: 'Javoblarni yuborib bo‘lmadi: ' + error.message + '. Javoblar saqlanib turibdi, qayta topshiring.' });
+      setIsAiGrading(false);
+      submittingRef.current = false;
       setSubmitting(false);
+      setExamNotice({ tone: 'error', text: `Javoblarni yuborib bo‘lmadi: ${error.message}. Javoblaringiz saqlangan, qayta topshiring.` });
     }
   };
+  const handleSubmitRef = useRef(handleSubmit);
+  handleSubmitRef.current = handleSubmit;
 
   const submitErrorReport = async () => {
     if (!reportMessage.trim()) return;
@@ -672,36 +540,44 @@ export default function ExamLayout({ user, testId, customConfig, onExamComplete,
     try {
       const q = questions[currentIndex];
       const { error } = await supabase.from('error_reports').insert([{
-        test_id: testId || testInfo?.id || null,
-        question_id: q ? q.id : null,
-        user_id: user?.id,
-        message: reportMessage.trim()
+        test_id: testId || testInfo?.id || null, question_id: q ? q.id : null, user_id: user?.id, message: reportMessage.trim(),
       }]);
       if (error) throw error;
       setExamNotice({ tone: 'success', text: 'Xabaringiz yuborildi. Rahmat!' });
       setShowErrorReport(false);
       setReportMessage('');
     } catch (err) {
-      console.error(err);
-      setExamNotice({ tone: 'error', text: 'Xabarni yuborib bo‘lmadi: ' + err.message });
+      setExamNotice({ tone: 'error', text: `Xabarni yuborib bo‘lmadi: ${err.message}` });
     } finally {
       setIsSubmittingReport(false);
     }
   };
 
-  const jumpToQuestion = (index) => {
-    setCurrentIndex(index);
-    setShowBookmarks(false);
-  };
-
-  const handleExit = () => {
-    clearExamCache(getExamKey(testId, customConfig));
+  // Leave now, continue later: the server keeps the session and its answers; its clock
+  // keeps running.
+  const handleLeave = async () => {
+    await autosave.flush();
     onExit();
   };
 
-  if (loading) {
-    return <div className="exam-state"><LoadingState label="Savollar yuklanmoqda…" /></div>;
-  }
+  // End this attempt without a result.
+  const handleAbandon = async () => {
+    if (sessionId) {
+      try { await examApi.abandon(sessionId); } catch { /* the session expires on its own */ }
+      clearPending(sessionId);
+    }
+    clearExamCache(examKey);
+    onExit();
+  };
+
+  const counts = useMemo(() => {
+    const answered = questions.filter((q) => isAnswered(q, answers[q.id])).length;
+    return { answered, unanswered: questions.length - answered, flagged: questions.filter((q) => flags.has(q.id)).length };
+  }, [questions, answers, flags]);
+
+  // ---------- render ----------
+
+  if (loading) return <div className="exam-state"><LoadingState label="Savollar yuklanmoqda…" /></div>;
 
   if (isAiGrading) {
     return (
@@ -709,7 +585,7 @@ export default function ExamLayout({ user, testId, customConfig, onExamComplete,
         <div className="state state--center" role="status" aria-live="polite">
           <span className="spinner spinner--lg" aria-hidden="true" />
           <p className="state__title">Javoblar tekshirilmoqda</p>
-          <p className="state__body">Esse sun’iy intellekt tomonidan baholanmoqda. Bu bir necha soniya oladi.</p>
+          <p className="state__body">Natija serverda hisoblanmoqda. Esse bo‘lsa, u sun’iy intellekt tomonidan baholanadi.</p>
         </div>
       </div>
     );
@@ -720,30 +596,30 @@ export default function ExamLayout({ user, testId, customConfig, onExamComplete,
       <div className="exam-state">
         <div className="state state--center">
           <h1 className="t-page">Tanaffus vaqti</h1>
-          <p className="state__body">
-            {customConfig?.papers[currentPaperIndex]?.title} qismi yakunlandi. Tayyor bo‘lganingizda keyingi qismni boshlang.
-          </p>
+          <p className="state__body">{customConfig?.papers[currentPaperIndex]?.title} qismi yakunlandi. Tayyor bo‘lganingizda keyingi qismni boshlang.</p>
           <button
             type="button"
             className="btn btn--primary btn--lg"
             onClick={() => {
-              setAnswers({}); // clear local answers for next paper
+              setAnswers({});
+              setFlags(new Set());
+              timeSpent.current = {};
+              setServerState(null);
+              setSessionId(null);
               setCurrentIndex(0);
               setIsALevelBreak(false);
-              setCurrentPaperIndex(prev => prev + 1);
+              setCurrentPaperIndex((p) => p + 1);
             }}
           >
-            Keyingi qismga o'tish
+            Keyingi qismga o‘tish
           </button>
         </div>
       </div>
     );
   }
 
-  const currentQ = questions[currentIndex];
-  if (questions.length === 0 && !loading) {
-    const isSessionError = testInfo?.error &&
-      (testInfo.error.toLowerCase().includes('expired') || testInfo.error.toLowerCase().includes('invalid'));
+  if (questions.length === 0) {
+    const isSessionError = testInfo?.error && /expired|invalid|over/i.test(testInfo.error);
     return (
       <div className="exam-state">
         <div className="state state--center">
@@ -751,76 +627,57 @@ export default function ExamLayout({ user, testId, customConfig, onExamComplete,
           <p className="state__body">
             {isSessionError
               ? 'Imtihon sessiyasi muddati tugagan. Yangi sessiya boshlash uchun qayta urinib ko‘ring.'
-              : testInfo?.error
-                ? `Xato: ${testInfo.error}`
-                : 'Bu test uchun hali savollar kiritilmagan yoki yuklashda xatolik bo‘ldi.'}
+              : testInfo?.error ? `Xato: ${testInfo.error}` : 'Bu test uchun hali savollar kiritilmagan yoki yuklashda xatolik bo‘ldi.'}
           </p>
           <div className="cluster" style={{ justifyContent: 'center' }}>
-            {isSessionError && (
-              <button
-                type="button"
-                className="btn btn--primary"
-                onClick={() => {
-                  const examKey = getExamKey(testId, customConfig);
-                  clearExamCache(examKey);
-                  setTestInfo(null);
-                  setQuestions([]);
-                  setLoading(true);
-                  setRetryCount(c => c + 1);
-                }}
-              >
-                Qayta urinish
-              </button>
-            )}
-            <button type="button" onClick={handleExit} className="btn">Orqaga qaytish</button>
+            <button
+              type="button"
+              className="btn btn--primary"
+              onClick={() => { clearExamCache(examKey); setTestInfo(null); setQuestions([]); setLoading(true); setRetryCount((c) => c + 1); }}
+            >
+              Qayta urinish
+            </button>
+            <button type="button" onClick={onExit} className="btn">Orqaga qaytish</button>
           </div>
         </div>
       </div>
     );
   }
 
-  const answeredCount = Object.keys(answers).length;
-  const unansweredCount = questions.length - answeredCount;
-  const progressPercent = Math.round((answeredCount / questions.length) * 100);
-  const timerPercent = testInfo ? ((timeLeft / (testInfo.duration_minutes * 60)) * 100) : 100;
-  const lowTime = timeLeft <= 5 * 60;
-  const pauseBlocked = !isPaused && (pauseCount >= 2 || pauseTimeLeft <= 0);
+  const currentQ = questions[currentIndex];
+  const progressPercent = Math.round((counts.answered / questions.length) * 100);
+  const timerPercent = totalSeconds > 0 && timeLeft !== null ? (timeLeft / totalSeconds) * 100 : 100;
+  const lowTime = timeLeft !== null && timeLeft <= 5 * 60;
+  const pausesLeft = serverState ? Math.max(0, (serverState.maxPauses || 0) - (serverState.pauseCount || 0)) : 0;
+  const pauseBlocked = !paused && (!isTimedByServer || pausesLeft <= 0 || (serverState.pausedSeconds || 0) >= (serverState.pauseAllowanceSeconds || 0));
+  const saveLabel = SAVE_LABELS[autosave.status];
+  const typeLabel = currentQ ? TYPE_LABELS[currentQ.question_type || 'mcq'] : null;
 
   const dtmSection = () => {
     const mains = (testInfo.subject || '').split('|');
-    const main1 = mains[0] || '1-asosiy fan';
-    const main2 = mains[1] || '2-asosiy fan';
     if (currentIndex < 10) return 'Majburiy: ona tili';
     if (currentIndex < 20) return 'Majburiy: matematika';
     if (currentIndex < 30) return 'Majburiy: O‘zbekiston tarixi';
-    if (currentIndex < 60) return `Asosiy fan: ${main1}`;
-    if (currentIndex < 90) return `Asosiy fan: ${main2}`;
+    if (currentIndex < 60) return `Asosiy fan: ${mains[0] || '1-asosiy fan'}`;
+    if (currentIndex < 90) return `Asosiy fan: ${mains[1] || '2-asosiy fan'}`;
     return 'DTM testi';
-  };
-
-  const parseAB = (qid) => {
-    let cVal = { a: '', b: '' };
-    try { if (answers[qid]) cVal = JSON.parse(answers[qid]); } catch { /* keep empty */ }
-    return cVal;
   };
 
   const answerGrid = (onPick, showCurrent) => (
     <div className="qgrid" role="list">
       {questions.map((q, i) => {
-        const isCurrent = showCurrent && i === currentIndex;
-        const isAnswered = answers[q.id] !== undefined;
-        const isBookmarked = bookmarks.has(q.id);
-        const state = isAnswered ? 'javob berilgan' : 'javob berilmagan';
+        const answered = isAnswered(q, answers[q.id]);
+        const flagged = flags.has(q.id);
         return (
           <button
             key={q.id}
             type="button"
             role="listitem"
             className="qgrid__cell fig"
-            data-answered={isAnswered || undefined}
-            data-flag={isBookmarked || undefined}
-            aria-current={isCurrent ? 'step' : undefined}
-            aria-label={`${i + 1}-savol, ${state}${isBookmarked ? ', belgilangan' : ''}`}
+            data-answered={answered || undefined}
+            data-flag={flagged || undefined}
+            aria-current={showCurrent && i === currentIndex ? 'step' : undefined}
+            aria-label={`${i + 1}-savol, ${answered ? 'javob berilgan' : 'javob berilmagan'}${flagged ? ', qayta ko‘rish uchun belgilangan' : ''}`}
             onClick={() => onPick(i)}
           >
             {i + 1}
@@ -834,9 +691,25 @@ export default function ExamLayout({ user, testId, customConfig, onExamComplete,
     <ul className="qlegend list-plain t-xs t-muted">
       <li><span className="qlegend__key" data-answered="true" aria-hidden="true" /> Javob berilgan</li>
       <li><span className="qlegend__key" aria-hidden="true" /> Javob berilmagan</li>
-      <li><span className="qlegend__key" data-flag="true" aria-hidden="true" /> Belgilangan</li>
+      <li><span className="qlegend__key" data-flag="true" aria-hidden="true" /> Qayta ko‘rish</li>
     </ul>
   );
+
+  const compactSheetInput = (q, idx) => {
+    const type = q.question_type || 'mcq';
+    if (['mcq', 'matching', 'true_false'].includes(type) && Array.isArray(q.options)) {
+      return (
+        <div className="groove" role="radiogroup" aria-label={`${idx + 1}-savol variantlari`}>
+          {q.options.map((_, oIdx) => (
+            <button key={oIdx} type="button" role="radio" aria-checked={answers[q.id] === oIdx} aria-pressed={answers[q.id] === oIdx} onClick={() => setAnswer(q, oIdx)} disabled={paused}>
+              {String.fromCharCode(65 + oIdx)}
+            </button>
+          ))}
+        </div>
+      );
+    }
+    return <QuestionInput question={q} value={answers[q.id]} onChange={(v) => setAnswer(q, v)} number={idx + 1} />;
+  };
 
   return (
     <div className="exam">
@@ -849,30 +722,39 @@ export default function ExamLayout({ user, testId, customConfig, onExamComplete,
           </div>
         </div>
 
-        <div className="exam__timer" data-low={lowTime || undefined} role="timer" aria-label={`Qolgan vaqt ${formatTime(timeLeft)}`}>
+        <div className="exam__timer" data-low={lowTime || undefined}>
           <Clock size={16} aria-hidden="true" />
-          <span className="fig exam__time">{formatTime(timeLeft)}</span>
-          <button
-            type="button"
-            className="btn btn--icon btn--ghost btn--sm"
-            onClick={() => {
-              if (pauseBlocked) return;
-              if (!isPaused) setPauseCount(prev => prev + 1);
-              setIsPaused(!isPaused);
-            }}
-            disabled={pauseBlocked}
-            aria-pressed={isPaused}
-            aria-label={isPaused ? 'Davom ettirish' : `Pauza (qolgan: ${Math.max(0, 2 - pauseCount)} marta, ${Math.floor(pauseTimeLeft / 60)} daqiqa)`}
-            title={pauseBlocked ? 'Pauza limiti tugagan (2 marta, 5 daqiqa)' : undefined}
-          >
-            {isPaused ? <Play size={16} /> : <Pause size={16} />}
-          </button>
+          <span className="fig exam__time" role="timer" aria-live="off" aria-label={timeLeft === null ? 'Vaqt cheklanmagan' : `Qolgan vaqt ${formatClock(timeLeft)}`} data-testid="exam-timer">
+            {timeLeft === null ? '—' : formatClock(timeLeft)}
+          </span>
+          {isTimedByServer && (
+            <button
+              type="button"
+              className="btn btn--icon btn--ghost btn--sm"
+              onClick={togglePause}
+              disabled={pauseBusy || (pauseBlocked && !paused)}
+              aria-pressed={paused}
+              aria-label={paused ? 'Davom ettirish' : `Pauza (yana ${pausesLeft} marta mumkin)`}
+              title={pauseBlocked && !paused ? 'Pauza limiti tugagan (2 marta, jami 5 daqiqa)' : undefined}
+              data-testid="pause-button"
+            >
+              {paused ? <Play size={16} /> : <Pause size={16} />}
+            </button>
+          )}
           <span className="meter exam__meter" aria-hidden="true"><span style={{ '--v': Math.max(0, Math.min(1, timerPercent / 100)) }} /></span>
         </div>
 
         <div className="exam__tools">
-          <button type="button" className="btn btn--ghost btn--sm" onClick={() => setShowBookmarks(true)}>
-            <Bookmark size={16} aria-hidden="true" /> <span className="exam__tool-label">Belgilanganlar</span>{bookmarks.size > 0 && <span className="fig"> {bookmarks.size}</span>}
+          {saveLabel && (
+            <span className="exam__save t-xs" data-status={autosave.status} role="status" aria-live="polite" data-testid="save-status">
+              {autosave.status === 'saved' && <CloudCheck size={14} aria-hidden="true" />}
+              {(autosave.status === 'offline' || autosave.status === 'error') && <CloudOff size={14} aria-hidden="true" />}
+              {autosave.status === 'saving' && <Loader2 size={14} aria-hidden="true" className="exam__spin" />}
+              <span className="exam__tool-label">{saveLabel}</span>
+            </span>
+          )}
+          <button type="button" className="btn btn--ghost btn--sm" onClick={() => setShowFlagged(true)}>
+            <Flag size={16} aria-hidden="true" /> <span className="exam__tool-label">Belgilanganlar</span>{counts.flagged > 0 && <span className="fig"> {counts.flagged}</span>}
           </button>
           <button type="button" className="btn btn--ghost btn--sm" onClick={() => setShowErrorReport(true)}>
             <AlertCircle size={16} aria-hidden="true" /> <span className="exam__tool-label">Xato haqida</span>
@@ -890,14 +772,21 @@ export default function ExamLayout({ user, testId, customConfig, onExamComplete,
         </div>
       )}
 
-      {isPaused && (
-        <div className="notice notice--warning exam__paused" role="status">
-          <Pause size={16} aria-hidden="true" />
-          <p>Pauza. Taymer to‘xtagan. Pauza vaqti qoldi: <span className="fig">{formatTime(pauseTimeLeft)}</span></p>
+      {paused ? (
+        <div className="exam-state" data-testid="pause-screen">
+          <div className="state state--center" role="status">
+            <Pause size={28} aria-hidden="true" />
+            <p className="state__title">Pauza</p>
+            <p className="state__body">
+              Taymer to‘xtatilgan va savollar yashirilgan. Pauza vaqti qoldi: <span className="fig t-strong">{formatClock(pauseLeft)}</span>.
+              Vaqt tugasa, imtihon o‘zi davom etadi.
+            </p>
+            <button type="button" className="btn btn--primary btn--lg" onClick={togglePause} disabled={pauseBusy}>
+              <Play size={16} aria-hidden="true" /> Davom ettirish
+            </button>
+          </div>
         </div>
-      )}
-
-      {testInfo?.pdf_url ? (
+      ) : testInfo?.pdf_url ? (
         <div className="exam__pdf">
           <div className="exam__paper">
             <iframe src={testInfo.pdf_url} title="Imtihon varaqasi" />
@@ -910,45 +799,7 @@ export default function ExamLayout({ user, testId, customConfig, onExamComplete,
                   <div className="t-strong">
                     {q.text && q.text.replace(/<[^>]+>/g, '').trim() !== '' ? <MathText>{q.text}</MathText> : `Savol ${idx + 1}`}
                   </div>
-                  {q.question_type === 'multipart_ab' ? (
-                    <div className="stack stack-sm exam-written-answer">
-                      {['a', 'b'].map(part => {
-                        const cVal = parseAB(q.id);
-                        return (
-                          <label key={part} className="exam__ab">
-                            <span className="fig">{part})</span>
-                            <input
-                              className="input"
-                              type="text"
-                              value={cVal[part] || ''}
-                              aria-label={`${idx + 1}-savol, ${part} qism javobi`}
-                              onChange={e => {
-                                const nVal = { ...cVal, [part]: e.target.value };
-                                setAnswers(prev => ({ ...prev, [q.id]: JSON.stringify(nVal) }));
-                              }}
-                            />
-                          </label>
-                        );
-                      })}
-                    </div>
-                  ) : q.question_type === 'written' ? (
-                    <div className="exam-written-answer">
-                      <textarea
-                        className="textarea"
-                        aria-label={`${idx + 1}-savol javobi`}
-                        value={answers[q.id] || ''}
-                        onChange={(e) => setAnswers(prev => ({ ...prev, [q.id]: e.target.value }))}
-                      />
-                    </div>
-                  ) : (
-                    <div className="groove" role="group" aria-label={`${idx + 1}-savol variantlari`}>
-                      {q.options && Array.isArray(q.options) && q.options.map((opt, oIdx) => (
-                        <button key={oIdx} type="button" aria-pressed={answers[q.id] === oIdx} onClick={() => handleSelectOption(q.id, oIdx)}>
-                          {String.fromCharCode(65 + oIdx)}
-                        </button>
-                      ))}
-                    </div>
-                  )}
+                  {compactSheetInput(q, idx)}
                 </li>
               ))}
             </ol>
@@ -963,7 +814,7 @@ export default function ExamLayout({ user, testId, customConfig, onExamComplete,
             <div className="exam__progress">
               <span className="t-small"><span className="fig t-strong">{currentIndex + 1}</span> <span className="t-muted">/ {questions.length}</span></span>
               <span className="meter" aria-hidden="true"><span style={{ '--v': progressPercent / 100 }} /></span>
-              <span className="t-xs t-muted"><span className="fig">{answeredCount}</span> javob berilgan</span>
+              <span className="t-xs t-muted"><span className="fig">{counts.answered}</span> javob berilgan</span>
             </div>
 
             {currentQ && (
@@ -971,15 +822,19 @@ export default function ExamLayout({ user, testId, customConfig, onExamComplete,
                 <div className="exam__q-head">
                   <h1 id={`q-${currentQ.id}`} className="t-small t-muted">
                     {currentQ.question_type === 'essay' ? 'Esse' : `${currentIndex + 1}-savol`}
-                    {currentQ.question_type === 'written' && ', yozma javob'}
-                    {currentQ.question_type === 'multipart_ab' && ', a va b qismlar'}
+                    {typeLabel && currentQ.question_type !== 'essay' && `, ${typeLabel}`}
                   </h1>
-                  {currentQ.question_type !== 'essay' && (
-                    <button type="button" className="btn btn--ghost btn--sm" aria-pressed={bookmarks.has(currentQ.id)} onClick={() => toggleBookmark(currentQ.id)}>
-                      <Bookmark size={16} fill={bookmarks.has(currentQ.id) ? 'currentColor' : 'none'} aria-hidden="true" />
-                      {bookmarks.has(currentQ.id) ? 'Belgilangan' : 'Belgilash'}
+                  <div className="cluster" style={{ gap: 'var(--space-2xs)' }}>
+                    <button type="button" className="btn btn--ghost btn--sm" aria-pressed={flags.has(currentQ.id)} onClick={() => toggleFlag(currentQ)} data-testid="flag-button">
+                      <Flag size={16} fill={flags.has(currentQ.id) ? 'currentColor' : 'none'} aria-hidden="true" />
+                      {flags.has(currentQ.id) ? 'Belgilangan' : 'Qayta ko‘rish'}
                     </button>
-                  )}
+                    {currentQ.question_type !== 'essay' && user && (
+                      <button type="button" className="btn btn--ghost btn--sm btn--icon" aria-pressed={bookmarks.has(currentQ.id)} aria-label={bookmarks.has(currentQ.id) ? 'Saqlanganlardan olib tashlash' : 'Saqlanganlarga qo‘shish'} title="Saqlanganlar" onClick={() => toggleBookmark(currentQ.id)}>
+                        <Bookmark size={16} fill={bookmarks.has(currentQ.id) ? 'currentColor' : 'none'} aria-hidden="true" />
+                      </button>
+                    )}
+                  </div>
                 </div>
 
                 {currentQ.question_type === 'essay' ? (
@@ -993,69 +848,30 @@ export default function ExamLayout({ user, testId, customConfig, onExamComplete,
 
                 {currentQ.image_url && <img src={currentQ.image_url} alt={`${currentIndex + 1}-savol rasmi`} className="exam__q-img" />}
 
-                {currentQ.question_type === 'essay' ? (
-                  <div className="exam-written-answer field">
-                    <label className="visually-hidden" htmlFor={`a-${currentQ.id}`}>Esse matni</label>
-                    <textarea id={`a-${currentQ.id}`} className="textarea exam__essay" value={answers[currentQ.id] || ''} onChange={(e) => setAnswers(prev => ({ ...prev, [currentQ.id]: e.target.value }))} />
-                    <p className="help fig">{(answers[currentQ.id] || '').trim().split(/\s+/).filter(Boolean).length} so‘z</p>
-                  </div>
-                ) : currentQ.question_type === 'multipart_ab' ? (
-                  <div className="exam-written-answer stack">
-                    {['a', 'b'].map(part => {
-                      const cVal = parseAB(currentQ.id);
-                      return (
-                        <label key={part} className="exam__ab">
-                          <span className="fig t-strong">{part})</span>
-                          <input
-                            className="input"
-                            type="text"
-                            aria-label={`${part} qism javobi`}
-                            value={cVal[part] || ''}
-                            onChange={e => {
-                              const nVal = { ...cVal, [part]: e.target.value };
-                              setAnswers(prev => ({ ...prev, [currentQ.id]: JSON.stringify(nVal) }));
-                            }}
-                          />
-                        </label>
-                      );
-                    })}
-                  </div>
-                ) : currentQ.question_type === 'written' ? (
-                  <div className="exam-written-answer">
-                    <label className="visually-hidden" htmlFor={`a-${currentQ.id}`}>Javobingiz</label>
-                    <textarea id={`a-${currentQ.id}`} className="textarea" value={answers[currentQ.id] || ''} onChange={(e) => setAnswers(prev => ({ ...prev, [currentQ.id]: e.target.value }))} />
-                  </div>
-                ) : (
-                  <div className="exam__options" role="radiogroup" aria-labelledby={`q-${currentQ.id}`}>
-                    {currentQ.options && Array.isArray(currentQ.options) && currentQ.options.map((opt, idx) => {
-                      const isSelected = answers[currentQ.id] === idx;
-                      return (
-                        <button
-                          key={idx}
-                          type="button"
-                          role="radio"
-                          aria-checked={isSelected}
-                          className="option exam-option"
-                          onClick={() => handleSelectOption(currentQ.id, idx)}
-                        >
-                          <span className="option__key" aria-hidden="true">{String.fromCharCode(65 + idx)}</span>
-                          <span className="option__text"><MathText>{opt}</MathText></span>
-                        </button>
-                      );
-                    })}
-                  </div>
-                )}
+                <QuestionInput
+                  question={currentQ}
+                  value={answers[currentQ.id]}
+                  onChange={(v) => setAnswer(currentQ, v)}
+                  labelledBy={`q-${currentQ.id}`}
+                  number={currentIndex + 1}
+                />
               </article>
             )}
 
             <div className="exam__controls">
-              <button type="button" className="btn" disabled={currentIndex === 0} onClick={() => setCurrentIndex(prev => prev - 1)}>
+              <button type="button" className="btn" disabled={currentIndex === 0} onClick={() => goTo(currentIndex - 1)}>
                 <ChevronLeft size={16} aria-hidden="true" /> Oldingi
               </button>
-              <button type="button" className="btn btn--primary" disabled={currentIndex === questions.length - 1} onClick={() => setCurrentIndex(prev => prev + 1)}>
-                Keyingi <ChevronRight size={16} aria-hidden="true" />
-              </button>
-              <button type="button" className="btn exam__grid-toggle" aria-expanded={showGrid} onClick={() => setShowGrid(v => !v)}>
+              {currentIndex === questions.length - 1 ? (
+                <button type="button" className="btn btn--primary" onClick={() => setShowReviewModal(true)}>
+                  <Flag size={16} aria-hidden="true" /> Tekshirish va topshirish
+                </button>
+              ) : (
+                <button type="button" className="btn btn--primary" onClick={() => goTo(currentIndex + 1)}>
+                  Keyingi <ChevronRight size={16} aria-hidden="true" />
+                </button>
+              )}
+              <button type="button" className="btn exam__grid-toggle" aria-expanded={showGrid} onClick={() => setShowGrid((v) => !v)}>
                 <Grid3x3 size={16} aria-hidden="true" /> Savollar
               </button>
             </div>
@@ -1068,32 +884,28 @@ export default function ExamLayout({ user, testId, customConfig, onExamComplete,
               <span className="t-xs t-muted"><span className="fig">{progressPercent}%</span> bajarildi</span>
               <button type="button" className="btn btn--ghost btn--sm exam__side-close" onClick={() => setShowGrid(false)}>Yopish</button>
             </div>
-            {answerGrid((i) => { setCurrentIndex(i); setShowGrid(false); }, true)}
+            {answerGrid((i) => { goTo(i); setShowGrid(false); }, true)}
             {legend}
             <button type="button" className="btn btn--primary btn--block btn-submit-exam" onClick={() => setShowReviewModal(true)} disabled={submitting}>
               <Flag size={16} aria-hidden="true" /> Imtihonni yakunlash
             </button>
-            <p className="help">Sahifani yopsangiz, javoblar shu qurilmada 6 soat saqlanadi.</p>
+            <p className="help">Javoblar serverga avtomatik saqlanadi. Sahifa yangilansa yoki internet uzilsa ham yo‘qolmaydi.</p>
           </aside>
         </div>
       )}
 
-      <Modal open={showBookmarks} onClose={() => setShowBookmarks(false)} title={`Belgilangan savollar (${bookmarks.size})`} width="420px">
-        {bookmarks.size === 0 ? (
-          <p className="t-muted">Belgilangan savol yo‘q. Savol yonidagi “Belgilash”ni bosing.</p>
+      <Modal open={showFlagged} onClose={() => setShowFlagged(false)} title={`Qayta ko‘rish uchun belgilangan (${counts.flagged})`} width="420px">
+        {counts.flagged === 0 ? (
+          <p className="t-muted">Belgilangan savol yo‘q. Savol yonidagi “Qayta ko‘rish”ni bosing.</p>
         ) : (
           <ul className="list-plain stack stack-sm">
-            {Array.from(bookmarks).map(qid => {
-              const qIndex = questions.findIndex(q => q.id === qid);
-              if (qIndex === -1) return null;
-              return (
-                <li key={qid}>
-                  <button type="button" className="menu__item" onClick={() => jumpToQuestion(qIndex)}>
-                    {qIndex + 1}-savol <ChevronRight size={16} aria-hidden="true" style={{ marginLeft: 'auto' }} />
-                  </button>
-                </li>
-              );
-            })}
+            {questions.map((q, i) => (flags.has(q.id) ? (
+              <li key={q.id}>
+                <button type="button" className="menu__item" onClick={() => { goTo(i); setShowFlagged(false); }}>
+                  {i + 1}-savol{isAnswered(q, answers[q.id]) ? '' : ' (javobsiz)'} <ChevronRight size={16} aria-hidden="true" style={{ marginLeft: 'auto' }} />
+                </button>
+              </li>
+            ) : null))}
           </ul>
         )}
       </Modal>
@@ -1113,8 +925,8 @@ export default function ExamLayout({ user, testId, customConfig, onExamComplete,
         )}
       >
         <div className="field">
-          <label className="label" htmlFor="err-report">{questions[currentIndex] ? `${currentIndex + 1}-savol: nima noto‘g‘ri?` : 'Nima noto‘g‘ri?'}</label>
-          <textarea id="err-report" className="textarea" value={reportMessage} onChange={e => setReportMessage(e.target.value)} />
+          <label className="label" htmlFor="err-report">{currentQ ? `${currentIndex + 1}-savol: nima noto‘g‘ri?` : 'Nima noto‘g‘ri?'}</label>
+          <textarea id="err-report" className="textarea" value={reportMessage} onChange={(e) => setReportMessage(e.target.value)} />
           <p className="help">Xabar administratorga savol raqami bilan boradi.</p>
         </div>
       </Modal>
@@ -1123,15 +935,24 @@ export default function ExamLayout({ user, testId, customConfig, onExamComplete,
         open={showExitConfirm}
         onClose={() => setShowExitConfirm(false)}
         title="Imtihondan chiqasizmi?"
-        width="440px"
+        width="480px"
         footer={(
           <>
-            <button type="button" className="btn btn--ghost" onClick={() => setShowExitConfirm(false)}>Davom etish</button>
-            <button type="button" className="btn btn--danger" onClick={handleExit}>Chiqish</button>
+            <button type="button" className="btn btn--ghost" onClick={() => setShowExitConfirm(false)}>Imtihonga qaytish</button>
+            {isTimedByServer && <button type="button" className="btn" onClick={handleLeave} data-testid="leave-later">Keyinroq davom ettirish</button>}
+            <button type="button" className="btn btn--danger" onClick={handleAbandon} data-testid="abandon">Urinishni bekor qilish</button>
           </>
         )}
       >
-        <p className="t-muted">Chiqsangiz, bu urinishdagi javoblar o‘chiriladi va natija saqlanmaydi.</p>
+        <div className="stack stack-sm">
+          {isTimedByServer && (
+            <p>
+              <strong>Keyinroq davom ettirish:</strong> javoblaringiz saqlangan. Shu testni qayta ochsangiz, qolgan joyingizdan davom etasiz.
+              Vaqt to‘xtamaydi; muddat tugasa, saqlangan javoblar avtomatik baholanadi.
+            </p>
+          )}
+          <p className="t-muted"><strong>Urinishni bekor qilish:</strong> bu urinish natijasiz yakunlanadi.</p>
+        </div>
       </Modal>
 
       <Modal
@@ -1143,7 +964,7 @@ export default function ExamLayout({ user, testId, customConfig, onExamComplete,
         footer={(
           <>
             <button type="button" className="btn btn--ghost" onClick={() => setShowReviewModal(false)} disabled={submitting}>Davom etish</button>
-            <button type="button" onClick={handleSubmit} disabled={submitting} className="btn btn--primary btn-submit-exam">
+            <button type="button" onClick={() => handleSubmit()} disabled={submitting} className="btn btn--primary btn-submit-exam" data-testid="confirm-submit">
               {submitting ? 'Yuborilmoqda…' : 'Topshirish'}
             </button>
           </>
@@ -1151,14 +972,16 @@ export default function ExamLayout({ user, testId, customConfig, onExamComplete,
       >
         <div className="stack">
           {examNotice?.tone === 'error' && <div className="notice notice--error" role="alert"><p>{examNotice.text}</p></div>}
-          <p>
-            <span className="fig t-strong">{answeredCount}</span> ta savolga javob berilgan
-            {unansweredCount > 0 && <>, <span className="fig t-strong">{unansweredCount}</span> tasi bo‘sh</>}.
-            {unansweredCount > 0 ? ' Bo‘sh savolni ochish uchun raqamini bosing.' : ''}
-          </p>
+          <dl className="stats">
+            <div className="stat"><dt className="stat__label">Javob berilgan</dt><dd className="stat__value fig">{counts.answered}</dd></div>
+            <div className="stat"><dt className="stat__label">Bo‘sh</dt><dd className="stat__value fig" data-testid="unanswered-count">{counts.unanswered}</dd></div>
+            <div className="stat"><dt className="stat__label">Belgilangan</dt><dd className="stat__value fig">{counts.flagged}</dd></div>
+            {timeLeft !== null && <div className="stat"><dt className="stat__label">Qolgan vaqt</dt><dd className="stat__value fig">{formatClock(timeLeft)}</dd></div>}
+          </dl>
+          {counts.unanswered > 0 && <p>Bo‘sh yoki belgilangan savolni ochish uchun raqamini bosing.</p>}
           {legend}
-          {answerGrid((i) => { setCurrentIndex(i); setShowReviewModal(false); }, false)}
-          <p className="help">Topshirgandan keyin javoblarni o‘zgartirib bo‘lmaydi.</p>
+          {answerGrid((i) => { goTo(i); setShowReviewModal(false); }, false)}
+          <p className="help">Topshirgandan keyin javoblarni o‘zgartirib bo‘lmaydi. Natija serverda hisoblanadi.</p>
         </div>
       </Modal>
     </div>

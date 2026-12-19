@@ -99,6 +99,7 @@ export default function ProgressView({ lang, user, onNavigate }) {
         .from('test_sessions')
         .select('id, score, completed_at, test_id, mock_tests(subject, exam_system, title, question_count)')
         .eq('user_id', user.id)
+        .eq('status', 'completed')
         .order('completed_at', { ascending: true });
       if (!error && data) {
         setTestHistory(data);

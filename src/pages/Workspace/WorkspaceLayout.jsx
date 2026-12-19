@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import {
   LayoutDashboard, FileText, TrendingUp, Bot, User, LogOut, Menu, X,
   ShieldAlert, Bookmark, Edit3, CreditCard, RotateCcw,
+  ListChecks,
 } from 'lucide-react';
 import { supabase } from '../../lib/supabase';
 import Wordmark from '../../components/ui/Wordmark';
@@ -20,6 +21,7 @@ const CustomTestSetupView = lazy(() => import('./views/CustomTestSetupView'));
 const MistakesView = lazy(() => import('./views/MistakesView'));
 const BookmarksView = lazy(() => import('./views/BookmarksView'));
 const EssayReviewView = lazy(() => import('./views/EssayReviewView'));
+const ResultsView = lazy(() => import('./views/ResultsView'));
 
 export default function WorkspaceLayout({ user, lang, setLang, onLogout, isAdmin, onEnterAdmin, onStartExam, onStartMistakeRetry, onStartCustomExam, onProfileUpdated, initialView }) {
   const navigate = useNavigate();
@@ -37,6 +39,7 @@ export default function WorkspaceLayout({ user, lang, setLang, onLogout, isAdmin
           .from('test_sessions')
           .select('score, completed_at')
           .eq('user_id', user.id)
+          .eq('status', 'completed')
           .order('completed_at', { ascending: false });
 
         let avgScore = 0;
@@ -106,7 +109,8 @@ export default function WorkspaceLayout({ user, lang, setLang, onLogout, isAdmin
     { id: 'mocks', icon: FileText, uz: 'Mock testlar', ru: 'Пробные тесты' },
     { id: 'mistakes', icon: RotateCcw, uz: 'Xatolar', ru: 'Ошибки' },
     { id: 'bookmarks', icon: Bookmark, uz: 'Saqlanganlar', ru: 'Закладки' },
-    { id: 'progress', icon: TrendingUp, uz: 'Natijalar', ru: 'Результаты' },
+    { id: 'results', icon: ListChecks, uz: 'Natijalarim', ru: 'Мои результаты' },
+    { id: 'progress', icon: TrendingUp, uz: 'Tahlil', ru: 'Аналитика' },
   ];
   const ai = [
     { id: 'ai-tutor', icon: Bot, uz: 'AI ustoz', ru: 'ИИ-наставник' },
@@ -135,6 +139,8 @@ export default function WorkspaceLayout({ user, lang, setLang, onLogout, isAdmin
         return <MistakesView lang={lang} onStartMistakeRetry={onStartMistakeRetry} />;
       case 'bookmarks':
         return <BookmarksView lang={lang} onStartMistakeRetry={onStartMistakeRetry} />;
+      case 'results':
+        return <ResultsView lang={lang} user={user} onStartExam={onStartExam} />;
       case 'progress':
         return <ProgressView lang={lang} stats={stats} user={user} onNavigate={(tab) => navigate(`/${tab}`)} />;
       case 'ai-tutor':
