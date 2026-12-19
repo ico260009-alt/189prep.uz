@@ -315,6 +315,15 @@ describe('exam engine (migration 009)', { skip }, () => {
       'abandon_exam_session(uuid,uuid)', 'exam_session_state(uuid,uuid)', 'list_expired_exam_sessions(uuid,integer)',
       'finalize_exam_session(uuid,uuid,numeric,numeric,integer,integer,integer,jsonb,text,integer)', 'exam_close_pause(uuid)',
     ];
+    test('every exam-engine function has a fixed search_path (Supabase advisor 0011)', () => {
+      const mutable = db.psql(`SELECT p.proname FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
+        WHERE n.nspname = 'public' AND (p.proname LIKE 'exam\\_%' OR p.proname IN ('save_exam_answers', 'pause_exam_session',
+          'resume_exam_session', 'abandon_exam_session', 'list_expired_exam_sessions', 'finalize_exam_session',
+          'enforce_session_lifecycle', 'practice_answer_is_correct'))
+          AND NOT coalesce(p.proconfig, '{}') @> ARRAY['search_path=public'] ORDER BY 1`);
+      assert.deepEqual(mutable, []);
+    });
+
     test('end-user roles cannot execute the new functions', () => {
       for (const f of FNS) {
         assert.equal(one(`SELECT has_function_privilege('anon', 'public.${f}', 'EXECUTE')`), 'f', f);
