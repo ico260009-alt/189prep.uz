@@ -292,6 +292,17 @@ async function removeUnconfirmedSquatter(email) {
   }
 }
 
+// The login page draws its own Telegram button (matching the Google one) and opens Telegram's
+// official login popup, which needs the bot's numeric id. That id is public (it is the part
+// of the token before the colon, and Telegram's own widget puts it in its iframe URL); the
+// secret after the colon never leaves the server.
+app.get('/api/auth/telegram/config', apiLimiter, (req, res) => {
+  const botId = (process.env.TELEGRAM_BOT_TOKEN || '').split(':')[0];
+  if (!/^\d{1,20}$/.test(botId)) return res.status(503).json({ error: 'telegram_unavailable' });
+  res.set('Cache-Control', 'public, max-age=3600');
+  return res.json({ botId: Number(botId) });
+});
+
 app.post('/api/auth/telegram', apiLimiter, async (req, res) => {
   try {
     const { id, first_name, last_name, username, photo_url, auth_date, hash } = req.body || {};

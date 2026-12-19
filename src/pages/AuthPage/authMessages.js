@@ -34,6 +34,7 @@ const M = {
   network: ['Internet aloqasini tekshirib, qayta urinib ko‘ring.', 'Проверьте подключение к интернету и попробуйте снова.'],
   session_missing: ['Havola eskirgan yoki allaqachon ishlatilgan. Yangi havola so‘rang.', 'Ссылка устарела или уже использована. Запросите новую.'],
   same_password: ['Yangi parol eskisidan farq qilsin.', 'Новый пароль должен отличаться от старого.'],
+  telegram_unavailable: ['Telegram orqali kirish hozir ochilmadi. Sahifani yangilang yoki Google/email orqali kiring.', 'Вход через Telegram сейчас недоступен. Обновите страницу или войдите через Google или email.'],
   generic: ['Nimadir xato ketdi. Keyinroq qayta urinib ko‘ring.', 'Что-то пошло не так. Попробуйте позже.'],
 };
 

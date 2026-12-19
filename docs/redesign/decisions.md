@@ -339,7 +339,7 @@ To revert, revert that single commit.
 
 ### How the login works (relevant for the checks)
 
-1. The browser loads `https://telegram.org/js/telegram-widget.js?22` with `data-telegram-login = VITE_TELEGRAM_BOT_USERNAME` (`src/components/auth/TelegramLoginWidget.jsx`).
+1. The login page draws its own "Continue with Telegram" button (`src/pages/AuthPage/TelegramButton.jsx`, the same `.btn` as Google's). It loads `https://telegram.org/js/telegram-widget.js?22` and, on click, opens Telegram's official login popup with `Telegram.Login.auth({ bot_id })`. The numeric bot id comes from `GET /api/auth/telegram/config` (the public part of `TELEGRAM_BOT_TOKEN` before the colon). Since December 2026 the embedded widget iframe (fixed blue pill) is no longer used, so `VITE_TELEGRAM_BOT_USERNAME` is no longer read.
 2. Telegram shows the widget **only on the domain linked to that bot** in BotFather.
 3. The signed payload goes to `POST /api/auth/telegram`. The server verifies it with `TELEGRAM_BOT_TOKEN`; the token must belong to the **same bot** as the username.
 4. The server signs the user in as `tg_<telegram id>@t.me`, with a password derived from `SUPABASE_SECRET_KEY` (HMAC). It creates the user on first login.

@@ -26,7 +26,8 @@ const logs = [];
 async function call(path, { body, headers = {}, ip, token, method = 'POST' } = {}) {
   const h = { 'Content-Type': 'application/json', 'X-Forwarded-For': ip || `10.0.${Math.floor(++ipCounter / 250)}.${ipCounter % 250}`, ...headers };
   if (token) h.Authorization = `Bearer ${token}`;
-  const res = await fetch(baseUrl + path, { method, headers: h, body: typeof body === 'string' ? body : JSON.stringify(body ?? {}) });
+  const payload = method === 'GET' ? undefined : (typeof body === 'string' ? body : JSON.stringify(body ?? {}));
+  const res = await fetch(baseUrl + path, { method, headers: h, body: payload });
   let json = null;
   try { json = await res.json(); } catch { /* empty */ }
   return { status: res.status, body: json, headers: res.headers };
@@ -328,6 +329,29 @@ describe('POST /api/auth/register: abuse protection', () => {
   test('Supabase CAPTCHA rejection → captcha_failed', async () => {
     fake.signupError = { status: 400, code: 'captcha_failed', msg: 'captcha protection: request disallowed' };
     assert.equal((await register({ email: 'c5@example.com', captchaToken: 'tok.x' })).body.error, 'captcha_failed');
+  });
+});
+
+describe('GET /api/auth/telegram/config (login button)', () => {
+  test('returns only the public numeric bot id, never the token secret', async () => {
+    const r = await call('/api/auth/telegram/config', { method: 'GET', body: undefined });
+    assert.equal(r.status, 200);
+    assert.deepEqual(r.body, { botId: 123456 });
+    assert.doesNotMatch(JSON.stringify(r.body), /TEST/);
+  });
+
+  test('a missing or malformed token gives 503, not a guess', async () => {
+    const saved = process.env.TELEGRAM_BOT_TOKEN;
+    try {
+      for (const bad of ['', 'not-a-token', ':TEST', 'abc:TEST']) {
+        process.env.TELEGRAM_BOT_TOKEN = bad;
+        const r = await call('/api/auth/telegram/config', { method: 'GET', body: undefined });
+        assert.equal(r.status, 503, bad);
+        assert.equal(r.body.error, 'telegram_unavailable');
+      }
+    } finally {
+      process.env.TELEGRAM_BOT_TOKEN = saved;
+    }
   });
 });
 

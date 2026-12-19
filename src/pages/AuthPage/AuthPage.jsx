@@ -2,7 +2,7 @@ import React, { useRef, useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { ArrowLeft, Loader2, AlertCircle, CheckCircle2, MailCheck } from 'lucide-react';
 import { supabase } from '../../lib/supabase';
-import TelegramLoginWidget from '../../components/auth/TelegramLoginWidget';
+import TelegramButton from './TelegramButton';
 import Wordmark from '../../components/ui/Wordmark';
 import { TextField, PasswordField, Captcha } from './AuthFields';
 import { CAPTCHA_SITE_KEY, authMessage, supabaseErrorCode } from './authMessages';
@@ -230,19 +230,15 @@ export default function AuthPage({ lang = 'uz', onAuthSuccess, onBackToHome }) {
             </div>
           )}
 
-          <div className="stack" aria-busy={loading !== null}>
-            <div className="auth__telegram" data-busy={loading === 'telegram'} style={{ pointerEvents: loading !== null ? 'none' : 'auto' }}>
-              {loading === 'telegram' && <span className="auth__telegram-busy"><Loader2 size={20} className="animate-spin" aria-hidden="true" /></span>}
-              <TelegramLoginWidget
-                botName={import.meta.env.VITE_TELEGRAM_BOT_USERNAME || 'placeholder_bot'}
-                buttonSize="large"
-                cornerRadius={8}
-                lang={ru ? 'ru' : 'en'}
-                onAuthCallback={handleTelegramAuth}
-              />
-            </div>
-
-            <div className="auth__or"><span className="t-small t-muted">{ru ? 'или' : 'yoki'}</span></div>
+          <div className="stack stack-sm" aria-busy={loading !== null}>
+            <TelegramButton
+              lang={lang}
+              label={ru ? 'Продолжить через Telegram' : 'Telegram orqali davom etish'}
+              busy={loading === 'telegram'}
+              disabled={loading !== null}
+              onAuth={handleTelegramAuth}
+              onError={(code) => setError(authMessage(code, lang))}
+            />
 
             <button type="button" onClick={handleGoogleAuth} disabled={loading !== null} className="btn btn--lg btn--block">
               {loading === 'google' ? <Loader2 size={20} className="animate-spin" aria-hidden="true" /> : (

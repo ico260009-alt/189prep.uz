@@ -260,10 +260,15 @@ describe('Telegram widget configuration', () => {
     const csp = cfg.headers.flatMap((h) => h.headers).find((h) => h.key === 'Content-Security-Policy').value;
     assert.match(csp, /script-src[^;]*https:\/\/telegram\.org/);
     assert.match(csp, /frame-src[^;]*https:\/\/oauth\.telegram\.org/);
+    // The login popup's script reads the result from oauth.telegram.org when the popup closes.
+    assert.match(csp, /connect-src[^;]*https:\/\/oauth\.telegram\.org/);
   });
 
-  test('the widget loads from telegram.org and posts to /api/auth/telegram', () => {
-    assert.match(read('src/components/auth/TelegramLoginWidget.jsx'), /https:\/\/telegram\.org\/js\/telegram-widget\.js/);
+  test('the Telegram button loads the official script from telegram.org and posts to /api/auth/telegram', () => {
+    const btn = read('src/pages/AuthPage/TelegramButton.jsx');
+    assert.match(btn, /https:\/\/telegram\.org\/js\/telegram-widget\.js/);
+    assert.match(btn, /\.auth\(\{ bot_id:/);                  // the official login popup
+    assert.match(btn, /className="btn btn--lg btn--block"/);    // the same button as Google's
     assert.match(read('src/pages/AuthPage/AuthPage.jsx'), /fetch\('\/api\/auth\/telegram'/);
   });
 });
