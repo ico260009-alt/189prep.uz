@@ -3,7 +3,7 @@ import { Send } from 'lucide-react';
 import { PageHead, LoadingState, EmptyState } from '../../../components/ui/States';
 import { useAdminFeedback } from '../useAdminFeedback';
 import { supabase } from '../../../lib/supabase';
-import { profilesById } from '../queries';
+import { allRows, profilesById } from '../queries';
 
 // error_reports.status, and what can be done next with a report in that state.
 const REPORT_STATUS = {
@@ -153,8 +153,7 @@ export default function AdminNotifications() {
       let targetUserIds = [];
 
       if (targetType === 'all') {
-        const { data: users, error } = await supabase.from('profiles').select('id');
-        if (error) throw error;
+        const users = await allRows(() => supabase.from('profiles').select('id').order('id'));
         targetUserIds = users.map(u => u.id);
       } else {
         if (!targetEmail.trim()) {
@@ -162,7 +161,7 @@ export default function AdminNotifications() {
           setIsSending(false);
           return;
         }
-        const { data: user, error } = await supabase.from('profiles').select('id').eq('id', targetEmail).single();
+        const { data: user, error } = await supabase.from('profiles').select('id').eq('id', targetEmail.trim()).single();
         if (error || !user) {
           setStatusMsg({ text: 'Bunday IDga ega foydalanuvchi topilmadi.', type: 'error' });
           setIsSending(false);
@@ -189,9 +188,11 @@ export default function AdminNotifications() {
         is_read: false
       }));
 
-      const { error: insertError } = await supabase.from('notifications').insert(notificationsToInsert);
-
-      if (insertError) throw insertError;
+      for (let sent = 0; sent < notificationsToInsert.length; sent += 500) {
+        const { error: insertError } = await supabase.from('notifications').insert(notificationsToInsert.slice(sent, sent + 500));
+        // Says how many already have the message, so a repeat is a decision and not a surprise.
+        if (insertError) throw sent ? new Error(`${sent} ta foydalanuvchiga yuborildi, qolganlariga yuborilmadi: ${insertError.message}`) : insertError;
+      }
 
       setStatusMsg({ text: `Xabarnoma muvaffaqiyatli yuborildi! (${targetUserIds.length} ta foydalanuvchiga)`, type: 'success' });
       setTitle('');

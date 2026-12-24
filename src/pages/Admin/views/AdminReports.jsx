@@ -65,9 +65,8 @@ export default function AdminReports() {
   const handleExportUsers = async () => {
     setExporting('users');
     try {
-      const { data, error: err } = await supabase.from('profiles').select('id, full_name, email, phone, created_at, role, subscription_tier, subscription_until, is_suspended');
-      if (err) throw err;
-      if (!data?.length) { notify("Eksport uchun ma'lumot yo'q", 'warning'); return; }
+      const data = await allRows(() => supabase.from('profiles').select('id, full_name, email, phone, created_at, role, subscription_tier, subscription_until, is_suspended').order('id'));
+      if (!data.length) { notify("Eksport uchun ma'lumot yo'q", 'warning'); return; }
       const headers = ['id', 'full_name', 'email', 'phone', 'created_at', 'role', 'subscription_tier', 'subscription_until', 'is_suspended'];
       downloadCsv('foydalanuvchilar.csv', toCsv(headers, data.map((r) => headers.map((h) => r[h]))));
       notify(`${data.length} ta foydalanuvchi eksport qilindi`);
@@ -81,9 +80,8 @@ export default function AdminReports() {
   const handleExportTests = async () => {
     setExporting('tests');
     try {
-      const { data, error: err } = await supabase.from('test_sessions').select('id, user_id, score, completed_at, mock_tests(title, exam_system)');
-      if (err) throw err;
-      if (!data?.length) { notify("Eksport uchun ma'lumot yo'q", 'warning'); return; }
+      const data = await allRows(() => supabase.from('test_sessions').select('id, user_id, score, completed_at, mock_tests(title, exam_system)').order('id'));
+      if (!data.length) { notify("Eksport uchun ma'lumot yo'q", 'warning'); return; }
       downloadCsv('testlar.csv', toCsv(
         ['session_id', 'user_id', 'test', 'exam_system', 'score', 'completed_at'],
         data.map((r) => [r.id, r.user_id, r.mock_tests?.title, r.mock_tests?.exam_system, r.score, r.completed_at]),

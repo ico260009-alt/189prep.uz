@@ -1,3 +1,5 @@
+export { allRows } from '../../lib/paging.js';
+
 // Query helpers for the admin views. user_id and admin_id columns reference auth.users, not
 // public.profiles, so PostgREST cannot embed profiles(...) next to them: names are read in a
 // second query.
@@ -14,16 +16,4 @@ export async function profilesById(supabase, ids, columns = 'id, full_name') {
     for (const p of data || []) found.set(p.id, p);
   }
   return found;
-}
-
-// All rows of a query, past the API's limit of 1000 per request. makeQuery must return a
-// new, consistently ordered query each time.
-export async function allRows(makeQuery, size = 1000) {
-  const rows = [];
-  for (let from = 0; ; from += size) {
-    const { data, error } = await makeQuery().range(from, from + size - 1);
-    if (error) throw error;
-    rows.push(...(data || []));
-    if (!data || data.length < size) return rows;
-  }
 }

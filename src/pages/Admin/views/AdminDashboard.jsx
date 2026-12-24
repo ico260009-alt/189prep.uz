@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { supabase } from '../../../lib/supabase';
+import { allRows } from '../queries';
 import { PageHead, LoadingState, ErrorState } from '../../../components/ui/States';
 import { formatDay } from '../../../lib/format';
 
@@ -37,7 +38,7 @@ export default function AdminDashboard() {
           supabase.from('profiles').select('*', { count: 'exact', head: true }),
           supabase.from('profiles').select('*', { count: 'exact', head: true }).neq('subscription_tier', 'free').gt('subscription_until', nowIso),
           supabase.from('test_sessions').select('*', { count: 'exact', head: true }),
-          supabase.from('test_sessions').select('completed_at').gte('completed_at', range[0].toISOString()),
+          allRows(() => supabase.from('test_sessions').select('id, completed_at').gte('completed_at', range[0].toISOString()).order('id')),
           supabase.from('profiles').select('*', { count: 'exact', head: true }).gte('created_at', startOfToday.toISOString()),
         ]);
         const failed = results.find((r) => r.error);
@@ -48,7 +49,7 @@ export default function AdminDashboard() {
         setStats({ users: users.count || 0, subs: subs.count || 0, tests: tests.count || 0, today: today.count || 0 });
 
         const counts = range.map((d) => ({ day: d, count: 0 }));
-        (sessions.data || []).forEach((s) => {
+        sessions.forEach((s) => {
           const t = new Date(s.completed_at).getTime();
           const idx = Math.floor((t - range[0].getTime()) / DAY);
           if (idx >= 0 && idx < 7) counts[idx].count += 1;

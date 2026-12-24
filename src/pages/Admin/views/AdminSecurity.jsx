@@ -5,6 +5,7 @@ import { PageHead, LoadingState } from '../../../components/ui/States';
 import { formatDayTime } from '../../../lib/format';
 import { useAdminFeedback } from '../useAdminFeedback';
 import { isValidIp } from '../validate';
+import { allRows } from '../queries';
 
 
 export default function AdminSecurity() {
@@ -20,15 +21,16 @@ export default function AdminSecurity() {
 
   useEffect(() => {
     loadData();
+    // Several logins in a row reload the list once.
+    let reload;
+    const reloadSoon = () => { clearTimeout(reload); reload = setTimeout(loadData, 1500); };
 
     const channel = supabase
       .channel('admin-security')
       .on('postgres_changes', { event: '*', schema: 'public', table: 'ip_blacklist' }, () => {
          loadData();
       })
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'login_logs' }, () => {
-         loadData();
-      })
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'login_logs' }, reloadSoon)
       .subscribe();
 
     // Who is online comes from user_presence (admin-only, filled by the touch_presence()
@@ -37,6 +39,7 @@ export default function AdminSecurity() {
     const onlineTimer = setInterval(loadOnlineUsers, 30000);
 
     return () => {
+      clearTimeout(reload);
       supabase.removeChannel(channel);
       clearInterval(onlineTimer);
     };
@@ -62,12 +65,16 @@ export default function AdminSecurity() {
       if (bErr) throw bErr;
       if (blacklist) setBlacklistedIps(blacklist);
 
-      const { data: logs } = await supabase.from('login_logs').select('*').order('created_at', { ascending: false });
-      const { data: profiles } = await supabase.from('profiles').select('*').order('created_at', { ascending: false });
+      const [logs, profiles] = await Promise.all([
+        allRows(() => supabase.from('login_logs').select('*').order('created_at', { ascending: false }).order('id')),
+        allRows(() => supabase.from('profiles').select('id, full_name, email, created_at').order('id')),
+      ]);
+      const latest = new Map();
+      for (const l of logs) if (!latest.has(l.user_id)) latest.set(l.user_id, l);
       
       if (profiles) {
         const merged = profiles.map(p => {
-          const latestLog = logs?.find(l => l.user_id === p.id);
+          const latestLog = latest.get(p.id);
           return {
              id: p.id,
              profiles: { full_name: p.full_name },
