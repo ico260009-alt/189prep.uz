@@ -171,6 +171,7 @@ export function createFakeSupabase({ tables = {}, users = {}, rpc = {}, jwtToken
       const rpcMatch = url.pathname.match(/^\/rest\/v1\/rpc\/(\w+)$/);
       if (rpcMatch) {
         const fn = db.rpc[rpcMatch[1]];
+        if (db.failRpcs?.has(rpcMatch[1])) return send(500, { code: 'XX000', message: 'could not connect to server at 10.0.0.5:5432' });
         if (!fn) return send(404, { code: 'PGRST202', message: `Could not find the function public.${rpcMatch[1]}` });
         const token = (req.headers.authorization || '').replace(/^Bearer /, '');
         try {

@@ -131,6 +131,7 @@ export function buildResult(data, { subjectName, testId, examSystem, essay = nul
     submitReason: data?.submitReason ?? data?.session?.submitReason ?? null,
     analytics: data?.analytics ?? null,
     completedAt: data?.session?.completedAt ?? null,
+    contentSource: data?.contentSource ?? null,
     essayScore: essay?.score ?? null,
     essayMax: essay?.max ?? null,
     essayFeedback: essay?.feedback ?? null,

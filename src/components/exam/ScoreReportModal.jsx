@@ -76,7 +76,7 @@ export default function ScoreReportModal({ result, onRestart, onExit, onHistory,
 
   useEffect(() => { if (celebrateOnOpen) celebrate(); }, [celebrateOnOpen]);
 
-  const { subject, questions, answers, correctCount, earnedBall, maxBall, timeSpent, essayScore, essayMax, analytics, submitReason } = result;
+  const { subject, questions, answers, correctCount, earnedBall, maxBall, timeSpent, essayScore, essayMax, analytics, submitReason, contentSource } = result;
   const total = questions.length;
   const statuses = useMemo(() => Object.fromEntries(questions.map((q) => [q.id, questionStatus(q, answers[q.id])])), [questions, answers]);
   const countOf = (st) => Object.values(statuses).filter((x) => x === st).length;
@@ -143,6 +143,14 @@ export default function ScoreReportModal({ result, onRestart, onExit, onHistory,
         {submitReason === 'timeout' && (
           <p className="notice notice--warning" role="status">
             Vaqt tugadi: imtihon muddat tugagan paytda saqlangan javoblaringiz bo‘yicha baholandi.
+          </p>
+        )}
+
+        {(contentSource === 'current' || contentSource === 'in_progress') && (
+          <p className="notice" role="status">
+            {contentSource === 'current'
+              ? 'Bu imtihon savollarining asl nusxasi saqlanmagan. Quyida savollarning hozirgi matni va kaliti ko‘rsatilgan, ular imtihondagidan farq qilishi mumkin. Ball o‘zgarmagan.'
+              : 'Bu imtihon savollarining nusxasi imtihon boshlanganidan keyin saqlangan. Undan oldingi tahrirlar ko‘rinmasligi mumkin.'}
           </p>
         )}
 

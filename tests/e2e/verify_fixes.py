@@ -4,7 +4,7 @@ presence payload, pricing/payment copy).
 Runs against the Vite dev server on :5173 with Supabase, the Express API and the realtime
 socket all faked by Playwright interception, so it needs no credentials and writes nothing.
 
-    npx vite --port 5173 &   # in another shell
+    VITE_SUPABASE_URL=https://fakeproj.supabase.co VITE_SUPABASE_PUBLISHABLE_KEY=anon-key npx vite --port 5173 &   # in another shell
     python3 tests/e2e/verify_fixes.py
 """
 import base64, json, re, sys, time
@@ -12,7 +12,7 @@ from urllib.parse import urlparse
 from playwright.sync_api import sync_playwright
 
 BASE = "http://localhost:5173"
-SB_KEY = "sb-fleiexbcgxrfsfyjrdbn-auth-token"
+SB_KEY = "sb-fakeproj-auth-token"
 UID = "00000000-0000-4000-8000-000000000001"
 RESULTS = []
 

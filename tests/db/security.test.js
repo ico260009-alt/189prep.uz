@@ -43,12 +43,12 @@ function seed() {
     UPDATE public.profiles SET is_suspended = true, subscription_tier = 'pro', subscription_until = now() + interval '30 days' WHERE id = '${U.suspended}';
     UPDATE public.profiles SET role = 'admin' WHERE id = '${U.admin}';
 
-    INSERT INTO public.mock_tests (id, title, subject, exam_system, duration_minutes, is_premium, is_hidden, available_from, available_until) VALUES
-      ('${T.free}',    'Free',    'Matematika', 'dtm', 60, false, false, NULL, NULL),
-      ('${T.premium}', 'Premium', 'Matematika', 'dtm', 60, true,  false, NULL, NULL),
-      ('${T.hidden}',  'Hidden',  'Matematika', 'dtm', 60, false, true,  NULL, NULL),
-      ('${T.future}',  'Future',  'Matematika', 'dtm', 60, false, false, now() + interval '2 days', NULL),
-      ('${T.closed}',  'Closed',  'Matematika', 'dtm', 60, false, false, NULL, now() - interval '2 days');
+    INSERT INTO public.mock_tests (id, title, subject, exam_system, duration_minutes, is_premium, is_hidden, available_from, available_until, question_count) VALUES
+      ('${T.free}',    'Free',    'Matematika', 'dtm', 60, false, false, NULL, NULL, 1),
+      ('${T.premium}', 'Premium', 'Matematika', 'dtm', 60, true,  false, NULL, NULL, 1),
+      ('${T.hidden}',  'Hidden',  'Matematika', 'dtm', 60, false, true,  NULL, NULL, 1),
+      ('${T.future}',  'Future',  'Matematika', 'dtm', 60, false, false, now() + interval '2 days', NULL, 1),
+      ('${T.closed}',  'Closed',  'Matematika', 'dtm', 60, false, false, NULL, now() - interval '2 days', 1);
 
     INSERT INTO public.questions (id, test_id, order_num, text, options, correct_option_index, status) VALUES
       ('${Q.free}',    '${T.free}',    1, 'free q',    '["a","b"]', 0, 'published'),

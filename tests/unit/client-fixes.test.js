@@ -99,18 +99,25 @@ describe('presence heartbeat', () => {
       rpc: async (fn) => { calls.push(fn); return { error: null }; },
     };
   };
-  const tick = () => new Promise((r) => setTimeout(r, 5));
+  // The clock is the test's own, so a slow machine cannot change how many beats fit.
+  const settle = async () => { for (let i = 0; i < 5; i += 1) await new Promise((r) => setImmediate(r)); };
 
-  test('a signed-in tab calls touch_presence() at once and on every interval', async () => {
+  test('a signed-in tab calls touch_presence() at once and on every interval', async (t) => {
+    t.mock.timers.enable({ apis: ['setInterval'] });
     const client = fakeClient({ user: { id: 'u1' } });
     const stop = startPresenceHeartbeat(client, { intervalMs: 20, doc: fakeDoc() });
-    await new Promise((r) => setTimeout(r, 70));
+    await settle();
+    assert.equal(client.calls.length, 1, 'at once');
+    for (const n of [2, 3, 4]) {
+      t.mock.timers.tick(20);
+      await settle();
+      assert.equal(client.calls.length, n, 'one per interval');
+    }
     stop();
-    const n = client.calls.length;
-    assert.ok(n >= 3, `expected several heartbeats, got ${n}`);
     assert.ok(client.calls.every((c) => c === 'touch_presence'));
-    await new Promise((r) => setTimeout(r, 50));
-    assert.equal(client.calls.length, n, 'heartbeat kept running after stop()');
+    t.mock.timers.tick(100);
+    await settle();
+    assert.equal(client.calls.length, 4, 'heartbeat kept running after stop()');
   });
 
   test('guests and hidden tabs send nothing', async () => {
@@ -118,12 +125,13 @@ describe('presence heartbeat', () => {
     startPresenceHeartbeat(guest, { intervalMs: 1000, doc: fakeDoc() })();
     const hidden = fakeClient({ user: { id: 'u1' } });
     startPresenceHeartbeat(hidden, { intervalMs: 1000, doc: fakeDoc('hidden') })();
-    await tick();
+    await settle();
     assert.equal(guest.calls.length, 0);
     assert.equal(hidden.calls.length, 0);
   });
 
-  test('a failing heartbeat (e.g. migration 005 not applied) does not throw', async () => {
+  test('a failing heartbeat (e.g. migration 005 not applied) does not throw', async (t) => {
+    t.mock.timers.enable({ apis: ['setInterval'] });
     const client = fakeClient({ user: { id: 'u1' } });
     client.rpc = async () => ({ error: { message: 'function public.touch_presence() does not exist' } });
     const warn = console.warn;
@@ -131,7 +139,8 @@ describe('presence heartbeat', () => {
     console.warn = () => { warnings++; };
     try {
       const stop = startPresenceHeartbeat(client, { intervalMs: 10, doc: fakeDoc() });
-      await new Promise((r) => setTimeout(r, 40));
+      for (let i = 0; i < 4; i += 1) { await settle(); t.mock.timers.tick(10); }
+      await settle();
       stop();
     } finally {
       console.warn = warn;

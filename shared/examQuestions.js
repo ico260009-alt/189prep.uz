@@ -1,19 +1,20 @@
-// The one place that decides which questions an exam session consists of. Delivery,
-// autosave, grading, review and essay grading all use it, so a student is graded on
-// exactly the questions they were shown.
+// Which questions an exam consists of, and whether it may start.
 //
-//   - A session started since migration 011 has its list fixed in
-//     test_sessions.question_ids by create_exam_session (approved questions only), so
-//     later edits, approvals or withdrawals do not change an exam under way.
-//   - A finished session without a list (older): the questions its attempts refer to.
-//   - An unfinished session without a list exists only while the migration is not applied:
-//     approved questions, plus any the student has already answered.
+// A session started since migration 012 has its paper stored (exam_session_paper): content,
+// order, points and scoring rules, fixed when it started. Delivery, autosave, grading,
+// review and essay grading use that. sessionQuestions below is only for sessions without a
+// stored paper (started before 012), whose original content is not known.
+import { questionKeyProblem } from './questionKey.js';
 
 export const SERVED_STATUSES = ['approved', 'published'];
 export const isServed = (q) => SERVED_STATUSES.includes(q?.status);
+export const isArchived = (q) => q?.status === 'archived';
 
 const byOrder = (a, b) => (a.order_num ?? Infinity) - (b.order_num ?? Infinity) || 0;
 
+//   - With a fixed list (migration 011, test_sessions.question_ids): that list.
+//   - A finished session without a list (older): the questions its attempts refer to.
+//   - An unfinished session without a list: approved questions, plus any already answered.
 // all: every question of the session's test. usedIds: ids with a saved answer (session in
 // progress) or an attempt (session completed).
 export function sessionQuestions(session, all, usedIds = []) {
@@ -30,10 +31,28 @@ export function sessionQuestions(session, all, usedIds = []) {
   return sorted.filter((q) => isServed(q) || used.has(q.id));
 }
 
-// Same rule as public.exam_question_set (migration 011): unapproved questions may not
-// leave an exam empty or below its declared size.
-export function isExamReady(all, declared) {
-  const served = all.filter(isServed).length;
-  if (served === all.length) return true;
-  return served > 0 && Number(declared) > 0 && served >= Number(declared);
+export const DTM_FULL = 90; // 1-30 mandatory subjects, 31-60 first main subject, 61-90 second
+
+// A question a student can be given: approved, with a key that can be graded.
+export const isUsable = (q) => isServed(q) && questionKeyProblem(q) === null;
+
+// Why the exam may not start, or null. Same rule as public.exam_question_set (migration
+// 012), which enforces it: 'empty', 'count', 'order', 'sections', 'no_declared_count',
+// 'unapproved'. test: { question_count, exam_system, subject }.
+export function examProblem(all, test) {
+  const active = all.filter((q) => !isArchived(q));
+  const usable = active.filter(isUsable).sort(byOrder);
+  const declared = Number(test?.question_count) || null;
+  if (usable.length === 0) return 'empty';
+  if (test?.exam_system === 'dtm') {
+    // Points depend on the position, so the numbers must be exactly 1..N.
+    if (!declared) return 'no_declared_count';
+    if (usable.length !== declared) return 'count';
+    if (usable.some((q, i) => Number(q.order_num) !== i + 1)) return 'order';
+    const mains = String(test.subject || '').split('|').map((s) => s.trim().toLowerCase()).filter(Boolean);
+    if (declared > DTM_FULL || (declared === DTM_FULL && (mains.length !== 2 || mains[0] === mains[1]))) return 'sections';
+    return null;
+  }
+  if (!declared) return usable.length < active.length ? 'unapproved' : null;
+  return usable.length < declared ? 'count' : null;
 }

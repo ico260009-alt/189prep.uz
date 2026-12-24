@@ -50,14 +50,14 @@ function seed() {
     UPDATE public.profiles SET subscription_tier = 'pro', subscription_until = now() + interval '30 days' WHERE id = '${U.pro}';
     UPDATE public.profiles SET role = 'admin' WHERE id = '${U.admin}';
 
-    INSERT INTO public.mock_tests (id, title, subject, exam_system, duration_minutes, is_premium, is_hidden, available_from, available_until) VALUES
-      ('${T.open}',    'Open',    'OpenSubj',    'dtm', 60, false, false, NULL, NULL),
-      ('${T.live}',    'Live',    'LiveSubj',    'dtm', 60, false, false, now() - interval '1 hour', now() + interval '1 day'),
-      ('${T.future}',  'Future',  'FutureSubj',  'dtm', 60, false, false, now() + interval '2 days', NULL),
-      ('${T.closed}',  'Closed',  'ClosedSubj',  'dtm', 60, false, false, now() - interval '3 days', now() - interval '1 day'),
-      ('${T.resched}', 'Resched', 'ReschedSubj', 'dtm', 60, false, false, NULL, NULL),
-      ('${T.race}',    'Race',    'RaceSubj',    'dtm', 60, false, false, NULL, NULL),
-      ('${T.prem}',    'Prem',    'PremSubj',    'dtm', 60, true,  false, NULL, NULL);
+    INSERT INTO public.mock_tests (id, title, subject, exam_system, duration_minutes, is_premium, is_hidden, available_from, available_until, question_count) VALUES
+      ('${T.open}',    'Open',    'OpenSubj',    'dtm', 60, false, false, NULL, NULL, 3),
+      ('${T.live}',    'Live',    'LiveSubj',    'dtm', 60, false, false, now() - interval '1 hour', now() + interval '1 day', 1),
+      ('${T.future}',  'Future',  'FutureSubj',  'dtm', 60, false, false, now() + interval '2 days', NULL, 1),
+      ('${T.closed}',  'Closed',  'ClosedSubj',  'dtm', 60, false, false, now() - interval '3 days', now() - interval '1 day', 1),
+      ('${T.resched}', 'Resched', 'ReschedSubj', 'dtm', 60, false, false, NULL, NULL, 1),
+      ('${T.race}',    'Race',    'RaceSubj',    'dtm', 60, false, false, NULL, NULL, 1),
+      ('${T.prem}',    'Prem',    'PremSubj',    'dtm', 60, true,  false, NULL, NULL, 1);
 
     INSERT INTO public.questions (id, test_id, order_num, text, options, correct_option_index, correct_answer_text, question_type, explanation_uz, status) VALUES
       ('${Q.open1}',   '${T.open}',    1, 'o1', '["a","b","c","d"]', 2, NULL, 'mcq', 'izoh', 'published'),

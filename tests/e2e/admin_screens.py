@@ -1,6 +1,6 @@
 """Screenshots of every admin view at desktop, tablet and phone widths, with demo data.
 
-    npx vite --port 5173 &
+    VITE_SUPABASE_URL=https://fakeproj.supabase.co VITE_SUPABASE_PUBLISHABLE_KEY=anon-key npx vite --port 5173 &
     python3 tests/e2e/admin_screens.py OUT_DIR [view ...]
 
 Views are the admin_activeView keys, plus "questions" (the question manager of the first test).

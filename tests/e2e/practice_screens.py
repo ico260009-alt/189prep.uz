@@ -1,6 +1,6 @@
 """Practice flow with demo data: mistakes -> retry -> pick -> check, at three widths.
 
-    npx vite --port 5173 &
+    VITE_SUPABASE_URL=https://fakeproj.supabase.co VITE_SUPABASE_PUBLISHABLE_KEY=anon-key npx vite --port 5173 &
     python3 tests/e2e/practice_screens.py OUT_DIR
 """
 import json, os, sys

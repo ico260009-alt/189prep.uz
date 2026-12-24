@@ -124,16 +124,16 @@ describe('P0-1: approved questions only', () => {
     assert.deepEqual(ids(await load(sid)), ['ok1', 'ok2', 'wait']);
   });
 
-  test('an exam with no questions is refused; a short one without held-back questions reports both counts', async () => {
+  test('a short exam and an exam with no questions are refused', async () => {
     fake.tables.questions = [q('ok1', 1, 'published')];
     declare(90);
-    const { sessionId } = (await start()).body;
-    const r = await load(sessionId);
-    assert.equal(r.status, 200);
-    assert.equal(r.body.questions.length, 1);
-    assert.equal(r.body.declaredCount, 90);
+    const r = await start();
+    assert.equal(r.status, 409);
+    assert.equal(r.body.code, 'test_not_ready');
     fake.tables.questions = [];
-    assert.equal((await load(sessionId)).body.code, 'test_not_ready');
+    assert.equal((await start()).body.code, 'test_not_ready');
+    assert.equal((await load(addSession('amina', T))).body.code, 'test_not_ready');
+    assert.equal(fake.tables.test_sessions.length, 1);
   });
 });
 

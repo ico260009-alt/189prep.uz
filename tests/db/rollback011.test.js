@@ -20,7 +20,7 @@ let db010; let db;
 before(() => {
   if (skip) return;
   db010 = startPostgres(); applyMigrations(db010, (f) => f < '011');
-  db = startPostgres(); applyMigrations(db);
+  db = startPostgres(); applyMigrations(db, (f) => f < '012');
 });
 after(() => { db010?.stop(); db?.stop(); });
 

@@ -85,3 +85,14 @@ test('SEC-21: on a Vercel deployment, localhost gets no CORS grant even if NODE_
   ]);
   assert.equal(results[0].acao, null);
 });
+
+test('P0.1: without a Supabase project the API refuses to serve and contacts no project', async () => {
+  for (const missing of ['VITE_SUPABASE_URL', 'VITE_SUPABASE_PUBLISHABLE_KEY']) {
+    const { results, stderr } = await runServer({ NODE_ENV: 'production', SUPABASE_SECRET_KEY: 'service-key', [missing]: '' }, [
+      { path: '/api/health' }, { path: '/api/start-exam', method: 'POST' },
+    ]);
+    assert.deepEqual(results.map((r) => r.status), [503, 503], missing);
+    assert.match(stderr, new RegExp(missing));
+    assert.doesNotMatch(stderr, /service-key/);
+  }
+});

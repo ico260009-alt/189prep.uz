@@ -5,13 +5,13 @@ import MathText from '../../../components/MathText';
 import Modal from '../../../components/ui/Modal';
 import { PageHead, LoadingState, ErrorState, EmptyState } from '../../../components/ui/States';
 import { useAdminFeedback } from '../useAdminFeedback';
-import { questionKeyError } from '../validate';
-import { draftStore, mergeQuestions, changedFields, uuidFrom, fileHash } from '../drafts';
+import { examProblemText, questionKeyError } from '../validate';
+import { draftStore, mergeQuestions, changedFields, uuidFrom, fileHash, withType } from '../drafts';
 import { READ_OPTIONS, sheetRows, parseQuestionRows } from '../import/excel';
 import { runAiImport, newJob, ImportStopped } from '../import/aiPdf';
-import { isExamReady, isServed } from '../../../../shared/examQuestions';
+import { examProblem, isArchived, isServed } from '../../../../shared/examQuestions';
 
-const STATUS_LABEL = { published: 'Nashr qilingan', approved: 'Tasdiqlangan', pending_review: 'Kutilmoqda', draft: 'Qaytarilgan', rejected: 'Rad etilgan' };
+const STATUS_LABEL = { published: 'Nashr qilingan', approved: 'Tasdiqlangan', pending_review: 'Kutilmoqda', draft: 'Qaytarilgan', rejected: 'Rad etilgan', archived: 'Arxivlangan' };
 const STATUS_TONE = { published: 'tag--success', approved: 'tag--success', pending_review: 'tag--warning', draft: 'tag--error', rejected: 'tag--error' };
 const DIFFICULTY_LABEL = { easy: 'Oson', medium: 'O‘rtacha', hard: 'Qiyin' };
 const TYPE_LABEL = {
@@ -31,7 +31,7 @@ const authHeader = async () => 'Bearer ' + ((await supabase.auth.getSession()).d
 const browserStorage = () => { try { return window.localStorage; } catch { return null; } };
 const FIELD_LABEL = {
   text: 'savol matni', options: 'variantlar', correct_option_index: 'to‘g‘ri javob', correct_answer_text: 'to‘g‘ri javob', answer_tolerance: 'xatolik chegarasi',
-  explanation_uz: 'tushuntirish (o‘zbekcha)', explanation_ru: 'tushuntirish (ruscha)', topic: 'mavzu', difficulty: 'qiyinlik', question_type: 'savol turi', image_url: 'rasm',
+  explanation_uz: 'tushuntirish (o‘zbekcha)', explanation_ru: 'tushuntirish (ruscha)', topic: 'mavzu', difficulty: 'qiyinlik', question_type: 'savol turi', image_url: 'rasm', order_num: 'tartib raqami',
 };
 
 // Why a draft cannot be saved yet, or null.
@@ -426,15 +426,10 @@ export default function AdminQuestionsManager({ test, onBack }) {
     }
     setSaving(true);
     try {
-      // Numbered after the questions that are in the database now, not when the page loaded.
-      const { data: last, error: lastError } = await supabase.from('questions').select('order_num').eq('test_id', test.id)
-        .order('order_num', { ascending: false, nullsFirst: false }).limit(1);
-      if (lastError) throw lastError;
-      const from = last?.[0]?.order_num || 0;
-      const inserts = ready.map((q, i) => ({
+      // No order_num: the database numbers them after the questions it has at that moment.
+      const inserts = ready.map((q) => ({
         id: q.id,
         test_id: test.id,
-        order_num: from + i + 1,
         text: q.text,
         options: q.options,
         correct_option_index: q.correct_option_index,
@@ -471,12 +466,28 @@ export default function AdminQuestionsManager({ test, onBack }) {
       setSelectedIds((prev) => { const n = new Set(prev); n.delete(q.id); return n; });
       return;
     }
-    const ok = await confirm(`Savol ${q.order_num} butunlay o‘chiriladi.`, { title: 'Savolni o‘chirish', confirmLabel: 'O‘chirish', danger: true });
+    const ok = await confirm(`Savol ${q.order_num ?? ''} butunlay o‘chiriladi.`, { title: 'Savolni o‘chirish', confirmLabel: 'O‘chirish', danger: true });
     if (!ok) return;
     const { error } = await supabase.from('questions').delete().eq('id', q.id);
+    if (error && ['23503', '23001'].includes(error.code)) {
+      // Students were given this question: their results refer to it.
+      if (isArchived(q)) { notify('Bu savol o‘quvchilar natijalarida bor, u arxivda qoladi.', 'warning'); return; }
+      const archive = await confirm('Bu savol o‘quvchilarga berilgan, shuning uchun o‘chirilmaydi. Arxivlansa, yangi imtihonlarda chiqmaydi, eski natijalar o‘zgarmaydi.',
+        { title: 'Savolni arxivlash', confirmLabel: 'Arxivlash' });
+      if (archive) await updateStatus(q, 'archived');
+      return;
+    }
     if (error) { notify('O‘chirib bo‘lmadi: ' + error.message, 'error'); return; }
     notify('Savol o‘chirildi.');
     fetchQuestions();
+  };
+
+  // Moves a question to a position, or without one closes the gaps in the numbers.
+  const setOrder = async (q, position) => {
+    const { error } = await supabase.rpc('admin_set_question_order', { p_test_id: test.id, p_question_id: q?.id ?? null, p_position: position ?? null });
+    if (error) notify('Tartibni o‘zgartirib bo‘lmadi: ' + error.message, 'error');
+    await fetchQuestions();
+    return !error;
   };
 
   const replaceRow = (row) => setQuestions((prev) => prev.map((x) => (x.id === row.id ? row : x)));
@@ -498,6 +509,7 @@ export default function AdminQuestionsManager({ test, onBack }) {
       return;
     }
     replaceRow(data[0]);
+    if (isArchived(data[0])) notify('Savol arxivlandi. Tartibda bo‘sh raqam qoldi.');
   };
 
   // Only the fields that were filled in are changed.
@@ -568,12 +580,18 @@ export default function AdminQuestionsManager({ test, onBack }) {
       let base = editBase;
       for (;;) {
         const changes = changedFields(base, q);
-        if (!Object.keys(changes).length) { close(); return; }
+        const moved = Number.isInteger(q.position) && q.position >= 1 && q.position !== editBase.order_num;
+        if (!Object.keys(changes).length) {
+          if (moved && !(await setOrder(q, q.position))) return;
+          close();
+          return;
+        }
         const { data, error } = await supabase.from('questions').update({ ...changes, updated_at: new Date().toISOString() })
           .eq('id', q.id).eq('updated_at', base.updated_at).select();
         if (error) throw error;
         if (data.length) {
           replaceRow(data[0]);
+          if (moved) await setOrder(q, q.position);
           close();
           notify('Savol yangilandi.');
           return;
@@ -586,7 +604,8 @@ export default function AdminQuestionsManager({ test, onBack }) {
         const theirs = changedFields(editBase, now);
         const both = [...new Set(Object.keys(mine).filter((f) => f in theirs).map((f) => FIELD_LABEL[f] || f))];
         const other = [...new Set(Object.keys(theirs).map((f) => FIELD_LABEL[f] || (f === 'status' ? 'holat' : f)))].join(', ') || 'savol';
-        const ok = await askOverEditor(
+        // Only its number changed, because another question was moved: nothing to decide.
+        const ok = Object.keys(theirs).every((f) => f === 'order_num') || await askOverEditor(
           both.length
             ? `Siz tahrirlayotganda bu savol o‘zgartirildi (${other}). Saqlasangiz, sizning variantingiz ustidan yoziladi: ${both.join(', ')}.`
             : `Siz tahrirlayotganda bu savol o‘zgartirildi (${other}). Sizning o‘zgarishlaringiz boshqa maydonlarda, ikkalasi ham saqlanadi.`,
@@ -606,33 +625,7 @@ export default function AdminQuestionsManager({ test, onBack }) {
 
   const edit = (patch) => setEditingQuestion((prev) => ({ ...prev, ...patch }));
 
-  const changeType = (type) => {
-    setEditingQuestion((prev) => {
-      let options = [...(prev.options || [])];
-      let correct = prev.correct_option_index;
-      if (type === 'matching') while (options.length < 6) options.push('');
-      if (type === 'mcq') {
-        while (options.length < 4) options.push('');
-        options = options.slice(0, 4);
-        if (correct >= 4) correct = null;
-      }
-      if (type === 'true_false') {
-        options = ['To‘g‘ri', 'Noto‘g‘ri'];
-        if (correct !== 0 && correct !== 1) correct = null;
-      }
-      let key = prev.correct_answer_text;
-      if (type === 'multi_select') {
-        while (options.length < 4) options.push('');
-        key = JSON.stringify(multiKey(prev.correct_answer_text).filter((i) => i < options.length));
-        correct = null;
-      } else if (type === 'numeric') {
-        key = /^[-+]?[\d.,]+$/.test(String(prev.correct_answer_text || '')) ? prev.correct_answer_text : '';
-      } else if (prev.question_type === 'multi_select' || prev.question_type === 'numeric') {
-        key = '';
-      }
-      return { ...prev, question_type: type, options, correct_option_index: correct, correct_answer_text: key };
-    });
-  };
+  const changeType = (type) => setEditingQuestion((prev) => withType(prev, type));
 
   const toggleSelect = (id) => setSelectedIds((prev) => {
     const n = new Set(prev);
@@ -641,18 +634,18 @@ export default function AdminQuestionsManager({ test, onBack }) {
   });
 
   const counts = {
-    all: questions.length,
+    all: questions.filter((q) => !isArchived(q)).length,
     pending_review: questions.filter((q) => q.status === 'pending_review').length,
     published: questions.filter((q) => q.status === 'published').length,
+    archived: questions.filter(isArchived).length,
   };
-  const visible = activeTab === 'all' ? questions : questions.filter((q) => q.status === activeTab);
+  const visible = activeTab === 'all' ? questions.filter((q) => !isArchived(q)) : questions.filter((q) => q.status === activeTab);
   const unsaved = questions.filter((q) => q.isNew).length;
   const inDatabase = questions.filter((q) => !q.isNew);
   const lastNumber = inDatabase.reduce((m, q) => Math.max(m, q.order_num || 0), 0);
   const draftNumber = new Map(questions.filter((q) => q.isNew).map((q, i) => [q.id, lastNumber + i + 1]));
   const numberOf = (q) => draftNumber.get(q.id) ?? q.order_num;
-  const served = inDatabase.filter(isServed).length;
-  const closedToStudents = !loading && !loadError && !test.is_hidden && !isExamReady(inDatabase, test.question_count);
+  const closedReason = loading || loadError ? null : examProblemText(inDatabase, test);
   const eq = editingQuestion;
   const eqType = eq?.question_type || 'mcq';
   const multipart = eq && eqType === 'multipart_ab' ? parseMultipart(eq.correct_answer_text) : null;
@@ -666,7 +659,7 @@ export default function AdminQuestionsManager({ test, onBack }) {
       </div>
       <PageHead
         title={test.title}
-        lead={`Savollarni boshqarish: ${questions.length} ta savol${unsaved ? `, ${unsaved} tasi hali saqlanmagan` : ''}.`}
+        lead={`Savollarni boshqarish: ${counts.all} ta savol${unsaved ? `, ${unsaved} tasi hali saqlanmagan` : ''}.`}
         actions={unsaved > 0 && (
           <button type="button" className="btn btn--primary" onClick={saveAllToDB} disabled={saving}>
             <Save size={16} aria-hidden="true" /> {saving ? 'Saqlanmoqda…' : `Yangi savollarni saqlash (${unsaved})`}
@@ -674,10 +667,13 @@ export default function AdminQuestionsManager({ test, onBack }) {
         )}
       />
       {feedbackUi}
-      {closedToStudents && (
-        <p className="notice notice--warning" role="status">
-          O‘quvchilar bu testni boshlay olmaydi: {test.question_count ? `e’lon qilingan ${test.question_count} ta savoldan ` : ''}{served} tasi tasdiqlangan. Kutilayotgan savollarni ko‘rib chiqing yoki testni yashiring.
-        </p>
+      {closedReason && (
+        <div className="notice notice--warning stack-sm" role="status">
+          <p style={{ margin: 0 }}>O‘quvchilar bu testni boshlay olmaydi: {closedReason}.</p>
+          {examProblem(inDatabase, test) === 'order' && (
+            <div><button type="button" className="btn btn--sm" onClick={() => setOrder(null)}>Savollarni 1 dan boshlab raqamlash</button></div>
+          )}
+        </div>
       )}
       {draftsAtRisk && unsaved > 0 && (
         <p className="notice notice--error" role="alert">Brauzer yangi savollarni saqlab tura olmayapti. Oynani yopishdan oldin ularni bazaga saqlang.</p>
@@ -729,7 +725,7 @@ export default function AdminQuestionsManager({ test, onBack }) {
 
       <div className="cluster cluster-between">
         <div className="groove" role="tablist" aria-label="Savol holati">
-          {[['all', 'Barchasi'], ['pending_review', 'Kutilmoqda'], ['published', 'Nashr qilingan']].map(([key, label]) => (
+          {[['all', 'Barchasi'], ['pending_review', 'Kutilmoqda'], ['published', 'Nashr qilingan'], ...(counts.archived ? [['archived', 'Arxiv']] : [])].map(([key, label]) => (
             <button key={key} type="button" role="tab" aria-selected={activeTab === key} onClick={() => setActiveTab(key)}>
               {label} ({counts[key]})
             </button>
@@ -766,7 +762,7 @@ export default function AdminQuestionsManager({ test, onBack }) {
                 <div className="cluster" style={{ gap: 'var(--space-xs)' }}>
                   <label className="check">
                     <input type="checkbox" checked={selectedIds.has(q.id)} onChange={() => toggleSelect(q.id)} />
-                    <span className="t-strong">Savol {numberOf(q)}</span>
+                    <span className="t-strong">Savol {numberOf(q) ?? '(raqamsiz)'}</span>
                   </label>
                   {q.isNew && <span className="tag tag--ink">Saqlanmagan</span>}
                   {q.isNew && draftError(q) && <span className="tag tag--error">Tekshirish kerak</span>}
@@ -782,6 +778,7 @@ export default function AdminQuestionsManager({ test, onBack }) {
                       <button type="button" className="btn btn--sm" disabled={saving && q.isNew} onClick={() => updateStatus(q, 'draft')}><X size={14} aria-hidden="true" /> Qaytarish</button>
                     </>
                   )}
+                  {isArchived(q) && <button type="button" className="btn btn--sm" onClick={() => updateStatus(q, 'pending_review')}>Arxivdan qaytarish</button>}
                   <button type="button" className="btn btn--ghost btn--icon btn--sm" title="Tahrirlash" disabled={saving && q.isNew} aria-label={`Savol ${numberOf(q)}: tahrirlash`} onClick={() => openEditor(q)}><Pencil size={16} /></button>
                   <button type="button" className="btn btn--ghost btn--icon btn--sm btn--danger" title="O‘chirish" disabled={saving && q.isNew} aria-label={`Savol ${numberOf(q)}: o‘chirish`} onClick={() => deleteQuestion(q)}><Trash2 size={16} /></button>
                 </div>
@@ -854,6 +851,14 @@ export default function AdminQuestionsManager({ test, onBack }) {
                 </select>
               </div>
             </div>
+
+            {!eq.isNew && !isArchived(eq) && (
+              <div className="field">
+                <label className="label" htmlFor="q-position">Tartib raqami</label>
+                <input id="q-position" className="input fig" type="number" min="1" max={counts.all - unsaved} step="1" value={eq.position ?? eq.order_num ?? ''} onChange={(e) => edit({ position: parseInt(e.target.value, 10) || '' })} style={{ maxWidth: '8rem' }} />
+                <p className="help">Raqam o‘zgarsa, qolgan savollar suriladi. DTMda ball raqamga bog‘liq.</p>
+              </div>
+            )}
 
             {eqType === 'multi_select' && (
               <fieldset className="field" style={{ border: 0, padding: 0, margin: 0 }}>

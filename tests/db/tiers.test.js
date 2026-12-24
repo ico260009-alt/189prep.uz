@@ -52,9 +52,9 @@ describe('free and paid tier entitlements', { skip }, () => {
       UPDATE public.profiles SET subscription_tier = 'plus', subscription_until = now() + interval '30 days' WHERE id = '${U.plus}';
       UPDATE public.profiles SET subscription_tier = 'pro',  subscription_until = now() + interval '30 days' WHERE id = '${U.pro}';
       UPDATE public.profiles SET role = 'admin' WHERE id = '${U.admin}';
-      INSERT INTO public.mock_tests (id, title, subject, exam_system, duration_minutes, is_premium, is_hidden) VALUES
-        ('${T.free}',    'Free tier mock', 'Tiertest', 'dtm', 60, false, false),
-        ('${T.premium}', 'Paid tier mock', 'Tiertest', 'dtm', 60, true,  false);
+      INSERT INTO public.mock_tests (id, title, subject, exam_system, duration_minutes, is_premium, is_hidden, question_count) VALUES
+        ('${T.free}',    'Free tier mock', 'Tiertest', 'dtm', 60, false, false, 1),
+        ('${T.premium}', 'Paid tier mock', 'Tiertest', 'dtm', 60, true,  false, 1);
       INSERT INTO public.questions (id, test_id, order_num, text, options, correct_option_index, status) VALUES
         ('${Q.free}',    '${T.free}',    1, 'free q',    '["a","b"]', 0, 'published'),
         ('${Q.premium}', '${T.premium}', 1, 'premium q', '["a","b"]', 1, 'published');

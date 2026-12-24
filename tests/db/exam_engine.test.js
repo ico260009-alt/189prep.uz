@@ -313,7 +313,7 @@ describe('exam engine (migration 009)', { skip }, () => {
     const FNS = [
       'save_exam_answers(uuid,uuid,jsonb,integer)', 'pause_exam_session(uuid,uuid)', 'resume_exam_session(uuid,uuid)',
       'abandon_exam_session(uuid,uuid)', 'exam_session_state(uuid,uuid)', 'list_expired_exam_sessions(uuid,integer)',
-      'finalize_exam_session(uuid,uuid,numeric,numeric,integer,integer,integer,jsonb,text,integer)', 'exam_close_pause(uuid)',
+      'finalize_exam_session(uuid,uuid,numeric,numeric,integer,integer,integer,jsonb,text,integer,text)', 'exam_close_pause(uuid)',
     ];
     test('every exam-engine function has a fixed search_path (Supabase advisor 0011)', () => {
       const mutable = db.psql(`SELECT p.proname FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace

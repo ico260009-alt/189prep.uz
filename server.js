@@ -15,9 +15,8 @@ import { extractGeminiText, extractGroqText } from './lib/aiResponse.js';
 import { ipBlacklistMiddleware } from './lib/ipBlacklist.js';
 import { loadProfileEntitlement, requirePaidSubscription, requireActiveAccount, requireAdmin } from './lib/entitlements.js';
 import { verifyTelegramPayload } from './lib/telegramAuth.js';
-import { registerExamApi } from './lib/examApi.js';
+import { registerExamApi, sendError, UnavailableError } from './lib/examApi.js';
 import { registerExamPdf } from './lib/examPdf.js';
-import { isServed } from './shared/examQuestions.js';
 import { askGeminiAboutImage, sendGeminiError } from './lib/geminiRequest.js';
 import { writtenAnswerMatches } from './shared/writtenAnswer.js';
 import { verifyTurnstile, isValidCaptchaTokenShape } from './lib/turnstile.js';
@@ -37,8 +36,12 @@ process.on('uncaughtException', (err) => {
   console.error('Uncaught exception:', err);
 });
 
-const supabaseUrl = process.env.VITE_SUPABASE_URL || 'https://placeholder.supabase.co';
-const supabaseKey = process.env.VITE_SUPABASE_PUBLISHABLE_KEY || 'placeholder_key';
+// No default project. Without the settings the client points at a closed local port, so no
+// request (or key) can reach a Supabase project nobody chose.
+const SUPABASE_CONFIG_MISSING = !process.env.VITE_SUPABASE_URL || !process.env.VITE_SUPABASE_PUBLISHABLE_KEY;
+if (SUPABASE_CONFIG_MISSING) console.error('VITE_SUPABASE_URL or VITE_SUPABASE_PUBLISHABLE_KEY is not set: the API has no database.');
+const supabaseUrl = SUPABASE_CONFIG_MISSING ? 'http://127.0.0.1:9' : process.env.VITE_SUPABASE_URL;
+const supabaseKey = process.env.VITE_SUPABASE_PUBLISHABLE_KEY || 'not-configured';
 const supabase = createClient(supabaseUrl, supabaseKey);
 
 const supabaseAdmin = process.env.SUPABASE_SECRET_KEY ? createClient(
@@ -51,8 +54,8 @@ const supabaseAdmin = process.env.SUPABASE_SECRET_KEY ? createClient(
 // open (audit SEC-15). In a deployed environment that is a misconfiguration, and the API
 // refuses to serve (503) instead of running degraded. Local development keeps working.
 const IS_DEPLOYED = process.env.NODE_ENV === 'production' || !!process.env.VERCEL;
-const SERVICE_KEY_MISSING = IS_DEPLOYED && !process.env.SUPABASE_SECRET_KEY;
-if (SERVICE_KEY_MISSING) {
+const SERVICE_KEY_MISSING = IS_DEPLOYED && (SUPABASE_CONFIG_MISSING || !process.env.SUPABASE_SECRET_KEY);
+if (IS_DEPLOYED && !process.env.SUPABASE_SECRET_KEY) {
   console.error('SUPABASE_SECRET_KEY is not set: the API will answer 503 until it is configured.');
 }
 if (IS_DEPLOYED && !process.env.REDIS_URL) {
@@ -805,8 +808,9 @@ app.post('/api/start-exam', authMiddleware, apiLimiter, async (req, res) => {
         .from('mock_tests')
         .select('is_hidden, is_premium, available_from, available_until')
         .eq('id', testId)
-        .single();
-      if (testError || !data) {
+        .maybeSingle();
+      if (testError) throw new UnavailableError('test', testError);
+      if (!data) {
         return res.status(404).json({ error: 'Test not found or unavailable' });
       }
       test = data;
@@ -831,11 +835,14 @@ app.post('/api/start-exam', authMiddleware, apiLimiter, async (req, res) => {
     // ran out (from their autosaved answers) so they are not lost as "abandoned", and
     // fold a running pause of this test's session into its deadline so it is resumed
     // rather than replaced.
-    await examApi.finalizeExpiredFor(req.user.id);
-    const { data: pausedRows } = await supabaseAdmin.from('test_sessions').select('id')
+    // If either step fails, the start fails: a new session would abandon the old one.
+    await examApi.finalizeExpiredFor(req.user.id, { strict: true, graceSeconds: 0 });
+    const { data: pausedRows, error: pausedError } = await supabaseAdmin.from('test_sessions').select('id')
       .eq('user_id', req.user.id).eq('test_id', testId).eq('status', 'in_progress').not('paused_at', 'is', null);
+    if (pausedError && !/paused_at/.test(pausedError.message || '')) throw new UnavailableError('paused exams', pausedError);
     for (const row of pausedRows || []) {
-      await supabaseAdmin.rpc('resume_exam_session', { p_session_id: row.id, p_user_id: req.user.id });
+      const { error: resumeError } = await supabaseAdmin.rpc('resume_exam_session', { p_session_id: row.id, p_user_id: req.user.id });
+      if (resumeError) throw new UnavailableError('paused exam', resumeError);
     }
 
     // 4. Create (or resume) the session atomically. Runs AS THE USER so auth.uid() is the
@@ -849,6 +856,7 @@ app.post('/api/start-exam', authMiddleware, apiLimiter, async (req, res) => {
       if (msg.includes('suspended')) return res.status(403).json({ error: 'Account suspended or profile not found' });
       if (msg.includes('not available')) return res.status(403).json({ error: 'Test is not available at this time' });
       if (msg.includes('Test is not ready')) return res.status(409).json({ error: 'Test is not ready yet', code: 'test_not_ready' });
+      if (msg.includes('still being graded')) throw new UnavailableError('expired exam');
       if (msg.includes('Test not found')) return res.status(404).json({ error: 'Test not found or unavailable' });
       console.error('Session creation failed:', rpcError);
       return res.status(500).json({ error: 'Failed to start exam session' });
@@ -862,8 +870,7 @@ app.post('/api/start-exam', authMiddleware, apiLimiter, async (req, res) => {
 
     res.json({ success: true, sessionId, state });
   } catch (err) {
-    console.error(err);
-    res.status(500).json({ error: 'Internal Server Error' });
+    sendError(res, 'start-exam', err);
   }
 });
 
@@ -874,13 +881,8 @@ app.post('/api/get-exam-questions', authMiddleware, apiLimiter, requireActiveAcc
     if (rejectIfNotUuid(res, sessionId, 'sessionId')) return;
 
     // Verify session
-    const { data: session, error: sessionError } = await supabaseAdmin
-      .from('test_sessions')
-      .select('*')
-      .eq('id', sessionId)
-      .single();
-
-    if (sessionError || !session) {
+    const session = await examApi.loadSession(sessionId);
+    if (!session) {
       return res.status(404).json({ error: 'Session not found' });
     }
 
@@ -908,18 +910,14 @@ app.post('/api/get-exam-questions', authMiddleware, apiLimiter, requireActiveAcc
 
     // The session's own questions, without answer keys.
     const saved = await examApi.loadSavedAnswers(sessionId);
-    const { questions, declared, ready, error: qError } = await examApi.loadDeliveryQuestions(session, saved);
-    if (qError) {
-      return res.status(500).json({ error: 'Failed to fetch questions' });
-    }
+    const { questions, declared, ready } = await examApi.loadDeliveryQuestions(session, saved);
     if (!ready || questions.length === 0) {
       return res.status(409).json({ error: 'Test is not ready yet', code: 'test_not_ready' });
     }
 
     res.json({ questions, declaredCount: declared, state, saved: examApi.savedForClient(saved) });
   } catch (err) {
-    console.error('get-exam-questions error:', err);
-    res.status(500).json({ error: 'Internal Server Error' });
+    sendError(res, 'get-exam-questions', err);
   }
 });
 
@@ -996,7 +994,7 @@ const examApi = registerExamApi(app, {
   writtenGraderFor: (examSystem) => (examSystem === 'alevel' ? geminiWrittenEquivalence : null),
   withholdSealedKeys,
 });
-registerExamPdf(app, { supabaseAdmin, supabaseUrl, authMiddleware, apiLimiter, requireActiveAccount, loadState: examApi.loadState });
+registerExamPdf(app, { supabaseAdmin, supabaseUrl, authMiddleware, apiLimiter, requireActiveAccount, ...examApi });
 
 const PRACTICE_DIFFICULTIES = new Set(['easy', 'medium', 'hard']);
 
@@ -1150,21 +1148,15 @@ app.post('/api/grade-answer', authMiddleware, aiLimiter, requireActiveAccount(su
     if (rejectIfNotUuid(res, questionId, 'questionId')) return;
     if (userAnswer.length > 2000) return res.status(400).json({ error: 'Input too long' });
 
-    const { data: session } = await supabaseAdmin
-      .from('test_sessions')
-      .select('test_id, user_id, status, session_type')
-      .eq('id', sessionId)
-      .single();
+    const session = await examApi.loadSession(sessionId);
     if (!session || session.user_id !== req.user.id || session.session_type !== 'exam' || session.status !== 'completed') {
       return res.status(403).json({ error: 'Only questions from your own submitted exams can be re-graded' });
     }
 
-    const { data: question } = await supabaseAdmin
-      .from('questions')
-      .select('id, test_id, text, question_type, correct_answer_text')
-      .eq('id', questionId)
-      .single();
-    if (!question || question.test_id !== session.test_id || question.question_type !== 'written') {
+    // The question and key this student was given, not what an admin may have changed since.
+    const { questions } = await examApi.loadGradingQuestions(session, [questionId]);
+    const question = questions.find((q) => q.id === questionId);
+    if (!question || question.question_type !== 'written') {
       return res.status(404).json({ error: 'Question not found in this exam' });
     }
 
@@ -1175,8 +1167,7 @@ app.post('/api/grade-answer', authMiddleware, aiLimiter, requireActiveAccount(su
     if (verdict === null) return res.status(503).json({ error: 'AI grading is not available' });
     res.json({ isCorrect: verdict });
   } catch (error) {
-    console.error("AI Grading Error:", error);
-    res.status(500).json({ error: 'Internal server error during grading' });
+    sendError(res, 'grade-answer', error);
   }
 });
 
@@ -1192,37 +1183,22 @@ async function authorizeEssayGrading(req, sessionId) {
 
   let examContext = null;
   if (sessionId) {
-    const { data: session } = await supabaseAdmin
-      .from('test_sessions')
-      .select('*')
-      .eq('id', sessionId)
-      .single();
+    const session = await examApi.loadSession(sessionId);
     if (!session || session.user_id !== req.user.id) {
       return { ok: false, status: 403, error: 'Invalid exam session' };
     }
     // The essay question of this session: the mock's own essay, or (custom tests) an essay
     // question that was drawn into the practice session.
-    let essayQ = null;
-    let testIdForRubric = session.test_id;
-    if (session.session_type === 'exam') {
-      const { data } = await supabaseAdmin.from('questions').select('id, text, test_id, status')
-        .eq('test_id', session.test_id).eq('question_type', 'essay').order('order_num', { ascending: true });
-      const essays = data || [];
-      // The essay this session was given; without a fixed list (older sessions), an
-      // approved one first.
-      essayQ = Array.isArray(session.question_ids)
-        ? essays.find((q) => session.question_ids.includes(q.id))
-        : essays.find(isServed) || essays[0];
-    } else {
-      const { data } = await supabaseAdmin.from('session_questions').select('questions(*)').eq('session_id', sessionId);
-      essayQ = (data || []).map(r => r.questions).find(q => q && q.question_type === 'essay') || null;
-      testIdForRubric = essayQ?.test_id;
-    }
+    const given = await examApi.loadGradingQuestions(session, []);
+    const essayQ = given.questions.find((q) => q.question_type === 'essay');
     if (!essayQ) return { ok: false, status: 400, error: 'This exam has no essay question' };
-    const { data: test } = testIdForRubric
-      ? await supabaseAdmin.from('mock_tests').select('exam_system').eq('id', testIdForRubric).single()
-      : { data: null };
-    examContext = { session, essayQuestionId: essayQ.id, examSystem: test?.exam_system || null, topic: essayQ.text };
+    let { examSystem } = given;
+    if (!examSystem && essayQ.test_id) {
+      const { data: test, error } = await supabaseAdmin.from('mock_tests').select('exam_system').eq('id', essayQ.test_id).maybeSingle();
+      if (error) throw new UnavailableError('test', error);
+      examSystem = test?.exam_system || null;
+    }
+    examContext = { session, essayQuestionId: essayQ.id, examSystem, topic: essayQ.text };
   }
 
   if (ent.active) return { ok: true, claim: null, examContext };
@@ -1386,6 +1362,7 @@ ${essay}
     console.error("AI Essay Grading Error:", error?.message || 'unknown');
     // Don't burn the user's one free grading on a provider failure.
     await settleEssayClaim(claim, false);
+    if (error?.code === 'unavailable') return sendError(res, 'grade-essay', error);
     if (!res.headersSent) res.status(500).json({ error: 'Internal server error during essay grading' });
   }
 });

@@ -30,8 +30,8 @@ describe('finalize_exam_submission', { skip }, () => {
     db.psql(`
       INSERT INTO auth.users (id, email) VALUES ('${USER}', 'u@example.com'), ('${OTHER}', 'o@example.com');
       INSERT INTO public.mock_tests (id, title, subject, is_hidden) VALUES ('${TEST}', 'T', 'Tarix', false);
-      INSERT INTO public.questions (id, test_id, order_num, text, status) VALUES
-        ('${Q1}', '${TEST}', 1, 'q1', 'published'), ('${Q2}', '${TEST}', 2, 'q2', 'published');`);
+      INSERT INTO public.questions (id, test_id, order_num, text, status, options, correct_option_index) VALUES
+        ('${Q1}', '${TEST}', 1, 'q1', 'published', '["a","b"]', 0), ('${Q2}', '${TEST}', 2, 'q2', 'published', '["a","b"]', 1);`);
   });
   after(() => db && db.stop());
 

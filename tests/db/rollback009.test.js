@@ -33,13 +33,14 @@ test('rollback_009.sql restores the 008 schema and privileges and keeps results'
   db009.psql(`
     INSERT INTO auth.users (id, email) VALUES ('${USER}', 'student@example.com');
     INSERT INTO public.mock_tests (id, title, subject, is_hidden) VALUES ('${TEST}', 'T', 'S', false);
-    INSERT INTO public.questions (id, test_id, order_num, text, status) VALUES ('${Q}', '${TEST}', 1, 'q', 'published');
+    INSERT INTO public.questions (id, test_id, order_num, text, status, options, correct_option_index) VALUES ('${Q}', '${TEST}', 1, 'q', 'published', '["a","b"]', 0);
     INSERT INTO public.test_sessions (user_id, test_id, status, score, completed_at)
       VALUES ('${USER}', '${TEST}', 'completed', 4.2, now());
     INSERT INTO public.attempts (user_id, test_id, question_id, is_correct, points_earned)
       VALUES ('${USER}', '${TEST}', '${Q}', true, 4.2);`);
 
-  db009.psql(read('docs/redesign/prod-backup/rollback_011.sql')); // later migrations first
+  db009.psql(read('docs/redesign/prod-backup/rollback_012.sql')); // later migrations first
+  db009.psql(read('docs/redesign/prod-backup/rollback_011.sql'));
 
   // Refused (and nothing changed) while a 009-only question type is in use.
   db009.psql(`UPDATE public.questions SET question_type = 'numeric', correct_answer_text = '2' WHERE id = '${Q}'`);

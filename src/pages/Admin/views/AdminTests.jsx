@@ -143,13 +143,10 @@ export default function AdminTests() {
       }
       const ok = await confirm(`"${t.title}" va uning savollari o'chiriladi. Bu amalni qaytarib bo'lmaydi.`, { title: "Testni o'chirish", confirmLabel: "O'chirish", danger: true });
       if (!ok) return;
-      const { data: qs } = await supabase.from('questions').select('id').eq('test_id', t.id);
-      if (qs && qs.length > 0) {
-        await supabase.from('bookmarks').delete().in('question_id', qs.map((q) => q.id));
-        await supabase.from('questions').delete().eq('test_id', t.id);
-      }
-      await supabase.from('exam_integrity_events').delete().eq('test_id', t.id);
+      // One statement: the database removes the questions with the test, or, when students
+      // have been given any of them, refuses and removes nothing.
       const { error } = await supabase.from('mock_tests').delete().eq('id', t.id);
+      if (error && ['23503', '23001'].includes(error.code)) throw new Error("bu test savollari o'quvchilar natijalarida bor. Testni yashiring");
       if (error) throw error;
       notify("Test o'chirildi");
       fetchTests();

@@ -19,8 +19,8 @@ This is what the redesign must keep working, or must change deliberately. Everyt
 
 | Name | Used by | Notes |
 |---|---|---|
-| `VITE_SUPABASE_URL` | client, server | Client falls back to a hard-coded project URL (`src/lib/supabase.js`) |
-| `VITE_SUPABASE_PUBLISHABLE_KEY` | client, server | Anon key; hard-coded fallback |
+| `VITE_SUPABASE_URL` | client, server | Required, no default: without it `vite build` and `vite` stop, and a deployed API answers 503 |
+| `VITE_SUPABASE_PUBLISHABLE_KEY` | client, server | Publishable key; required, no default |
 | `SUPABASE_SECRET_KEY` | server | Service role. Never expose to the client. |
 | `TELEGRAM_BOT_TOKEN` | server | HMAC verification of the Telegram login |
 | `VITE_TELEGRAM_BOT_USERNAME` | client | Widget `data-telegram-login` |

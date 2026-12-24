@@ -41,8 +41,10 @@ describe('question types', () => {
     assert.equal(gradeQuestion(mcq('a', 0), 1).isCorrect, false);
   });
 
-  test('mcq by option text', () => {
-    assert.equal(gradeQuestion(mcq('a', 2), 'C').isCorrect, true);
+  test('mcq: the answer is an option number, never option text', () => {
+    // The exam page and the API (normalizeAnswer) only accept option numbers.
+    assert.equal(gradeQuestion(mcq('a', 2), 'C').isCorrect, false);
+    assert.equal(gradeQuestion(mcq('a', 2), 2).isCorrect, true);
   });
 
   test('an empty answer is never correct (even when the key text is empty)', () => {

@@ -46,6 +46,7 @@ export function mergeQuestions(rows, current) {
 // fields of a question do not undo each other.
 const FIELDS = ['text', 'options', 'correct_option_index', 'correct_answer_text', 'answer_tolerance', 'explanation_uz', 'explanation_ru',
   'topic', 'subtopic', 'difficulty', 'question_type', 'image_url', 'points', 'order_num', 'status'];
+const KEY_FIELDS = ['correct_option_index', 'correct_answer_text', 'answer_tolerance'];
 const blankToNull = (v) => (v === '' || v === undefined ? null : v);
 
 export function changedFields(original, edited) {
@@ -53,7 +54,28 @@ export function changedFields(original, edited) {
   for (const f of FIELDS) {
     if (f in edited && JSON.stringify(blankToNull(edited[f])) !== JSON.stringify(blankToNull(original[f]))) out[f] = edited[f];
   }
+  // A new type always comes with its whole key and says so (key_type, migration 012). The
+  // database clears a key that was not written for the new type.
+  if ('question_type' in out && 'key_type' in original) {
+    for (const f of KEY_FIELDS) out[f] = blankToNull(edited[f]);
+    out.key_type = edited.question_type;
+  }
   return out;
+}
+
+// A question of another type: no answer key is carried over. The same text or option number
+// means something else there.
+export function withType(q, type) {
+  let options = [...(q.options || [])];
+  if (type === 'matching') while (options.length < 6) options.push('');
+  if (type === 'multi_select') while (options.length < 4) options.push('');
+  if (type === 'mcq') {
+    while (options.length < 4) options.push('');
+    options = options.slice(0, 4);
+  }
+  if (type === 'true_false') options = ['To‘g‘ri', 'Noto‘g‘ri'];
+  if (type === q.question_type) return { ...q, options };
+  return { ...q, question_type: type, options, correct_option_index: null, correct_answer_text: '', answer_tolerance: null };
 }
 
 // A stable UUID for an imported question: a repeated or resumed import, or a save repeated

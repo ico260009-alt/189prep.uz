@@ -2,7 +2,7 @@
 
 Uses the same faked Supabase/API as verify_fixes.py, so it needs no credentials.
 
-    npx vite --port 5173 &
+    VITE_SUPABASE_URL=https://fakeproj.supabase.co VITE_SUPABASE_PUBLISHABLE_KEY=anon-key npx vite --port 5173 &
     python3 tests/e2e/screens.py OUT_DIR [route ...]
 """
 import json, os, sys

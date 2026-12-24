@@ -1,5 +1,6 @@
 """AI PDF import in the admin question manager, run against the production build under the production CSP.
 
+    export VITE_SUPABASE_URL=https://fakeproj.supabase.co VITE_SUPABASE_PUBLISHABLE_KEY=anon-key
     npx vite build && npx vite preview --port 5173 &
     python3 tests/e2e/pdf_import.py
 

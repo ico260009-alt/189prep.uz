@@ -1,4 +1,5 @@
-import { plainNumberText, writtenAnswerOptions } from '../../../shared/writtenAnswer.js';
+import { questionKeyProblem } from '../../../shared/questionKey.js';
+import { examProblem, isUsable } from '../../../shared/examQuestions.js';
 
 // IPv4 (each octet 0-255) or an IPv6 literal; the blacklist is matched against the request IP.
 export function isValidIp(ip) {
@@ -23,34 +24,40 @@ export function fromLocalInput(value) {
   return Number.isNaN(d.getTime()) ? null : d.toISOString();
 }
 
-const NUMBER_RE = /^[-+]?(\d+([.,]\d*)?|[.,]\d+)([eE][-+]?\d{1,3})?$/;
+const KEY_ERROR = {
+  no_key: {
+    numeric: 'To‘g‘ri javob son bo‘lishi kerak (masalan: 2,5).',
+    multi_select: 'Kamida bitta to‘g‘ri variantni belgilang.',
+    written: 'To‘g‘ri javobni yozing.',
+    multipart_ab: 'A va B qismlarining to‘g‘ri javobini yozing.',
+  },
+  options: 'To‘g‘ri/noto‘g‘ri savolida ikkita variant bo‘ladi.',
+  key_range: 'To‘g‘ri variantlar ro‘yxati noto‘g‘ri.',
+  tolerance: 'Xatolik chegarasi 0 yoki musbat son bo‘lishi kerak.',
+};
 
 // Checks an answer key before an admin saves a question. Returns an error message in
-// Uzbek, or null when the key is usable. Mirrors what lib/scoring.js can grade.
+// Uzbek, or null when the key is usable. The rule is shared with grading and the database.
 export function questionKeyError(q) {
-  const type = q?.question_type || 'mcq';
-  const options = Array.isArray(q?.options) ? q.options : [];
-  if (type === 'mcq' || type === 'matching' || type === 'true_false') {
-    const i = q.correct_option_index;
-    if (!Number.isInteger(i) || i < 0 || i >= options.length) return 'To‘g‘ri variantni belgilang.';
-    if (type === 'true_false' && options.length !== 2) return 'To‘g‘ri/noto‘g‘ri savolida ikkita variant bo‘ladi.';
-    return null;
-  }
-  if (type === 'numeric') {
-    if (!NUMBER_RE.test(plainNumberText(q.correct_answer_text))) return 'To‘g‘ri javob son bo‘lishi kerak (masalan: 2,5).';
-    const tol = q.answer_tolerance;
-    if (tol !== null && tol !== undefined && tol !== '' && !(Number(tol) >= 0)) return 'Xatolik chegarasi 0 yoki musbat son bo‘lishi kerak.';
-    return null;
-  }
-  if (type === 'multi_select') {
-    let key;
-    try { key = JSON.parse(q.correct_answer_text || '[]'); } catch { key = null; }
-    if (!Array.isArray(key) || key.length === 0) return 'Kamida bitta to‘g‘ri variantni belgilang.';
-    if (!key.every((i) => Number.isInteger(i) && i >= 0 && i < options.length)) return 'To‘g‘ri variantlar ro‘yxati noto‘g‘ri.';
-    return null;
-  }
-  if (type === 'written' && writtenAnswerOptions(q.correct_answer_text).length === 0) return 'To‘g‘ri javobni yozing.';
-  return null;
+  const problem = questionKeyProblem(q);
+  if (!problem) return null;
+  return problem === 'no_key' ? KEY_ERROR.no_key[q?.question_type] || 'To‘g‘ri variantni belgilang.' : KEY_ERROR[problem];
+}
+
+const DTM_SECTIONS = '90 savolli DTM testida 1–30 majburiy fanlar, 31–60 va 61–90 ikki xil asosiy fan bo‘ladi. Test sozlamasida ikki xil asosiy fanni tanlang';
+// Why students cannot start a test, in Uzbek, or null. The database applies the same rule.
+export function examProblemText(questions, test) {
+  const problem = examProblem(questions, test);
+  if (!problem) return null;
+  const usable = questions.filter(isUsable).length;
+  return {
+    empty: 'tasdiqlangan savol yo‘q',
+    no_declared_count: 'savollar soni ko‘rsatilmagan',
+    count: `e’lon qilingan ${test.question_count} ta savol o‘rniga ${usable} ta tasdiqlangan savol bor`,
+    order: `savol raqamlari 1 dan ${test.question_count} gacha uzluksiz emas`,
+    sections: DTM_SECTIONS,
+    unapproved: 'ayrim savollar hali tasdiqlanmagan',
+  }[problem];
 }
 
 // Per-test scoring options (mock_tests.scoring_config), as the database accepts them.

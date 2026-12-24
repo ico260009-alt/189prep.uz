@@ -13,7 +13,7 @@ OUT = sys.argv[1]
 os.makedirs(OUT, exist_ok=True)
 REPORT = []
 
-SB_KEY = "sb-fleiexbcgxrfsfyjrdbn-auth-token"
+SB_KEY = "sb-fakeproj-auth-token"
 UID = "00000000-0000-4000-8000-000000000001"
 
 
