@@ -193,8 +193,9 @@ tc('Вход через Google и Telegram', '/login', { pre: 'Нужны реа
 // ───────────────────────────────────────────────────────────── 3
 category('3. Личный кабинет и настройки');
 
-tc('Сохранение профиля', '/profile', { pre: 'Ученик', steps: '1. Изменить имя, телефон, вуз, цель. 2. Сохранить. 3. F5. 4. Выйти и войти.', exp: 'Все значения сохранены', sev: 'High' }, async (t) => {
+tc('Сохранение профиля', '/profile', { pre: 'Ученик', steps: '1. Начать менять имя, уйти на другую вкладку и вернуться. 2. Изменить имя, телефон, вуз, цель. 3. Сохранить. 4. F5. 5. Выйти и войти.', exp: 'Ввод не пропадает, все значения сохранены', sev: 'High' }, async (t) => {
   const u = await t.user(); const p = await t.page({ user: u }); await t.open(p, '/profile');
+  await p.fill('#p-name', 'Hali saqlanmagan'); await t.tabReturn(p); const kept = await p.inputValue('#p-name'); t.check(kept === 'Hali saqlanmagan', 'несохранённый ввод не пропадает после переключения вкладки', `в поле снова «${kept}»`);
   await p.fill('#p-name', 'Jasur Aliyev'); await p.fill('#p-phone', '+998 90 123-45-67'); await p.fill('#p-uni', 'JIDU, Xalqaro huquq'); await p.selectOption('#p-score', '150'); await p.getByRole('button', { name: 'Saqlash' }).click();
   await p.locator('.success-msg').waitFor(); t.check(true, 'показано сообщение об успехе');
   const ok = async () => await p.inputValue('#p-name') === 'Jasur Aliyev' && await p.inputValue('#p-phone') === '+998901234567' && await p.inputValue('#p-uni') === 'JIDU, Xalqaro huquq' && await p.inputValue('#p-score') === '150';

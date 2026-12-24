@@ -71,6 +71,15 @@ export class Ctx {
   note(s) { this.notes.push(s); }
   user(o) { return makeUser(o); }
 
+  // The user switches to another tab and comes back.
+  async tabReturn(p) {
+    for (const v of ['hidden', 'visible']) {
+      await p.evaluate((x) => { Object.defineProperty(document, 'visibilityState', { value: x, configurable: true }); document.dispatchEvent(new Event('visibilitychange')); window.dispatchEvent(new Event('visibilitychange')); }, v);
+      await p.waitForTimeout(400);
+    }
+    await p.waitForTimeout(1500);
+  }
+
   async page({ user = null, vp = 'desktop', lang = null, browser = null, sw = 'block', storage = {}, scale = 2 } = {}) {
     const [width, height] = VIEWPORTS[vp];
     const context = await (browser || this.w.browser).newContext({ viewport: { width, height }, deviceScaleFactor: scale, serviceWorkers: sw, acceptDownloads: true, hasTouch: width < 800, timezoneId: 'Asia/Tashkent' });
