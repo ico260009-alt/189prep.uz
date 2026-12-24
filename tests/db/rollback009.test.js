@@ -39,7 +39,7 @@ test('rollback_009.sql restores the 008 schema and privileges and keeps results'
     INSERT INTO public.attempts (user_id, test_id, question_id, is_correct, points_earned)
       VALUES ('${USER}', '${TEST}', '${Q}', true, 4.2);`);
 
-  for (const n of ['013', '012']) db009.psql(read(`docs/redesign/prod-backup/rollback_${n}.sql`)); // later migrations first
+  for (const n of ['014', '013', '012']) db009.psql(read(`docs/redesign/prod-backup/rollback_${n}.sql`)); // later migrations first
   db009.psql(read('docs/redesign/prod-backup/rollback_011.sql'));
 
   // Refused (and nothing changed) while a 009-only question type is in use.
