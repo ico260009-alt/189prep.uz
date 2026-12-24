@@ -105,10 +105,10 @@ describe('A-Level written answers (audit E1)', () => {
   test('equivalent answers accepted by the grader score full points', async () => {
     const seen = [];
     const r = await gradeSubmission({
-      questions: [written], answers: { w1: '0.75' }, examSystem: 'alevel',
+      questions: [written], answers: { w1: '\\frac{3}{4}' }, examSystem: 'alevel',
       writtenGrader: async (q, ans) => { seen.push([q.correct_answer_text, ans]); return true; },
     });
-    assert.deepEqual(seen, [['3/4', '0.75']], 'grader receives the server-side key, not a client value');
+    assert.deepEqual(seen, [['3/4', '\\frac{3}{4}']], 'grader receives the server-side key, not a client value');
     assert.equal(r.score, 2);
     assert.equal(r.correctCount, 1);
   });

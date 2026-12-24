@@ -1,6 +1,6 @@
 // In-memory models of the migration 009 RPCs (exam engine), for the route tests in
 // tests/api/exam-engine.test.js and the browser harness tests/e2e/exam_stack.mjs. They
-// follow supabase/migrations/009_exam_engine.sql closely enough to exercise the API;
+// follow supabase/migrations/009_exam_engine.sql (and 011) closely enough to exercise the API;
 // the SQL itself is tested against real PostgreSQL in tests/db/exam_engine.test.js.
 export const MAX_PAUSES = 2;
 export const PAUSE_ALLOWANCE = 300;
@@ -47,7 +47,7 @@ export function makeExamRpcs({ sealed = new Set() } = {}) {
       if (isPaused(s)) throw new Error('Session is paused');
       if (s.expires_at && now() > deadline(s) + args.p_grace_seconds * 1000) throw new Error('Session expired');
       const allowed = s.session_type === 'exam'
-        ? new Set(db.tables.questions.filter((q) => q.test_id === s.test_id).map((q) => q.id))
+        ? new Set(db.tables.questions.filter((q) => q.test_id === s.test_id && (!s.question_ids || s.question_ids.includes(q.id))).map((q) => q.id))
         : new Set(db.tables.session_questions.filter((q) => q.session_id === s.id).map((q) => q.question_id));
       if (args.p_items.some((i) => !allowed.has(i.question_id))) throw new Error('Question not in this session');
       let saved = 0;
@@ -102,10 +102,14 @@ export function makeExamRpcs({ sealed = new Set() } = {}) {
     create_exam_session: (args, { db, user }) => {
       const same = db.tables.test_sessions.find((s) => s.user_id === user.id && s.test_id === args.p_test_id && s.status === 'in_progress' && Date.parse(s.expires_at) > now());
       if (same) return same.id;
-      for (const s of db.tables.test_sessions) if (s.user_id === user.id && s.status === 'in_progress' && s.session_type === 'exam') s.status = 'abandoned';
       const test = (db.tables.mock_tests || []).find((t) => t.id === args.p_test_id);
+      // migration 011: approved questions only, fixed when the session starts
+      const all = (db.tables.questions || []).filter((q) => q.test_id === args.p_test_id).sort((a, b) => a.order_num - b.order_num);
+      const served = all.filter((q) => ['approved', 'published'].includes(q.status));
+      if (served.length < all.length && !(served.length > 0 && test?.question_count && served.length >= test.question_count)) throw new Error('Test is not ready');
+      for (const s of db.tables.test_sessions) if (s.user_id === user.id && s.status === 'in_progress' && s.session_type === 'exam') s.status = 'abandoned';
       const minutes = Number(test?.duration_minutes) || 60;
-      return addSession(db, user.id, args.p_test_id, { started_at: iso(now()), expires_at: iso(now() + minutes * 60e3) });
+      return addSession(db, user.id, args.p_test_id, { started_at: iso(now()), expires_at: iso(now() + minutes * 60e3), question_ids: served.map((q) => q.id) });
     },
     answer_key_locked_tests: (args) => args.p_test_ids.filter((t) => sealed.has(t)),
   };

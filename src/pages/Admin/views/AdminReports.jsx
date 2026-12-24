@@ -4,6 +4,7 @@ import { supabase } from '../../../lib/supabase';
 import { PageHead, LoadingState, ErrorState } from '../../../components/ui/States';
 import { useAdminFeedback } from '../useAdminFeedback';
 import { toCsv, downloadCsv } from '../csv';
+import { profilesById, allRows } from '../queries';
 
 export default function AdminReports() {
   const [topStudents, setTopStudents] = useState([]);
@@ -19,16 +20,17 @@ export default function AdminReports() {
     try {
       // Rank on DTM sessions only: they share one 189-point scale. Mixing in Milliy raw
       // points or IELTS bands would make the averages meaningless.
-      const { data: sessions, error: sErr } = await supabase
+      const sessions = await allRows(() => supabase
         .from('test_sessions')
-        .select('score, user_id, profiles(full_name), mock_tests!inner(exam_system)')
+        .select('id, score, user_id, mock_tests!inner(exam_system)')
         .eq('mock_tests.exam_system', 'dtm')
-        .not('score', 'is', null);
-      if (sErr) throw sErr;
+        .not('score', 'is', null)
+        .order('id'));
+      const names = await profilesById(supabase, sessions.map((s) => s.user_id));
 
       const byUser = {};
-      (sessions || []).forEach((s) => {
-        const u = byUser[s.user_id] || (byUser[s.user_id] = { name: s.profiles?.full_name || 'Noma’lum', total: 0, count: 0 });
+      sessions.forEach((s) => {
+        const u = byUser[s.user_id] || (byUser[s.user_id] = { name: names.get(s.user_id)?.full_name || 'Noma’lum', total: 0, count: 0 });
         u.total += Number(s.score) || 0;
         u.count += 1;
       });
@@ -37,10 +39,9 @@ export default function AdminReports() {
         .sort((a, b) => b.avg - a.avg)
         .slice(0, 5));
 
-      const { data: attempts, error: aErr } = await supabase.from('attempts').select('is_correct, questions(topic)');
-      if (aErr) throw aErr;
+      const attempts = await allRows(() => supabase.from('attempts').select('id, is_correct, questions(topic)').order('id'));
       const topics = {};
-      (attempts || []).forEach((a) => {
+      attempts.forEach((a) => {
         const topic = a.questions?.topic || 'Mavzusiz';
         const t = topics[topic] || (topics[topic] = { total: 0, wrong: 0 });
         t.total += 1;

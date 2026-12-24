@@ -37,12 +37,12 @@ function resetTables() {
     { id: 't-essay', exam_system: 'milliy_sertifikat', is_hidden: false, is_premium: false, duration_minutes: 60 },
   ];
   fake.tables.questions = [
-    { id: 'qa1', test_id: 't-alevel', order_num: 1, text: 'Simplify 6/8', question_type: 'written', correct_answer_text: '3/4', points: 2, options: null },
-    { id: 'qa2', test_id: 't-alevel', order_num: 2, text: 'Pick', question_type: 'mcq', options: ['x', 'y', 'z'], correct_option_index: 0, points: 1 },
-    { id: 'qa3', test_id: 't-alevel', order_num: 3, text: 'Solve', question_type: 'written', correct_answer_text: '7', points: 2, options: null },
-    { id: 'qe1', test_id: 't-essay', order_num: 1, text: 'Q', question_type: 'mcq', options: ['a', 'b'], correct_option_index: 1, points: 1 },
-    { id: 'qe2', test_id: 't-essay', order_num: 2, text: 'Ona tilim haqida esse yozing', question_type: 'essay', points: 0 },
-    { id: 'qp1', test_id: 't-free', order_num: 1, text: 'P', question_type: 'mcq', options: ['a', 'b'], correct_option_index: 0, points: 2 },
+    { id: 'qa1', test_id: 't-alevel', order_num: 1, status: 'published', text: 'Simplify 6/8', question_type: 'written', correct_answer_text: '3/4', points: 2, options: null },
+    { id: 'qa2', test_id: 't-alevel', order_num: 2, status: 'published', text: 'Pick', question_type: 'mcq', options: ['x', 'y', 'z'], correct_option_index: 0, points: 1 },
+    { id: 'qa3', test_id: 't-alevel', order_num: 3, status: 'published', text: 'Solve', question_type: 'written', correct_answer_text: '7', points: 2, options: null },
+    { id: 'qe1', test_id: 't-essay', order_num: 1, status: 'published', text: 'Q', question_type: 'mcq', options: ['a', 'b'], correct_option_index: 1, points: 1 },
+    { id: 'qe2', test_id: 't-essay', order_num: 2, status: 'published', text: 'Ona tilim haqida esse yozing', question_type: 'essay', points: 0 },
+    { id: 'qp1', test_id: 't-free', order_num: 1, status: 'published', text: 'P', question_type: 'mcq', options: ['a', 'b'], correct_option_index: 0, points: 2 },
   ];
   fake.tables.test_sessions = [];
   fake.tables.attempts = [];
@@ -149,8 +149,8 @@ before(async () => {
       const reqBody = JSON.parse(init.body);
       const prompt = reqBody.contents[0].parts[0].text;
       aiCalls.push({ provider: 'gemini', prompt });
-      // Equivalent iff the student answer is 0.75 and the key is 3/4.
-      const ok = /Official correct answer\/key:\n3\/4\n/.test(prompt) && /Student answer:\n0\.75$/.test(prompt);
+      // Equivalent iff the student answer is \frac{3}{4} and the key is 3/4.
+      const ok = /Official correct answer\/key:\n3\/4\n/.test(prompt) && /Student answer:\n\\frac\{3\}\{4\}$/.test(prompt);
       return new Response(JSON.stringify({ candidates: [{ content: { parts: [{ text: JSON.stringify({ isCorrect: ok, feedback: '' }) }] } }] }), { status: 200 });
     }
     return realFetch(input, init);
@@ -303,13 +303,20 @@ describe('/api/start-exam premium enforcement (audit E2)', () => {
 describe('/api/submit-exam grading and persistence (audit E1, phase 2)', () => {
   test('A-Level paper is graded on the server against the stored keys (no longer 0)', async () => {
     const sid = addSession('free', 't-alevel');
-    const r = await call('/api/submit-exam', { user: 'free', body: { sessionId: sid, answers: { qa1: '0.75', qa2: 0, qa3: '8' } } });
+    const r = await call('/api/submit-exam', { user: 'free', body: { sessionId: sid, answers: { qa1: '\\frac{3}{4}', qa2: 0, qa3: '8' } } });
     assert.equal(r.status, 200, JSON.stringify(r.body));
     assert.equal(r.body.score, 3);        // qa1 equivalent (2) + qa2 option A (1) + qa3 wrong (0)
     assert.equal(r.body.maxScore, 5);
     assert.equal(r.body.correctCount, 2);
     // only the non-exact written answers went to the AI grader, with the DB key
     assert.equal(aiCalls.filter((c) => c.provider === 'gemini').length, 2);
+  });
+
+  test('a decimal equal to a fraction key needs no AI call', async () => {
+    const sid = addSession('free', 't-alevel');
+    const r = await call('/api/submit-exam', { user: 'free', body: { sessionId: sid, answers: { qa1: '0,75' } } });
+    assert.equal(r.body.score, 2);
+    assert.equal(aiCalls.filter((c) => c.provider === 'gemini').length, 0);
   });
 
   test('the session is completed with its score and one attempt per question is stored', async () => {

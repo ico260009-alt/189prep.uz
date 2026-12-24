@@ -28,12 +28,12 @@ function resetTables() {
     { id: T_SEALED, title: 'Sealed', exam_system: 'milliy_sertifikat', is_hidden: false, is_premium: false, duration_minutes: 60, scoring_config: {} },
   ];
   fake.tables.questions = [
-    { id: 'q1', test_id: T, order_num: 1, text: '2+2', question_type: 'mcq', options: ['3', '4'], correct_option_index: 1, points: 1, topic: 'Arifmetika', difficulty: 'easy', explanation_uz: 'To‘rt.' },
-    { id: 'q2', test_id: T, order_num: 2, text: '√2.25', question_type: 'numeric', options: null, correct_answer_text: '1.5', answer_tolerance: 0, points: 2, topic: 'Algebra', difficulty: 'medium' },
-    { id: 'q3', test_id: T, order_num: 3, text: 'Juft sonlar', question_type: 'multi_select', options: ['1', '2', '3', '4'], correct_answer_text: '[1,3]', points: 2, topic: 'Algebra', difficulty: 'hard' },
-    { id: 'c1', test_id: T_CFG, order_num: 1, text: 'TF', question_type: 'true_false', options: ['To‘g‘ri', 'Noto‘g‘ri'], correct_option_index: 0, points: 2 },
-    { id: 'c2', test_id: T_CFG, order_num: 2, text: 'MS', question_type: 'multi_select', options: ['a', 'b', 'c'], correct_answer_text: '0,1', points: 2 },
-    { id: 's1', test_id: T_SEALED, order_num: 1, text: 'Sealed', question_type: 'mcq', options: ['a', 'b'], correct_option_index: 0, points: 1, explanation_uz: 'secret' },
+    { id: 'q1', test_id: T, order_num: 1, status: 'published', text: '2+2', question_type: 'mcq', options: ['3', '4'], correct_option_index: 1, points: 1, topic: 'Arifmetika', difficulty: 'easy', explanation_uz: 'To‘rt.' },
+    { id: 'q2', test_id: T, order_num: 2, status: 'published', text: '√2.25', question_type: 'numeric', options: null, correct_answer_text: '1.5', answer_tolerance: 0, points: 2, topic: 'Algebra', difficulty: 'medium' },
+    { id: 'q3', test_id: T, order_num: 3, status: 'published', text: 'Juft sonlar', question_type: 'multi_select', options: ['1', '2', '3', '4'], correct_answer_text: '[1,3]', points: 2, topic: 'Algebra', difficulty: 'hard' },
+    { id: 'c1', test_id: T_CFG, order_num: 1, status: 'published', text: 'TF', question_type: 'true_false', options: ['To‘g‘ri', 'Noto‘g‘ri'], correct_option_index: 0, points: 2 },
+    { id: 'c2', test_id: T_CFG, order_num: 2, status: 'published', text: 'MS', question_type: 'multi_select', options: ['a', 'b', 'c'], correct_answer_text: '0,1', points: 2 },
+    { id: 's1', test_id: T_SEALED, order_num: 1, status: 'published', text: 'Sealed', question_type: 'mcq', options: ['a', 'b'], correct_option_index: 0, points: 1, explanation_uz: 'secret' },
   ];
   fake.tables.test_sessions = [];
   fake.tables.attempts = [];

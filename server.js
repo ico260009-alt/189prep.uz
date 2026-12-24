@@ -16,6 +16,10 @@ import { ipBlacklistMiddleware } from './lib/ipBlacklist.js';
 import { loadProfileEntitlement, requirePaidSubscription, requireActiveAccount, requireAdmin } from './lib/entitlements.js';
 import { verifyTelegramPayload } from './lib/telegramAuth.js';
 import { registerExamApi } from './lib/examApi.js';
+import { registerExamPdf } from './lib/examPdf.js';
+import { isServed } from './shared/examQuestions.js';
+import { askGeminiAboutImage, sendGeminiError } from './lib/geminiRequest.js';
+import { writtenAnswerMatches } from './shared/writtenAnswer.js';
 import { verifyTurnstile, isValidCaptchaTokenShape } from './lib/turnstile.js';
 import { validateRegistration, normalizeEmail, pickRedirectOrigin } from './shared/authValidation.js';
 
@@ -709,79 +713,23 @@ Return a valid JSON array of objects. Each object should represent a single ques
 Do not include \`\`\`json or markdown, just the raw JSON array.
 If no questions are found, return an empty array [].`;
 
-    let response;
-    let geminiData;
-    let retries = 15;
-    let delay = 5000; // 5 seconds
-
-    while (retries > 0) {
-      try {
-        response = await fetch(
-          `https://generativelanguage.googleapis.com/v1beta/models/gemini-flash-latest:generateContent`,
-          {
-            method: 'POST',
-            headers: { 
-              'Content-Type': 'application/json',
-              'x-goog-api-key': GEMINI_API_KEY
-            },
-            body: JSON.stringify({
-              contents: [
-                {
-                  role: "user",
-                  parts: [
-                    { text: prompt },
-                    {
-                      inline_data: {
-                        mime_type: "image/jpeg",
-                        data: pageBase64
-                      }
-                    }
-                  ]
-                }
-              ]
-            })
-          }
-        );
-
-        geminiData = await response.json();
-        
-        if (response.ok) {
-          break; // Success!
-        }
-
-        if ((response.status === 503 || response.status === 429) && retries > 1) {
-          console.log(`Gemini API ${response.status} Error in detect-boxes. Retrying in ${delay/1000}s...`);
-          await new Promise(resolve => setTimeout(resolve, delay));
-          delay = Math.min(delay * 1.5, 30000); // max 30s delay
-          retries--;
-          continue;
-        }
-
-        throw new Error(JSON.stringify(geminiData));
-      } catch (err) {
-        if (retries <= 1) throw err;
-        console.log(`Fetch failed in detect-boxes. Retrying in ${delay/1000}s...`);
-        await new Promise(resolve => setTimeout(resolve, delay));
-        delay = Math.min(delay * 1.5, 30000);
-        retries--;
-      }
-    }
-
+    const geminiData = await askGeminiAboutImage({ apiKey: GEMINI_API_KEY, prompt, imageBase64: pageBase64 });
     let text = extractGeminiText(geminiData);
     text = text.replace(/```json/g, '').replace(/```/g, '').trim();
     
-    let boxes = [];
-    try {
-      boxes = JSON.parse(text);
-    } catch (err) {
+    // An unreadable reply is an error, not "no questions on this page": the import would
+    // otherwise skip the page without a word.
+    let boxes = null;
+    try { boxes = JSON.parse(text); } catch { /* handled below */ }
+    if (!Array.isArray(boxes)) {
       console.error('Failed to parse boxes (length %d)', text.length);
-      boxes = [];
+      return res.status(502).json({ error: 'Failed to detect boxes', code: 'ai_bad_reply' });
     }
 
     res.json({ boxes });
   } catch (error) {
-    console.error('detect-boxes error:', error);
-    res.status(500).json({ error: 'Failed to detect boxes' });
+    console.error('detect-boxes error:', error.message);
+    sendGeminiError(res, error, 'Failed to detect boxes');
   }
 });
 
@@ -819,80 +767,22 @@ The object must contain EXACTLY these fields:
 If a question has no clearly marked correct answer, make your best determination.
 Do not wrap in \`\`\`json.`;
 
-    let response;
-    let geminiData;
-    let retries = 15;
-    let delay = 5000;
-
-    while (retries > 0) {
-      try {
-        response = await fetch(
-          `https://generativelanguage.googleapis.com/v1beta/models/gemini-flash-latest:generateContent`,
-          {
-            method: 'POST',
-            headers: { 
-              'Content-Type': 'application/json',
-              'x-goog-api-key': GEMINI_API_KEY
-            },
-            body: JSON.stringify({
-              contents: [
-                {
-                  role: "user",
-                  parts: [
-                    { text: prompt },
-                    {
-                      inline_data: {
-                        mime_type: "image/jpeg",
-                        data: imageBase64
-                      }
-                    }
-                  ]
-                }
-              ]
-            })
-          }
-        );
-
-        geminiData = await response.json();
-        
-        if (response.ok) {
-          break; // Success!
-        }
-
-        if ((response.status === 503 || response.status === 429) && retries > 1) {
-          console.log(`Gemini API ${response.status} Error in parse-cropped. Retrying in ${delay/1000}s...`);
-          await new Promise(resolve => setTimeout(resolve, delay));
-          delay = Math.min(delay * 1.5, 30000); 
-          retries--;
-          continue;
-        }
-
-        throw new Error(JSON.stringify(geminiData));
-      } catch (err) {
-        if (retries <= 1) throw err;
-        console.log(`Fetch failed in parse-cropped. Retrying in ${delay/1000}s...`);
-        await new Promise(resolve => setTimeout(resolve, delay));
-        delay = Math.min(delay * 1.5, 30000);
-        retries--;
-      }
-    }
-
+    const geminiData = await askGeminiAboutImage({ apiKey: GEMINI_API_KEY, prompt, imageBase64: imageBase64 });
     let text = extractGeminiText(geminiData);
     text = text.replace(/```json/g, '').replace(/```/g, '').trim();
     text = text.replace(/\\+([^"\\/bfnrtu])/g, '\\\\$1');
 
-    let parsedQuestion;
-    try {
-      parsedQuestion = JSON.parse(text);
-    } catch (err) {
+    let parsedQuestion = null;
+    try { parsedQuestion = JSON.parse(text); } catch { /* handled below */ }
+    if (!parsedQuestion || typeof parsedQuestion !== 'object') {
       console.error('Failed to parse single question (length %d)', text.length);
-      throw new Error("AI generated invalid JSON");
+      return res.status(502).json({ error: 'Failed to parse image', code: 'ai_bad_reply' });
     }
 
     res.json({ question: parsedQuestion });
   } catch (error) {
-    console.error('parse-cropped error:', error);
-    res.status(500).json({ error: 'Failed to parse image' });
+    console.error('parse-cropped error:', error.message);
+    sendGeminiError(res, error, 'Failed to parse image');
   }
 });
 
@@ -958,6 +848,7 @@ app.post('/api/start-exam', authMiddleware, apiLimiter, async (req, res) => {
       if (msg.includes('Premium subscription required')) return res.status(403).json({ error: 'Premium subscription required' });
       if (msg.includes('suspended')) return res.status(403).json({ error: 'Account suspended or profile not found' });
       if (msg.includes('not available')) return res.status(403).json({ error: 'Test is not available at this time' });
+      if (msg.includes('Test is not ready')) return res.status(409).json({ error: 'Test is not ready yet', code: 'test_not_ready' });
       if (msg.includes('Test not found')) return res.status(404).json({ error: 'Test not found or unavailable' });
       console.error('Session creation failed:', rpcError);
       return res.status(500).json({ error: 'Failed to start exam session' });
@@ -1015,19 +906,17 @@ app.post('/api/get-exam-questions', authMiddleware, apiLimiter, requireActiveAcc
       return res.status(400).json({ error: 'Invalid or expired exam session' });
     }
 
-    // Fetch questions securely (excluding sensitive fields)
-    const { data: questions, error: qError } = await supabaseAdmin
-      .from('questions')
-      .select('id, test_id, order_num, text, image_url, options, points, topic, subtopic, difficulty, status, question_type')
-      .eq('test_id', session.test_id)
-      .order('order_num', { ascending: true });
-
+    // The session's own questions, without answer keys.
+    const saved = await examApi.loadSavedAnswers(sessionId);
+    const { questions, declared, ready, error: qError } = await examApi.loadDeliveryQuestions(session, saved);
     if (qError) {
       return res.status(500).json({ error: 'Failed to fetch questions' });
     }
+    if (!ready || questions.length === 0) {
+      return res.status(409).json({ error: 'Test is not ready yet', code: 'test_not_ready' });
+    }
 
-    const saved = await examApi.loadSavedAnswers(sessionId);
-    res.json({ questions, state, saved: examApi.savedForClient(saved) });
+    res.json({ questions, declaredCount: declared, state, saved: examApi.savedForClient(saved) });
   } catch (err) {
     console.error('get-exam-questions error:', err);
     res.status(500).json({ error: 'Internal Server Error' });
@@ -1107,6 +996,7 @@ const examApi = registerExamApi(app, {
   writtenGraderFor: (examSystem) => (examSystem === 'alevel' ? geminiWrittenEquivalence : null),
   withholdSealedKeys,
 });
+registerExamPdf(app, { supabaseAdmin, supabaseUrl, authMiddleware, apiLimiter, requireActiveAccount, loadState: examApi.loadState });
 
 const PRACTICE_DIFFICULTIES = new Set(['easy', 'medium', 'hard']);
 
@@ -1278,8 +1168,7 @@ app.post('/api/grade-answer', authMiddleware, aiLimiter, requireActiveAccount(su
       return res.status(404).json({ error: 'Question not found in this exam' });
     }
 
-    const exact = (question.correct_answer_text || '').split(',').map(x => x.trim().toLowerCase()).filter(Boolean)
-      .includes(userAnswer.trim().toLowerCase());
+    const exact = writtenAnswerMatches(question.correct_answer_text, userAnswer);
     if (exact) return res.json({ isCorrect: true });
 
     const verdict = await geminiWrittenEquivalence(question, userAnswer.trim());
@@ -1305,7 +1194,7 @@ async function authorizeEssayGrading(req, sessionId) {
   if (sessionId) {
     const { data: session } = await supabaseAdmin
       .from('test_sessions')
-      .select('id, test_id, user_id, session_type, status, completed_at, expires_at, essay_graded_at')
+      .select('*')
       .eq('id', sessionId)
       .single();
     if (!session || session.user_id !== req.user.id) {
@@ -1316,9 +1205,14 @@ async function authorizeEssayGrading(req, sessionId) {
     let essayQ = null;
     let testIdForRubric = session.test_id;
     if (session.session_type === 'exam') {
-      const { data } = await supabaseAdmin.from('questions').select('id, text, test_id')
-        .eq('test_id', session.test_id).eq('question_type', 'essay').limit(1);
-      essayQ = data && data[0];
+      const { data } = await supabaseAdmin.from('questions').select('id, text, test_id, status')
+        .eq('test_id', session.test_id).eq('question_type', 'essay').order('order_num', { ascending: true });
+      const essays = data || [];
+      // The essay this session was given; without a fixed list (older sessions), an
+      // approved one first.
+      essayQ = Array.isArray(session.question_ids)
+        ? essays.find((q) => session.question_ids.includes(q.id))
+        : essays.find(isServed) || essays[0];
     } else {
       const { data } = await supabaseAdmin.from('session_questions').select('questions(*)').eq('session_id', sessionId);
       essayQ = (data || []).map(r => r.questions).find(q => q && q.question_type === 'essay') || null;

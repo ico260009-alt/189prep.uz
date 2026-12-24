@@ -159,6 +159,15 @@ export function createFakeSupabase({ tables = {}, users = {}, rpc = {}, jwtToken
         return send(200, user);
       }
 
+      // Storage: signing only. Access rules are tested against the real service in
+      // tests/integration/storage.mjs.
+      const sign = url.pathname.match(/^\/storage\/v1\/object\/sign\/(.+)$/);
+      if (sign && req.method === 'POST') {
+        const key = decodeURIComponent(sign[1]);
+        if (!(db.files || new Set()).has(key)) return send(400, { statusCode: '404', error: 'not_found', message: 'Object not found' });
+        return send(200, { signedURL: `/object/sign/${key}?token=signed-${json.expiresIn}` });
+      }
+
       const rpcMatch = url.pathname.match(/^\/rest\/v1\/rpc\/(\w+)$/);
       if (rpcMatch) {
         const fn = db.rpc[rpcMatch[1]];

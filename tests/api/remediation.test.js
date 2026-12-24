@@ -45,8 +45,8 @@ function resetTables() {
     { id: T_OPEN, exam_system: 'dtm', is_hidden: false, is_premium: false, duration_minutes: 60 },
   ];
   fake.tables.questions = [
-    { id: Q_ESSAY, test_id: T_ESSAY, order_num: 1, text: 'Ona tilim haqida esse yozing', question_type: 'essay', points: 0 },
-    { id: Q_SEALED, test_id: T_SEALED, order_num: 1, text: 'S', question_type: 'mcq', options: ['a', 'b'], correct_option_index: 1, points: 1, explanation_uz: 'sir' },
+    { id: Q_ESSAY, test_id: T_ESSAY, order_num: 1, status: 'published', text: 'Ona tilim haqida esse yozing', question_type: 'essay', points: 0 },
+    { id: Q_SEALED, test_id: T_SEALED, order_num: 1, status: 'published', text: 'S', question_type: 'mcq', options: ['a', 'b'], correct_option_index: 1, points: 1, explanation_uz: 'sir' },
     { id: Q_OPEN, test_id: T_OPEN, order_num: 1, text: 'O', question_type: 'mcq', options: ['a', 'b'], correct_option_index: 0, points: 1, explanation_uz: 'ochiq', status: 'published' },
   ];
   fake.tables.test_sessions = [];

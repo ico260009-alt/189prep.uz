@@ -39,6 +39,8 @@ test('rollback_009.sql restores the 008 schema and privileges and keeps results'
     INSERT INTO public.attempts (user_id, test_id, question_id, is_correct, points_earned)
       VALUES ('${USER}', '${TEST}', '${Q}', true, 4.2);`);
 
+  db009.psql(read('docs/redesign/prod-backup/rollback_011.sql')); // later migrations first
+
   // Refused (and nothing changed) while a 009-only question type is in use.
   db009.psql(`UPDATE public.questions SET question_type = 'numeric', correct_answer_text = '2' WHERE id = '${Q}'`);
   const before = snapshot(db009);

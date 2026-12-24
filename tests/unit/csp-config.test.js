@@ -17,6 +17,19 @@ test('the enforced CSP is still present and blocks plugins and framing', () => {
   assert.match(csp, /frame-ancestors 'self'/);
 });
 
+// The exam paper is shown from a blob: URL (src/pages/ExamArena/ExamPdf.jsx). Outside hosts
+// stay out of frame-src, so nothing else can be framed for it.
+test('the CSP lets the exam PDF be framed, and no storage host', () => {
+  for (const name of ['Content-Security-Policy', 'Content-Security-Policy-Report-Only']) {
+    const frames = directive(get(name), 'frame-src').split(' ').slice(1);
+    assert.ok(frames.includes('blob:'), name);
+    assert.ok(!frames.some((f) => /supabase|\*|^https?:$|^data:$/.test(f)), name);
+  }
+  const src = (p) => fs.readFileSync(new URL(`../../src/pages/${p}`, import.meta.url), 'utf8');
+  assert.doesNotMatch(src('ExamArena/ExamLayout.jsx'), /src=\{testInfo\.pdf_url\}/);
+  assert.match(src('ExamArena/ExamPdf.jsx'), /type: 'application\/pdf'/);
+});
+
 test('a Report-Only CSP without unsafe-inline/unsafe-eval scripts is served', () => {
   const ro = get('Content-Security-Policy-Report-Only');
   assert.ok(ro, 'Report-Only header missing');

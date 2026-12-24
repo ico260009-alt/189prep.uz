@@ -6,9 +6,13 @@ import Modal from '../../../components/ui/Modal';
 import { PageHead, LoadingState, ErrorState, EmptyState } from '../../../components/ui/States';
 import { useAdminFeedback } from '../useAdminFeedback';
 import { questionKeyError } from '../validate';
+import { draftStore, mergeQuestions, changedFields, uuidFrom, fileHash } from '../drafts';
+import { READ_OPTIONS, sheetRows, parseQuestionRows } from '../import/excel';
+import { runAiImport, newJob, ImportStopped } from '../import/aiPdf';
+import { isExamReady, isServed } from '../../../../shared/examQuestions';
 
-const STATUS_LABEL = { published: 'Nashr qilingan', pending_review: 'Kutilmoqda', draft: 'Qaytarilgan' };
-const STATUS_TONE = { published: 'tag--success', pending_review: 'tag--warning', draft: 'tag--error' };
+const STATUS_LABEL = { published: 'Nashr qilingan', approved: 'Tasdiqlangan', pending_review: 'Kutilmoqda', draft: 'Qaytarilgan', rejected: 'Rad etilgan' };
+const STATUS_TONE = { published: 'tag--success', approved: 'tag--success', pending_review: 'tag--warning', draft: 'tag--error', rejected: 'tag--error' };
 const DIFFICULTY_LABEL = { easy: 'Oson', medium: 'O‘rtacha', hard: 'Qiyin' };
 const TYPE_LABEL = {
   mcq: 'Variantli (A, B, C, D)',
@@ -24,21 +28,35 @@ const LETTERS = 'ABCDEF';
 
 const apiBase = () => import.meta.env.VITE_API_URL || (window.location.hostname === 'localhost' ? 'http://localhost:3001' : '');
 const authHeader = async () => 'Bearer ' + ((await supabase.auth.getSession()).data.session?.access_token || '');
-const isTemp = (id) => String(id).startsWith('temp-');
+const browserStorage = () => { try { return window.localStorage; } catch { return null; } };
+const FIELD_LABEL = {
+  text: 'savol matni', options: 'variantlar', correct_option_index: 'to‘g‘ri javob', correct_answer_text: 'to‘g‘ri javob', answer_tolerance: 'xatolik chegarasi',
+  explanation_uz: 'tushuntirish (o‘zbekcha)', explanation_ru: 'tushuntirish (ruscha)', topic: 'mavzu', difficulty: 'qiyinlik', question_type: 'savol turi', image_url: 'rasm',
+};
+
+// Why a draft cannot be saved yet, or null.
+function draftError(q) {
+  if (q.importErrors?.length) return q.importErrors.join('; ');
+  if (!String(q.text || '').trim()) return 'savol matni yo‘q';
+  return questionKeyError(q);
+}
 
 function parseMultipart(text) {
   try { return { a: '', b: '', ...JSON.parse(text || '{}') }; } catch { return { a: text || '', b: '' }; }
 }
 
-function blankQuestion(orderNum) {
+// The id is the row's future id, so saving the same draft twice cannot create two rows.
+let draftCounter = 0;
+function blankQuestion(id = crypto.randomUUID()) {
+  draftCounter += 1;
   return {
-    id: `temp-${Date.now()}`,
+    id,
     isNew: true,
     isManualNew: true,
-    order_num: orderNum,
+    draftOrder: Date.now() * 1000 + (draftCounter % 1000),
     text: '',
     options: ['', '', '', ''],
-    correct_option_index: 0,
+    correct_option_index: null,
     explanation_uz: '',
     explanation_ru: '',
     topic: '',
@@ -106,172 +124,270 @@ export default function AdminQuestionsManager({ test, onBack }) {
   const [activeTab, setActiveTab] = useState('all');
   const [selectedIds, setSelectedIds] = useState(() => new Set());
   const [bulkTopic, setBulkTopic] = useState('');
-  const [bulkDifficulty, setBulkDifficulty] = useState('medium');
+  const [bulkDifficulty, setBulkDifficulty] = useState('');
   const [isBulkUpdating, setIsBulkUpdating] = useState(false);
   const [editingQuestion, setEditingQuestion] = useState(null);
+  const [editBase, setEditBase] = useState(null); // the question as it was when editing began
+  const [asking, setAsking] = useState(false); // a confirm dialog is open over the editor
+  const [savingEdit, setSavingEdit] = useState(false);
+  const [report, setReport] = useState(null); // what an import could not read
+  const [resumable, setResumable] = useState(null); // a stopped AI import: { file, reason }
+  const [draftsAtRisk, setDraftsAtRisk] = useState(false); // the browser refuses to store drafts
+  const storeRef = useRef(draftStore(null, '', ''));
+  const loadId = useRef(0);
+  const importCancelled = useRef(false);
   const [uploadingImage, setUploadingImage] = useState(false);
   const excelInputRef = useRef(null);
   const { confirm, notify, feedbackUi } = useAdminFeedback();
 
+  // Database rows are replaced; unsaved questions stay in the list.
   const fetchQuestions = useCallback(async () => {
+    loadId.current += 1;
+    const mine = loadId.current;
     setLoading(true);
     setLoadError('');
-    const { data, error } = await supabase.from('questions').select('*').eq('test_id', test.id).order('order_num');
+    const { data, error } = await supabase.from('questions').select('*').eq('test_id', test.id).order('order_num').order('created_at');
+    if (mine !== loadId.current) return; // a newer refresh is on its way
     if (error) setLoadError(error.message);
-    else setQuestions(data || []);
-    setSelectedIds(new Set());
+    else {
+      const ids = new Set(data.map((q) => q.id));
+      for (const d of storeRef.current.load()) if (ids.has(d.id)) storeRef.current.remove(d.id);
+      setQuestions((prev) => mergeQuestions(data, prev));
+    }
     setLoading(false);
   }, [test.id]);
 
-  useEffect(() => { fetchQuestions(); }, [fetchQuestions]);
+  useEffect(() => {
+    let live = true;
+    let onStorage = null;
+    importCancelled.current = false;
+    (async () => {
+      const { data } = await supabase.auth.getSession();
+      if (!live) return;
+      const store = draftStore(browserStorage(), data.session?.user?.id || 'unknown', test.id);
+      storeRef.current = store;
+      setQuestions(store.load());
+      const edit = store.loadEdit();
+      if (edit?.value && edit.base) {
+        setEditBase(edit.base);
+        setEditingQuestion(edit.value);
+        notify('Oxirgi tugallanmagan tahrir tiklandi.', 'warning');
+      }
+      // Drafts added, changed, saved or deleted in another tab.
+      onStorage = (event) => {
+        const change = store.fromEvent(event);
+        if (!change) return;
+        setQuestions((prev) => {
+          if (!change.draft) return prev.filter((q) => !(q.isNew && q.id === change.id));
+          if (!prev.some((q) => q.id === change.id)) return [...prev, change.draft];
+          return prev.map((q) => (q.isNew && q.id === change.id ? change.draft : q));
+        });
+        if (!change.draft) fetchQuestions();
+      };
+      window.addEventListener('storage', onStorage);
+      fetchQuestions();
+    })();
+    return () => {
+      live = false;
+      importCancelled.current = true;
+      if (onStorage) window.removeEventListener('storage', onStorage);
+    };
+  }, [fetchQuestions, notify, test.id]);
 
-  const addParsed = (parsed) => {
-    setQuestions((prev) => [...prev, ...parsed.map((q, idx) => ({ ...q, order_num: prev.length + idx + 1 }))]);
-    setActiveTab('pending_review');
+  const dirty = !!editingQuestion && JSON.stringify(editingQuestion) !== JSON.stringify(editBase);
+  useEffect(() => {
+    storeRef.current.saveEdit(dirty ? { base: editBase, value: editingQuestion } : null);
+  }, [dirty, editBase, editingQuestion]);
+
+  // Adds or replaces an unsaved question, in the list and in the browser's storage.
+  const putDraft = useCallback((q) => {
+    if (!storeRef.current.put(q)) setDraftsAtRisk(true);
+    setQuestions((prev) => (prev.some((x) => x.id === q.id) ? prev.map((x) => (x.id === q.id && x.isNew ? q : x)) : [...prev, q]));
+  }, []);
+
+  const hasDrafts = questions.some((q) => q.isNew);
+  useEffect(() => {
+    if (!dirty && !uploading && !(draftsAtRisk && hasDrafts)) return undefined;
+    const warn = (e) => { e.preventDefault(); e.returnValue = ''; };
+    window.addEventListener('beforeunload', warn);
+    return () => window.removeEventListener('beforeunload', warn);
+  }, [dirty, uploading, draftsAtRisk, hasDrafts]);
+
+  const askOverEditor = async (message, opts) => {
+    setAsking(true);
+    try { return await confirm(message, opts); } finally { setAsking(false); }
   };
 
-  // AI import: each PDF page is rendered, the server finds question boxes, then reads each crop.
-  const handleAiPdf = async (e) => {
-    const file = e.target.files[0];
-    if (!file || file.type !== 'application/pdf') {
-      notify('Faqat PDF formatdagi fayllarni yuklang.', 'error');
-      e.target.value = '';
-      return;
+  const openEditor = (q) => { setEditBase(q); setEditingQuestion(q); };
+  const closeEditor = async () => {
+    if (dirty) {
+      const ok = await askOverEditor('Bu savoldagi o‘zgarishlar saqlanmagan. Yopsangiz, ular yo‘qoladi.', { title: 'Saqlanmagan o‘zgarishlar', confirmLabel: 'Saqlamasdan yopish', danger: true });
+      if (!ok) return;
     }
+    setEditingQuestion(null);
+    setEditBase(null);
+  };
+
+  const leave = async () => {
+    const n = questions.filter((q) => q.isNew).length;
+    if (uploading || n > 0) {
+      const text = [
+        uploading && 'Import hali tugamagan. Chiqsangiz, u to‘xtaydi.',
+        n > 0 && (draftsAtRisk
+          ? `${n} ta savol saqlanmagan va brauzer ularni saqlab qola olmaydi. Chiqsangiz, ular yo‘qoladi.`
+          : `${n} ta savol hali bazaga saqlanmagan. Ular shu brauzerda turadi va qaytganingizda yana chiqadi.`),
+      ].filter(Boolean).join(' ');
+      if (!await confirm(text, { title: 'Testlarga qaytish', confirmLabel: 'Chiqish', danger: draftsAtRisk })) return;
+    }
+    onBack();
+  };
+
+  // AI import: each PDF page is rendered, the server finds question boxes, then reads each
+  // crop. A question is added to the list as soon as it is read, and the progress is stored,
+  // so an import that stops can be continued (import/aiPdf.js).
+  const importAiPdf = async (file) => {
     setUploading(true);
+    setReport(null);
+    setResumable(null);
     setUploadStatus('PDF yuklanmoqda…');
+    importCancelled.current = false;
+    let added = 0;
     try {
+      const store = storeRef.current;
+      const buffer = await file.arrayBuffer();
+      const hash = await fileHash(buffer);
+      let job = store.loadJob(hash);
+      if (job?.completed) {
+        const again = await confirm('Bu fayl avval to‘liq o‘qilgan. Qaytadan o‘qilsa, savollar ikkinchi marta qo‘shiladi.', { title: 'Qaytadan o‘qilsinmi?', confirmLabel: 'Qaytadan o‘qish' });
+        if (!again) return;
+        job = null;
+      }
+      job ||= newJob(crypto.randomUUID());
+
       // pdf.js and its worker ship in our own bundle (loaded on demand), so the CSP's script-src 'self' allows them.
       const [pdfjs, { default: workerSrc }] = await Promise.all([
         import('pdfjs-dist'),
         import('pdfjs-dist/build/pdf.worker.min.mjs?url'),
       ]);
       pdfjs.GlobalWorkerOptions.workerSrc = workerSrc;
-      const pdf = await pdfjs.getDocument({ data: await file.arrayBuffer() }).promise;
-      const found = [];
-      for (let i = 1; i <= pdf.numPages; i++) {
-        setUploadStatus(`Sahifa ${i} / ${pdf.numPages} tayyorlanmoqda…`);
-        const page = await pdf.getPage(i);
+      const pdf = await pdfjs.getDocument({ data: buffer }).promise;
+
+      const renderPage = async (n) => {
+        const page = await pdf.getPage(n);
         const viewport = page.getViewport({ scale: 2.0 });
         const canvas = document.createElement('canvas');
         canvas.width = viewport.width;
         canvas.height = viewport.height;
         await page.render({ canvasContext: canvas.getContext('2d'), viewport }).promise;
-        const pageBase64 = canvas.toDataURL('image/jpeg', 0.8).split(',')[1];
-
-        setUploadStatus(`Sahifa ${i} / ${pdf.numPages}: AI savollarni qidirmoqda…`);
-        const detectRes = await fetch(`${apiBase()}/api/detect-boxes`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json', Authorization: await authHeader() },
-          body: JSON.stringify({ pageBase64 }),
-        });
-        const detectData = await detectRes.json();
-        if (!detectRes.ok) throw new Error(detectData.error || 'Savollarni aniqlab bo‘lmadi');
-        const boxes = (detectData.boxes || []).sort((a, b) => a.ymin - b.ymin);
-
-        for (let j = 0; j < boxes.length; j++) {
-          const box = boxes[j];
-          if (!box.isValid) continue;
-          setUploadStatus(`Sahifa ${i}: savol ${j + 1} / ${boxes.length} o‘qilmoqda…`);
-          const x0 = Math.floor((box.xmin / 1000) * canvas.width);
-          const y0 = Math.floor((box.ymin / 1000) * canvas.height);
-          const w = Math.ceil((box.xmax / 1000) * canvas.width) - x0;
-          const h = Math.ceil((box.ymax / 1000) * canvas.height) - y0;
-          if (!(w > 0 && h > 0)) continue;
-          const crop = document.createElement('canvas');
-          crop.width = w;
-          crop.height = h;
-          crop.getContext('2d').drawImage(canvas, x0, y0, w, h, 0, 0, w, h);
-          const parseRes = await fetch(`${apiBase()}/api/parse-cropped`, {
+        return {
+          image: canvas.toDataURL('image/jpeg', 0.8).split(',')[1],
+          crop: (box) => {
+            const x0 = Math.floor((box.xmin / 1000) * canvas.width);
+            const y0 = Math.floor((box.ymin / 1000) * canvas.height);
+            const crop = document.createElement('canvas');
+            crop.width = Math.max(1, Math.ceil((box.xmax / 1000) * canvas.width) - x0);
+            crop.height = Math.max(1, Math.ceil((box.ymax / 1000) * canvas.height) - y0);
+            crop.getContext('2d').drawImage(canvas, x0, y0, crop.width, crop.height, 0, 0, crop.width, crop.height);
+            return crop.toDataURL('image/jpeg', 0.9).split(',')[1];
+          },
+        };
+      };
+      const post = async (path, body) => {
+        try {
+          const res = await fetch(`${apiBase()}${path}`, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json', Authorization: await authHeader() },
-            body: JSON.stringify({ imageBase64: crop.toDataURL('image/jpeg', 0.9).split(',')[1] }),
+            body: JSON.stringify(body),
           });
-          const parseData = await parseRes.json();
-          if (parseRes.ok && parseData.question) found.push(parseData.question);
-          // Stay under the AI provider's free-tier limit of 15 requests a minute.
-          await new Promise((r) => setTimeout(r, 4000));
+          const data = await res.json().catch(() => null);
+          return { status: res.status, data, retryAfter: Number(res.headers.get('Retry-After')) || 0 };
+        } catch {
+          return { status: 0, data: null, retryAfter: 0 };
         }
+      };
+
+      const result = await runAiImport(job, {
+        pageCount: pdf.numPages,
+        renderPage,
+        post,
+        onQuestion: async (q, key) => {
+          const { isManualNew: _m, ...blank } = blankQuestion(await uuidFrom(key));
+          putDraft({ ...blank, ...q });
+          added += 1;
+          setActiveTab('all');
+        },
+        onStatus: setUploadStatus,
+        saveJob: (j) => store.saveJob(hash, j),
+        sleep: (ms) => new Promise((resolve) => { setTimeout(resolve, ms); }),
+        isCancelled: () => importCancelled.current,
+      });
+      if (result.skipped.length) {
+        setReport({
+          title: `O‘qilmadi: ${result.skipped.length} ta. Ularni qo‘lda qo‘shing yoki shu faylni qayta tanlang, faqat o‘qilmaganlari yana sinab ko‘riladi.`,
+          items: result.skipped.map((x) => `${x.page}-sahifa${x.box ? `, ${x.box}-savol` : ''}: ${x.reason}`),
+        });
       }
-      if (found.length) {
-        addParsed(found.map((q, idx) => ({ ...q, id: `temp-${Date.now()}-${idx}`, isNew: true, status: 'pending_review' })));
-        notify(`${found.length} ta savol topildi. Ko‘rib chiqing va saqlang.`);
-      } else {
-        notify('AI hech qanday savol aniqlay olmadi.', 'warning');
-      }
+      if (added) notify(`${added} ta savol o‘qildi. Ko‘rib chiqing va saqlang.`);
+      else notify(result.skipped.length ? 'Yangi savol o‘qilmadi.' : 'AI hech qanday savol aniqlay olmadi.', 'warning');
     } catch (err) {
-      console.error(err);
-      notify('Xatolik: ' + (err.message || 'server bilan bog‘lanib bo‘lmadi.'), 'error');
+      const kept = added ? ` O‘qilgan ${added} ta savol ro‘yxatda qoldi.` : '';
+      if (err instanceof ImportStopped) {
+        setResumable({ file, reason: err.message });
+        notify(`${err.message}${kept}`, err.reason === 'cancelled' ? 'warning' : 'error');
+      } else {
+        console.error(err);
+        notify(`Xatolik: ${err.message || 'PDF o‘qilmadi.'}${kept}`, 'error');
+      }
     } finally {
       setUploading(false);
       setUploadStatus('');
-      e.target.value = '';
     }
   };
 
-  const handleExcel = (e) => {
+  const handleAiPdf = (e) => {
     const file = e.target.files[0];
+    e.target.value = '';
+    if (!file || file.type !== 'application/pdf') {
+      notify('Faqat PDF formatdagi fayllarni yuklang.', 'error');
+      return;
+    }
+    importAiPdf(file);
+  };
+
+  const handleExcel = async (e) => {
+    const file = e.target.files[0];
+    e.target.value = '';
     if (!file) return;
     setUploading(true);
+    setReport(null);
     setUploadStatus('Excel o‘qilmoqda…');
-    const reader = new FileReader();
-    reader.onload = async (evt) => {
-      try {
-        // The spreadsheet library is large; load it only when a file is imported.
-        const XLSX = await import('xlsx');
-        const wb = XLSX.read(evt.target.result, { type: 'binary' });
-        const rows = XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], { header: 1 });
-        const headerRow = rows.findIndex((r) => r && r.some((c) => typeof c === 'string' && c.toLowerCase().includes('savol matni')));
-        if (headerRow === -1) {
-          notify('Excel faylida "Savol matni" ustuni topilmadi.', 'error');
-          return;
-        }
-        const headers = rows[headerRow];
-        const parsed = [];
-        for (let i = headerRow + 1; i < rows.length; i++) {
-          const row = rows[i];
-          if (!row || row.length === 0) continue;
-          let uz = '', ru = '', ans = '';
-          const opts = ['', '', '', ''];
-          headers.forEach((raw, j) => {
-            const h = (raw || '').toString().toLowerCase();
-            const val = row[j] || '';
-            if (h.includes("o'zbek tilida") || h.includes('savol matni')) uz = val;
-            if (h.includes('на русском языке') || h.includes('текст вопроса')) ru = val;
-            ['a', 'b', 'c', 'd'].forEach((l, k) => { if (h.includes(`${l} varianti`) || h === l) opts[k] = val; });
-            if (h.includes("to'g'ri javob") || h.includes('ответ') || h.includes('answer')) ans = val;
-          });
-          if (!uz && !ru) continue;
-          let text = uz;
-          if (ru && ru.toString().trim() !== '' && ru !== uz) text += `\n\n(Rus): ${ru}`;
-          const a = ans.toString().trim().toUpperCase();
-          let correct = 'ABCD'.indexOf(a);
-          if (a.length !== 1 || correct === -1) correct = Math.max(0, opts.findIndex((o) => o.toString().trim().toUpperCase() === a));
-          parsed.push({
-            ...blankQuestion(0),
-            id: `temp-excel-${Date.now()}-${i}`,
-            isManualNew: undefined,
-            text,
-            options: opts.map(String),
-            correct_option_index: correct,
-          });
-        }
-        if (parsed.length) {
-          addParsed(parsed);
-          notify(`${parsed.length} ta savol o‘qildi. Ko‘rib chiqing va saqlang.`);
-        } else {
-          notify('Faylda savol topilmadi.', 'warning');
-        }
-      } catch (err) {
-        console.error(err);
-        notify('Excel faylini o‘qib bo‘lmadi.', 'error');
-      } finally {
-        setUploading(false);
-        setUploadStatus('');
-        if (excelInputRef.current) excelInputRef.current.value = '';
+    try {
+      // The spreadsheet library is large; load it only when a file is imported.
+      const XLSX = await import('xlsx');
+      const wb = XLSX.read(await file.arrayBuffer(), { ...READ_OPTIONS, type: 'array' });
+      const { error, questions: parsed, problems } = parseQuestionRows(sheetRows(XLSX, wb));
+      if (error) { notify(error, 'error'); return; }
+      for (const { row: _r, ...q } of parsed) {
+        const { isManualNew: _m, ...blank } = blankQuestion();
+        putDraft({ ...blank, ...q });
       }
-    };
-    reader.readAsBinaryString(file);
+      if (problems.length) {
+        setReport({ title: `Tekshirish kerak: ${problems.length} ta. Javobi noaniq savollar belgilandi, to‘g‘ri javobi tanlanmaguncha saqlanmaydi.`, items: problems.map((p) => `${p.row}-qator: ${p.message}`) });
+      }
+      const flagged = parsed.filter((q) => q.importErrors).length;
+      if (parsed.length) {
+        setActiveTab('all');
+        notify(`${parsed.length} ta savol o‘qildi${flagged ? `, ${flagged} tasini tekshirish kerak` : ''}. Ko‘rib chiqing va saqlang.`, flagged ? 'warning' : 'success');
+      } else {
+        notify('Faylda savol topilmadi.', 'warning');
+      }
+    } catch (err) {
+      console.error(err);
+      notify('Excel faylini o‘qib bo‘lmadi.', 'error');
+    } finally {
+      setUploading(false);
+      setUploadStatus('');
+    }
   };
 
   const handleMainPdf = async (e) => {
@@ -284,11 +400,11 @@ export default function AdminQuestionsManager({ test, onBack }) {
     setUploading(true);
     setUploadStatus('Asosiy PDF saqlanmoqda…');
     try {
-      const path = `test-pdfs/${test.id}-${Math.random()}.${file.name.split('.').pop()}`;
-      const { error: upErr } = await supabase.storage.from('question-images').upload(path, file);
+      // A private bucket: students get a short-lived link from the API (lib/examPdf.js).
+      const path = `tests/${test.id}/${crypto.randomUUID()}.pdf`;
+      const { error: upErr } = await supabase.storage.from('exam-pdfs').upload(path, file, { contentType: 'application/pdf' });
       if (upErr) throw upErr;
-      const { data } = supabase.storage.from('question-images').getPublicUrl(path);
-      const { error: updErr } = await supabase.from('mock_tests').update({ pdf_url: data.publicUrl }).eq('id', test.id);
+      const { error: updErr } = await supabase.from('mock_tests').update({ pdf_url: `exam-pdfs/${path}` }).eq('id', test.id);
       if (updErr) throw updErr;
       notify('Asosiy PDF saqlandi. U o‘quvchilarga test oynasida ko‘rinadi.');
     } catch (err) {
@@ -302,37 +418,55 @@ export default function AdminQuestionsManager({ test, onBack }) {
 
   const saveAllToDB = async () => {
     const fresh = questions.filter((q) => q.isNew);
-    if (!fresh.length) return;
-    setSaving(true);
-    const inserts = fresh.map((q) => ({
-      test_id: test.id,
-      order_num: q.order_num,
-      text: q.text,
-      options: q.options,
-      correct_option_index: q.correct_option_index,
-      explanation_uz: q.explanation_uz,
-      explanation_ru: q.explanation_ru,
-      points: 1,
-      status: q.status || 'pending_review',
-      question_type: q.question_type || 'mcq',
-      image_url: q.image_url || null,
-      correct_answer_text: q.correct_answer_text || null,
-      answer_tolerance: q.question_type === 'numeric' && q.answer_tolerance !== '' && q.answer_tolerance != null ? Number(q.answer_tolerance) : null,
-      topic: q.topic || null,
-      difficulty: q.difficulty || null,
-    }));
-    const { error } = await supabase.from('questions').insert(inserts);
-    setSaving(false);
-    if (error) {
-      notify('Saqlab bo‘lmadi: ' + error.message, 'error');
+    const ready = fresh.filter((q) => !draftError(q));
+    const held = fresh.length - ready.length;
+    if (!ready.length) {
+      if (held) notify(`${held} ta savolni avval to‘g‘rilash kerak: ${draftError(fresh[0])}`, 'error');
       return;
     }
-    notify(`${fresh.length} ta savol saqlandi.`);
-    fetchQuestions();
+    setSaving(true);
+    try {
+      // Numbered after the questions that are in the database now, not when the page loaded.
+      const { data: last, error: lastError } = await supabase.from('questions').select('order_num').eq('test_id', test.id)
+        .order('order_num', { ascending: false, nullsFirst: false }).limit(1);
+      if (lastError) throw lastError;
+      const from = last?.[0]?.order_num || 0;
+      const inserts = ready.map((q, i) => ({
+        id: q.id,
+        test_id: test.id,
+        order_num: from + i + 1,
+        text: q.text,
+        options: q.options,
+        correct_option_index: q.correct_option_index,
+        explanation_uz: q.explanation_uz,
+        explanation_ru: q.explanation_ru,
+        points: 1,
+        status: q.status || 'pending_review',
+        question_type: q.question_type || 'mcq',
+        image_url: q.image_url || null,
+        correct_answer_text: q.correct_answer_text || null,
+        answer_tolerance: q.question_type === 'numeric' && q.answer_tolerance !== '' && q.answer_tolerance != null ? Number(q.answer_tolerance) : null,
+        topic: q.topic || null,
+        difficulty: q.difficulty || null,
+      }));
+      // Rows that a save with a lost reply already created are left as they are.
+      const { error } = await supabase.from('questions').upsert(inserts, { onConflict: 'id', ignoreDuplicates: true });
+      if (error) throw error;
+      const done = new Set(ready.map((q) => q.id));
+      for (const id of done) storeRef.current.remove(id);
+      setQuestions((prev) => prev.filter((q) => !(q.isNew && done.has(q.id))));
+      notify(`${ready.length} ta savol saqlandi.${held ? ` ${held} tasi to‘g‘rilanishini kutmoqda.` : ''}`, held ? 'warning' : 'success');
+      fetchQuestions();
+    } catch (error) {
+      notify('Saqlab bo‘lmadi: ' + error.message + '. Savollar ro‘yxatda turibdi, qayta urinib ko‘ring.', 'error');
+    } finally {
+      setSaving(false);
+    }
   };
 
   const deleteQuestion = async (q) => {
     if (q.isNew) {
+      storeRef.current.remove(q.id);
       setQuestions((prev) => prev.filter((x) => x.id !== q.id));
       setSelectedIds((prev) => { const n = new Set(prev); n.delete(q.id); return n; });
       return;
@@ -345,45 +479,66 @@ export default function AdminQuestionsManager({ test, onBack }) {
     fetchQuestions();
   };
 
+  const replaceRow = (row) => setQuestions((prev) => prev.map((x) => (x.id === row.id ? row : x)));
+
   const updateStatus = async (q, status) => {
-    if (q.isNew) {
-      setQuestions((prev) => prev.map((x) => (x.id === q.id ? { ...x, status } : x)));
+    if (isServed({ status })) {
+      const problem = q.isNew ? draftError(q) : questionKeyError(q);
+      if (problem) { notify(`Savolni tasdiqlab bo‘lmaydi: ${problem}`, 'error'); return; }
+    }
+    if (q.isNew) { putDraft({ ...q, status }); return; }
+    // Only the version shown here is approved: if someone changed the question meanwhile,
+    // nothing is written.
+    const { data, error } = await supabase.from('questions').update({ status, updated_at: new Date().toISOString() })
+      .eq('id', q.id).eq('updated_at', q.updated_at).select();
+    if (error) { notify('Holatni o‘zgartirib bo‘lmadi: ' + error.message, 'error'); return; }
+    if (!data.length) {
+      notify(`Savol ${q.order_num} boshqa joyda o‘zgartirilgan. Yangi holati yuklandi, qayta ko‘rib chiqing.`, 'warning');
+      fetchQuestions();
       return;
     }
-    const { error } = await supabase.from('questions').update({ status }).eq('id', q.id);
-    if (error) { notify('Holatni o‘zgartirib bo‘lmadi: ' + error.message, 'error'); return; }
-    fetchQuestions();
+    replaceRow(data[0]);
   };
 
+  // Only the fields that were filled in are changed.
   const handleBulkUpdate = async () => {
-    if (!selectedIds.size) return;
+    const patch = {};
+    if (bulkTopic.trim()) patch.topic = bulkTopic.trim();
+    if (bulkDifficulty) patch.difficulty = bulkDifficulty;
+    const chosen = questions.filter((q) => selectedIds.has(q.id));
+    if (!chosen.length || !Object.keys(patch).length) return;
     setIsBulkUpdating(true);
-    const realIds = [...selectedIds].filter((id) => !isTemp(id));
-    if (realIds.length) {
-      const { error } = await supabase.from('questions').update({ topic: bulkTopic, difficulty: bulkDifficulty }).in('id', realIds);
-      if (error) {
-        setIsBulkUpdating(false);
-        notify('Yangilab bo‘lmadi: ' + error.message, 'error');
-        return;
+    try {
+      const saved = chosen.filter((q) => !q.isNew).map((q) => q.id);
+      if (saved.length) {
+        const { data, error } = await supabase.from('questions').update({ ...patch, updated_at: new Date().toISOString() }).in('id', saved).select();
+        if (error) throw error;
+        const rows = new Map(data.map((row) => [row.id, row]));
+        setQuestions((prev) => prev.map((q) => rows.get(q.id) || q));
       }
+      chosen.filter((q) => q.isNew).forEach((q) => putDraft({ ...q, ...patch }));
+      notify(`${chosen.length} ta savol yangilandi.`);
+      setSelectedIds(new Set());
+      setBulkTopic('');
+      setBulkDifficulty('');
+    } catch (error) {
+      notify('Yangilab bo‘lmadi: ' + error.message, 'error');
+    } finally {
+      setIsBulkUpdating(false);
     }
-    setQuestions((prev) => prev.map((q) => (selectedIds.has(q.id) ? { ...q, topic: bulkTopic, difficulty: bulkDifficulty } : q)));
-    notify(`${selectedIds.size} ta savol yangilandi.`);
-    setSelectedIds(new Set());
-    setBulkTopic('');
-    setIsBulkUpdating(false);
   };
 
   const handleImageUpload = async (e) => {
     const file = e.target.files[0];
     if (!file) return;
+    const forId = editingQuestion.id;
     setUploadingImage(true);
     try {
       const name = `${Math.random()}.${file.name.split('.').pop()}`;
       const { error } = await supabase.storage.from('question-images').upload(name, file);
       if (error) throw error;
       const { data } = supabase.storage.from('question-images').getPublicUrl(name);
-      setEditingQuestion((prev) => ({ ...prev, image_url: data.publicUrl }));
+      setEditingQuestion((prev) => (prev?.id === forId ? { ...prev, image_url: data.publicUrl } : prev));
     } catch (err) {
       notify('Rasmni yuklab bo‘lmadi: ' + err.message, 'error');
     } finally {
@@ -396,27 +551,57 @@ export default function AdminQuestionsManager({ test, onBack }) {
     e.preventDefault();
     const keyError = questionKeyError(editingQuestion);
     if (keyError) { notify(keyError, 'error'); return; }
-    const q = editingQuestion.question_type === 'numeric'
-      ? { ...editingQuestion, answer_tolerance: editingQuestion.answer_tolerance === '' || editingQuestion.answer_tolerance == null ? null : Number(editingQuestion.answer_tolerance) }
-      : editingQuestion;
-    if (q.isManualNew) {
-      const { isManualNew: _omit, ...rest } = q;
-      setQuestions((prev) => [...prev, rest]);
-      setActiveTab('pending_review');
-      setEditingQuestion(null);
-      return;
-    }
+    const q = { ...editingQuestion };
+    if (q.question_type === 'numeric') q.answer_tolerance = q.answer_tolerance === '' || q.answer_tolerance == null ? null : Number(q.answer_tolerance);
+    const close = () => { setEditingQuestion(null); setEditBase(null); };
     if (q.isNew) {
-      setQuestions((prev) => prev.map((x) => (x.id === q.id ? q : x)));
-      setEditingQuestion(null);
+      // Checked by hand now: the import's remarks no longer apply.
+      const { isManualNew, importErrors: _e, importNote: _i, ...draft } = q;
+      putDraft(draft);
+      if (isManualNew) setActiveTab('all');
+      close();
       return;
     }
-    const { id, isNew: _n, created_at: _c, isManualNew: _m, ...updateData } = q;
-    const { error } = await supabase.from('questions').update(updateData).eq('id', id);
-    if (error) { notify('Saqlab bo‘lmadi: ' + error.message, 'error'); return; }
-    setEditingQuestion(null);
-    notify('Savol yangilandi.');
-    fetchQuestions();
+    if (savingEdit) return;
+    setSavingEdit(true);
+    try {
+      let base = editBase;
+      for (;;) {
+        const changes = changedFields(base, q);
+        if (!Object.keys(changes).length) { close(); return; }
+        const { data, error } = await supabase.from('questions').update({ ...changes, updated_at: new Date().toISOString() })
+          .eq('id', q.id).eq('updated_at', base.updated_at).select();
+        if (error) throw error;
+        if (data.length) {
+          replaceRow(data[0]);
+          close();
+          notify('Savol yangilandi.');
+          return;
+        }
+        // Nothing was written: the question changed after this editor was opened.
+        const { data: now, error: nowError } = await supabase.from('questions').select('*').eq('id', q.id).maybeSingle();
+        if (nowError) throw nowError;
+        if (!now) throw new Error('bu savol o‘chirilgan. Matningiz oynada turibdi, kerak bo‘lsa nusxa oling');
+        const mine = changedFields(editBase, q);
+        const theirs = changedFields(editBase, now);
+        const both = [...new Set(Object.keys(mine).filter((f) => f in theirs).map((f) => FIELD_LABEL[f] || f))];
+        const other = [...new Set(Object.keys(theirs).map((f) => FIELD_LABEL[f] || (f === 'status' ? 'holat' : f)))].join(', ') || 'savol';
+        const ok = await askOverEditor(
+          both.length
+            ? `Siz tahrirlayotganda bu savol o‘zgartirildi (${other}). Saqlasangiz, sizning variantingiz ustidan yoziladi: ${both.join(', ')}.`
+            : `Siz tahrirlayotganda bu savol o‘zgartirildi (${other}). Sizning o‘zgarishlaringiz boshqa maydonlarda, ikkalasi ham saqlanadi.`,
+          { title: 'Savol o‘zgargan', confirmLabel: 'Saqlash', danger: both.length > 0 },
+        );
+        if (!ok) return;
+        // Write only what was changed here, on top of the current row.
+        base = now;
+        for (const f of Object.keys(now)) if (!(f in mine)) q[f] = now[f];
+      }
+    } catch (error) {
+      notify('Saqlab bo‘lmadi: ' + error.message, 'error');
+    } finally {
+      setSavingEdit(false);
+    }
   };
 
   const edit = (patch) => setEditingQuestion((prev) => ({ ...prev, ...patch }));
@@ -429,11 +614,11 @@ export default function AdminQuestionsManager({ test, onBack }) {
       if (type === 'mcq') {
         while (options.length < 4) options.push('');
         options = options.slice(0, 4);
-        if (correct >= 4) correct = 0;
+        if (correct >= 4) correct = null;
       }
       if (type === 'true_false') {
         options = ['To‘g‘ri', 'Noto‘g‘ri'];
-        if (correct !== 0 && correct !== 1) correct = 0;
+        if (correct !== 0 && correct !== 1) correct = null;
       }
       let key = prev.correct_answer_text;
       if (type === 'multi_select') {
@@ -445,7 +630,6 @@ export default function AdminQuestionsManager({ test, onBack }) {
       } else if (prev.question_type === 'multi_select' || prev.question_type === 'numeric') {
         key = '';
       }
-      if (['mcq', 'matching', 'true_false'].includes(type) && !Number.isInteger(correct)) correct = 0;
       return { ...prev, question_type: type, options, correct_option_index: correct, correct_answer_text: key };
     });
   };
@@ -463,6 +647,12 @@ export default function AdminQuestionsManager({ test, onBack }) {
   };
   const visible = activeTab === 'all' ? questions : questions.filter((q) => q.status === activeTab);
   const unsaved = questions.filter((q) => q.isNew).length;
+  const inDatabase = questions.filter((q) => !q.isNew);
+  const lastNumber = inDatabase.reduce((m, q) => Math.max(m, q.order_num || 0), 0);
+  const draftNumber = new Map(questions.filter((q) => q.isNew).map((q, i) => [q.id, lastNumber + i + 1]));
+  const numberOf = (q) => draftNumber.get(q.id) ?? q.order_num;
+  const served = inDatabase.filter(isServed).length;
+  const closedToStudents = !loading && !loadError && !test.is_hidden && !isExamReady(inDatabase, test.question_count);
   const eq = editingQuestion;
   const eqType = eq?.question_type || 'mcq';
   const multipart = eq && eqType === 'multipart_ab' ? parseMultipart(eq.correct_answer_text) : null;
@@ -470,7 +660,7 @@ export default function AdminQuestionsManager({ test, onBack }) {
   return (
     <div className="page fade-in">
       <div>
-        <button type="button" className="btn btn--ghost btn--sm" onClick={onBack}>
+        <button type="button" className="btn btn--ghost btn--sm" onClick={leave}>
           <ArrowLeft size={16} aria-hidden="true" /> Testlarga qaytish
         </button>
       </div>
@@ -484,10 +674,18 @@ export default function AdminQuestionsManager({ test, onBack }) {
         )}
       />
       {feedbackUi}
+      {closedToStudents && (
+        <p className="notice notice--warning" role="status">
+          O‘quvchilar bu testni boshlay olmaydi: {test.question_count ? `e’lon qilingan ${test.question_count} ta savoldan ` : ''}{served} tasi tasdiqlangan. Kutilayotgan savollarni ko‘rib chiqing yoki testni yashiring.
+        </p>
+      )}
+      {draftsAtRisk && unsaved > 0 && (
+        <p className="notice notice--error" role="alert">Brauzer yangi savollarni saqlab tura olmayapti. Oynani yopishdan oldin ularni bazaga saqlang.</p>
+      )}
 
       <section className="panel stack-sm" aria-label="Savol qo‘shish">
         <div className="admin-actions">
-          <button type="button" className="btn" onClick={() => setEditingQuestion(blankQuestion(questions.length + 1))}>
+          <button type="button" className="btn" onClick={() => openEditor(blankQuestion())}>
             <Plus size={16} aria-hidden="true" /> Qo‘lda savol qo‘shish
           </button>
           <input type="file" accept=".xlsx, .xls" hidden ref={excelInputRef} onChange={handleExcel} disabled={uploading} />
@@ -506,9 +704,27 @@ export default function AdminQuestionsManager({ test, onBack }) {
         {uploading && (
           <div className="cluster t-small" role="status" aria-live="polite">
             <span className="spinner" aria-hidden="true" /> {uploadStatus}
+            <button type="button" className="btn btn--ghost btn--sm" onClick={() => { importCancelled.current = true; }}>To‘xtatish</button>
           </div>
         )}
-        <p className="help">Import qilingan savollar avval “Kutilmoqda” holatida qo‘shiladi. Saqlamaguningizcha ular faqat shu oynada turadi.</p>
+        {!uploading && resumable && (
+          <div className="cluster t-small" role="status">
+            <span>{resumable.reason} O‘qilgan savollar saqlanib qoldi.</span>
+            <button type="button" className="btn btn--sm" onClick={() => importAiPdf(resumable.file)}>Davom ettirish</button>
+          </div>
+        )}
+        {report && (
+          <div className="notice notice--warning stack-sm" role="status">
+            <div className="cluster cluster-between">
+              <span className="t-strong">{report.title}</span>
+              <button type="button" className="btn btn--ghost btn--icon btn--sm" aria-label="Ro‘yxatni yopish" onClick={() => setReport(null)}><X size={16} /></button>
+            </div>
+            <ul className="t-small" style={{ margin: 0, maxHeight: '12rem', overflowY: 'auto' }}>
+              {report.items.map((item, i) => <li key={i}>{item}</li>)}
+            </ul>
+          </div>
+        )}
+        <p className="help">Import qilingan savollar avval “Kutilmoqda” holatida qo‘shiladi. Bazaga saqlamaguningizcha ular shu brauzerda turadi.</p>
       </section>
 
       <div className="cluster cluster-between">
@@ -525,12 +741,13 @@ export default function AdminQuestionsManager({ test, onBack }) {
         <section className="panel admin-filters" aria-label="Tanlangan savollar">
           <span className="t-strong">{selectedIds.size} ta savol tanlandi</span>
           <label className="visually-hidden" htmlFor="bulk-topic">Mavzu</label>
-          <input id="bulk-topic" className="input" type="text" placeholder="Mavzu" value={bulkTopic} onChange={(e) => setBulkTopic(e.target.value)} style={{ maxWidth: '16rem' }} />
+          <input id="bulk-topic" className="input" type="text" placeholder="Mavzu (bo‘sh: o‘zgarmaydi)" value={bulkTopic} onChange={(e) => setBulkTopic(e.target.value)} style={{ maxWidth: '16rem' }} />
           <label className="visually-hidden" htmlFor="bulk-diff">Qiyinlik</label>
           <select id="bulk-diff" className="select" value={bulkDifficulty} onChange={(e) => setBulkDifficulty(e.target.value)} style={{ maxWidth: '12rem' }}>
+            <option value="">Qiyinlik: o‘zgarmaydi</option>
             {Object.entries(DIFFICULTY_LABEL).map(([v, l]) => <option key={v} value={v}>{l}</option>)}
           </select>
-          <button type="button" className="btn btn--primary btn--sm" onClick={handleBulkUpdate} disabled={isBulkUpdating}>Qo‘llash</button>
+          <button type="button" className="btn btn--primary btn--sm" onClick={handleBulkUpdate} disabled={isBulkUpdating || (!bulkTopic.trim() && !bulkDifficulty)}>Qo‘llash</button>
           <button type="button" className="btn btn--ghost btn--sm" onClick={() => setSelectedIds(new Set())}>Tanlovni bekor qilish</button>
         </section>
       )}
@@ -549,9 +766,10 @@ export default function AdminQuestionsManager({ test, onBack }) {
                 <div className="cluster" style={{ gap: 'var(--space-xs)' }}>
                   <label className="check">
                     <input type="checkbox" checked={selectedIds.has(q.id)} onChange={() => toggleSelect(q.id)} />
-                    <span className="t-strong">Savol {q.order_num}</span>
+                    <span className="t-strong">Savol {numberOf(q)}</span>
                   </label>
                   {q.isNew && <span className="tag tag--ink">Saqlanmagan</span>}
+                  {q.isNew && draftError(q) && <span className="tag tag--error">Tekshirish kerak</span>}
                   <span className={`tag ${STATUS_TONE[q.status || 'published'] || ''}`}>{STATUS_LABEL[q.status || 'published'] || q.status}</span>
                   {q.question_type && q.question_type !== 'mcq' && <span className="tag">{TYPE_LABEL[q.question_type] || q.question_type}</span>}
                   {q.topic && <span className="tag">{q.topic}</span>}
@@ -560,17 +778,19 @@ export default function AdminQuestionsManager({ test, onBack }) {
                 <div className="admin-actions">
                   {q.status === 'pending_review' && (
                     <>
-                      <button type="button" className="btn btn--sm" onClick={() => updateStatus(q, 'published')}><Check size={14} aria-hidden="true" /> Tasdiqlash</button>
-                      <button type="button" className="btn btn--sm" onClick={() => updateStatus(q, 'draft')}><X size={14} aria-hidden="true" /> Qaytarish</button>
+                      <button type="button" className="btn btn--sm" disabled={saving && q.isNew} onClick={() => updateStatus(q, 'published')}><Check size={14} aria-hidden="true" /> Tasdiqlash</button>
+                      <button type="button" className="btn btn--sm" disabled={saving && q.isNew} onClick={() => updateStatus(q, 'draft')}><X size={14} aria-hidden="true" /> Qaytarish</button>
                     </>
                   )}
-                  <button type="button" className="btn btn--ghost btn--icon btn--sm" title="Tahrirlash" aria-label={`Savol ${q.order_num}: tahrirlash`} onClick={() => setEditingQuestion(q)}><Pencil size={16} /></button>
-                  <button type="button" className="btn btn--ghost btn--icon btn--sm btn--danger" title="O‘chirish" aria-label={`Savol ${q.order_num}: o‘chirish`} onClick={() => deleteQuestion(q)}><Trash2 size={16} /></button>
+                  <button type="button" className="btn btn--ghost btn--icon btn--sm" title="Tahrirlash" disabled={saving && q.isNew} aria-label={`Savol ${numberOf(q)}: tahrirlash`} onClick={() => openEditor(q)}><Pencil size={16} /></button>
+                  <button type="button" className="btn btn--ghost btn--icon btn--sm btn--danger" title="O‘chirish" disabled={saving && q.isNew} aria-label={`Savol ${numberOf(q)}: o‘chirish`} onClick={() => deleteQuestion(q)}><Trash2 size={16} /></button>
                 </div>
               </div>
-              {q.image_url && <img src={q.image_url} alt={`Savol ${q.order_num} rasmi`} className="admin-q__img" />}
+              {q.image_url && <img src={q.image_url} alt={`Savol ${numberOf(q)} rasmi`} className="admin-q__img" />}
               <div><MathText>{q.text}</MathText></div>
               <Answer q={q} />
+              {q.isNew && draftError(q) && <p className="t-small notice notice--error">{draftError(q)}</p>}
+              {q.importNote && <p className="t-small t-muted">{q.importNote}</p>}
             </li>
           ))}
         </ol>
@@ -578,13 +798,14 @@ export default function AdminQuestionsManager({ test, onBack }) {
 
       <Modal
         open={!!eq}
-        onClose={() => setEditingQuestion(null)}
+        dismissible={!asking}
+        onClose={closeEditor}
         title={eq?.isManualNew ? 'Yangi savol' : 'Savolni tahrirlash'}
         width="44rem"
         footer={
           <>
-            <button type="button" className="btn" onClick={() => setEditingQuestion(null)}>Bekor qilish</button>
-            <button type="submit" form="question-form" className="btn btn--primary">Saqlash</button>
+            <button type="button" className="btn" onClick={closeEditor}>Bekor qilish</button>
+            <button type="submit" form="question-form" className="btn btn--primary" disabled={savingEdit}>Saqlash</button>
           </>
         }
       >
@@ -735,7 +956,7 @@ export default function AdminQuestionsManager({ test, onBack }) {
               <div className="field">
                 <label className="label" htmlFor="q-written">To‘g‘ri javob</label>
                 <input id="q-written" className="input" type="text" required value={eq.correct_answer_text || ''} onChange={(e) => edit({ correct_answer_text: e.target.value })} />
-                <p className="help">Bir nechta qabul qilinadigan javobni vergul bilan ajrating: qirq besh, 45</p>
+                <p className="help">Bir nechta qabul qilinadigan javobni vergul va bo‘shliq bilan ajrating: qirq besh, 45. “3,5” bitta son (3.5) hisoblanadi.</p>
               </div>
             )}
 

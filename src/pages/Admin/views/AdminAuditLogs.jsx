@@ -2,6 +2,7 @@ import React, { useState, useEffect, useCallback } from 'react';
 import { supabase } from '../../../lib/supabase';
 import { PageHead, LoadingState, ErrorState, EmptyState } from '../../../components/ui/States';
 import { formatDayTime } from '../../../lib/format';
+import { profilesById } from '../queries';
 
 function Json({ value }) {
   if (!value) return <span className="t-muted">—</span>;
@@ -24,11 +25,12 @@ export default function AdminAuditLogs() {
     try {
       const { data, error: err } = await supabase
         .from('admin_audit_logs')
-        .select('id, action_type, table_name, record_id, old_data, new_data, created_at, ip_address, profiles(full_name, email)')
+        .select('id, admin_id, operation, table_name, row_id, old_data, new_data, created_at')
         .order('created_at', { ascending: false })
         .limit(100);
       if (err) throw err;
-      setLogs(data || []);
+      const admins = await profilesById(supabase, (data || []).map((l) => l.admin_id), 'id, full_name, email');
+      setLogs((data || []).map((l) => ({ ...l, admin: admins.get(l.admin_id) })));
       setError('');
     } catch (err) {
       console.error('Audit log error:', err);
@@ -49,13 +51,13 @@ export default function AdminAuditLogs() {
 
   const term = searchTerm.trim().toLowerCase();
   const filteredLogs = logs.filter((log) => !term
-    || (log.action_type || '').toLowerCase().includes(term)
+    || (log.operation || '').toLowerCase().includes(term)
     || (log.table_name || '').toLowerCase().includes(term)
-    || (log.profiles?.full_name || '').toLowerCase().includes(term));
+    || (log.admin?.full_name || '').toLowerCase().includes(term));
 
   return (
     <div className="page fade-in">
-      <PageHead title="Audit jurnali" lead="Adminlarning har bir o‘zgarishi: kim, qachon, nimani va qaysi IP’dan. Oxirgi 100 ta yozuv." />
+      <PageHead title="Audit jurnali" lead="Adminlarning har bir o‘zgarishi: kim, qachon va nimani. Oxirgi 100 ta yozuv." />
 
       <div className="panel stack">
         <label className="field admin-search">
@@ -78,24 +80,22 @@ export default function AdminAuditLogs() {
                   <th scope="col">Amal</th>
                   <th scope="col">Eski qiymat</th>
                   <th scope="col">Yangi qiymat</th>
-                  <th scope="col">IP</th>
                 </tr>
               </thead>
               <tbody>
                 {filteredLogs.map((log) => (
                   <tr key={log.id}>
                     <td>
-                      <div className="t-strong">{log.profiles?.full_name || 'Noma’lum'}</div>
-                      <div className="t-xs t-muted">{log.profiles?.email}</div>
+                      <div className="t-strong">{log.admin?.full_name || 'Noma’lum'}</div>
+                      <div className="t-xs t-muted">{log.admin?.email}</div>
                     </td>
                     <td className="t-small" style={{ whiteSpace: 'nowrap' }}>{formatDayTime(log.created_at, 'uz')}</td>
                     <td>
-                      <span className="tag">{(log.action_type || '').toLowerCase()}</span> <span className="t-small">{log.table_name}</span>
-                      <div className="t-xs t-muted fig truncate" style={{ maxWidth: '22ch' }} title={log.record_id}>{log.record_id}</div>
+                      <span className="tag">{(log.operation || '').toLowerCase()}</span> <span className="t-small">{log.table_name}</span>
+                      <div className="t-xs t-muted fig truncate" style={{ maxWidth: '22ch' }} title={log.row_id}>{log.row_id}</div>
                     </td>
                     <td><Json value={log.old_data} /></td>
                     <td><Json value={log.new_data} /></td>
-                    <td className="fig t-small">{log.ip_address || '—'}</td>
                   </tr>
                 ))}
               </tbody>

@@ -40,6 +40,7 @@ export async function examPost(path, body, { keepalive = false, signal } = {}) {
 export const examApi = {
   start: (testId) => examPost('/api/start-exam', { testId }),
   questions: (sessionId) => examPost('/api/get-exam-questions', { sessionId }),
+  pdf: (sessionId) => examPost('/api/exam/pdf', { sessionId }),
   state: (sessionId) => examPost('/api/exam/state', { sessionId }),
   save: (sessionId, items, opts) => examPost('/api/exam/save', { sessionId, items }, opts),
   pause: (sessionId) => examPost('/api/exam/pause', { sessionId }),

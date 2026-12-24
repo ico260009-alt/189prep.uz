@@ -1,3 +1,5 @@
+import { plainNumberText, writtenAnswerOptions } from '../../../shared/writtenAnswer.js';
+
 // IPv4 (each octet 0-255) or an IPv6 literal; the blacklist is matched against the request IP.
 export function isValidIp(ip) {
   const v4 = ip.match(/^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/);
@@ -35,7 +37,7 @@ export function questionKeyError(q) {
     return null;
   }
   if (type === 'numeric') {
-    if (!NUMBER_RE.test(String(q.correct_answer_text ?? '').trim())) return 'To‘g‘ri javob son bo‘lishi kerak (masalan: 2,5).';
+    if (!NUMBER_RE.test(plainNumberText(q.correct_answer_text))) return 'To‘g‘ri javob son bo‘lishi kerak (masalan: 2,5).';
     const tol = q.answer_tolerance;
     if (tol !== null && tol !== undefined && tol !== '' && !(Number(tol) >= 0)) return 'Xatolik chegarasi 0 yoki musbat son bo‘lishi kerak.';
     return null;
@@ -47,7 +49,7 @@ export function questionKeyError(q) {
     if (!key.every((i) => Number.isInteger(i) && i >= 0 && i < options.length)) return 'To‘g‘ri variantlar ro‘yxati noto‘g‘ri.';
     return null;
   }
-  if (type === 'written' && !String(q.correct_answer_text ?? '').trim()) return 'To‘g‘ri javobni yozing.';
+  if (type === 'written' && writtenAnswerOptions(q.correct_answer_text).length === 0) return 'To‘g‘ri javobni yozing.';
   return null;
 }
 

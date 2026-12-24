@@ -7,6 +7,10 @@ import { X } from 'lucide-react';
 export default function Modal({ open, onClose, title, children, footer, width, dismissible = true, labelClose = 'Yopish' }) {
   const ref = useRef(null);
   const lastFocus = useRef(null);
+  // Kept in a ref: re-running the effect below on every render of the parent would move
+  // the focus out of the field being typed in.
+  const latest = useRef({ onClose, dismissible });
+  useEffect(() => { latest.current = { onClose, dismissible }; });
   const titleId = useId();
 
   useEffect(() => {
@@ -16,7 +20,7 @@ export default function Modal({ open, onClose, title, children, footer, width, d
     const focusables = () => node ? [...node.querySelectorAll('button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])')].filter((el) => !el.disabled) : [];
     (focusables()[0] || node)?.focus();
     const onKey = (e) => {
-      if (e.key === 'Escape' && dismissible) { e.stopPropagation(); onClose?.(); }
+      if (e.key === 'Escape' && latest.current.dismissible) { e.stopPropagation(); latest.current.onClose?.(); }
       if (e.key === 'Tab') {
         const list = focusables();
         if (!list.length) return;
@@ -33,7 +37,7 @@ export default function Modal({ open, onClose, title, children, footer, width, d
       document.body.style.overflow = prevOverflow;
       lastFocus.current?.focus?.();
     };
-  }, [open, dismissible, onClose]);
+  }, [open]);
 
   if (!open) return null;
   return createPortal(

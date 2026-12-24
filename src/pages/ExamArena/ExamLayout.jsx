@@ -15,6 +15,7 @@ import {
   answerForUi, buildResult, clockOffsetMs, formatClock, isAnswered, pauseSecondsLeft, remainingSeconds,
 } from '../../lib/examLogic';
 import { useExamAutosave, clearPending } from './useExamAutosave';
+import ExamPdf from './ExamPdf';
 import './Exam.css';
 
 // The server owns the exam: its deadline (which moves only with a server-side pause), the
@@ -202,6 +203,11 @@ export default function ExamLayout({ user, testId, customConfig, onExamComplete,
       if (ignore) return null;
       if (qData.state) applyState(qData.state, qSent, Date.now());
       setQuestions(qData.questions || []);
+      // Never a silent surprise: say so when the test holds fewer questions than announced.
+      const served = qData.questions?.length || 0;
+      if (qData.declaredCount > served) {
+        setExamNotice({ tone: 'warning', text: `Bu testda hozircha ${served} ta savol bor (e’lon qilingani: ${qData.declaredCount}). Natija shu savollar bo‘yicha hisoblanadi.` });
+      }
       restoreAnswers(qData.questions || [], qData.saved, start.sessionId);
       return start.sessionId;
     }
@@ -259,7 +265,7 @@ export default function ExamLayout({ user, testId, customConfig, onExamComplete,
         }
       } catch (error) {
         console.error('Error loading test', error);
-        if (!ignore) setTestInfo((prev) => ({ ...(prev || {}), error: error.message }));
+        if (!ignore) setTestInfo((prev) => ({ ...(prev || {}), error: error.message, errorCode: error.code }));
       } finally {
         if (!ignore) setLoading(false);
       }
@@ -619,13 +625,16 @@ export default function ExamLayout({ user, testId, customConfig, onExamComplete,
   }
 
   if (questions.length === 0) {
+    const notReady = testInfo?.errorCode === 'test_not_ready';
     const isSessionError = testInfo?.error && /expired|invalid|over/i.test(testInfo.error);
     return (
       <div className="exam-state">
         <div className="state state--center">
-          <p className="state__title">{isSessionError ? 'Sessiya muddati tugagan' : 'Savollar topilmadi'}</p>
+          <p className="state__title">{notReady ? 'Test hali tayyor emas' : isSessionError ? 'Sessiya muddati tugagan' : 'Savollar topilmadi'}</p>
           <p className="state__body">
-            {isSessionError
+            {notReady
+              ? 'Bu testning savollari tekshirilmoqda. Birozdan keyin qayta urinib ko‘ring yoki boshqa testni tanlang.'
+              : isSessionError
               ? 'Imtihon sessiyasi muddati tugagan. Yangi sessiya boshlash uchun qayta urinib ko‘ring.'
               : testInfo?.error ? `Xato: ${testInfo.error}` : 'Bu test uchun hali savollar kiritilmagan yoki yuklashda xatolik bo‘ldi.'}
           </p>
@@ -789,7 +798,7 @@ export default function ExamLayout({ user, testId, customConfig, onExamComplete,
       ) : testInfo?.pdf_url ? (
         <div className="exam__pdf">
           <div className="exam__paper">
-            <iframe src={testInfo.pdf_url} title="Imtihon varaqasi" />
+            <ExamPdf sessionId={sessionId} />
           </div>
           <section className="exam__sheet" aria-label="Javoblar varaqasi">
             <h2 className="t-title t-strong">Javoblar varaqasi</h2>

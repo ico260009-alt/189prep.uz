@@ -18,6 +18,10 @@ const PLAN_ACTIONS = {
 };
 const newRequestId = () => crypto.randomUUID();
 
+// The database refuses to remove the last active admin (migration 011).
+const lastAdminError = (error) => (/Last active admin/.test(error.message)
+  ? new Error('bu oxirgi faol admin. Avval boshqa foydalanuvchini admin qiling') : error);
+
 export default function AdminUsers() {
   const [users, setUsers] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -93,7 +97,7 @@ export default function AdminUsers() {
     if (!ok) return;
     try {
       const { error } = await supabase.from('profiles').update({ role: newRole }).eq('id', userId);
-      if (error) throw error;
+      if (error) throw lastAdminError(error);
       notify(newRole === 'admin' ? 'Admin huquqi berildi' : 'Admin huquqi olindi');
       if (selectedUser?.id === userId) setSelectedUser({ ...selectedUser, role: newRole });
       fetchUsers();
@@ -110,7 +114,7 @@ export default function AdminUsers() {
     if (!ok) return;
     try {
       const { error } = await supabase.from('profiles').update({ is_suspended: !isSuspended }).eq('id', userId);
-      if (error) throw error;
+      if (error) throw lastAdminError(error);
       notify(isSuspended ? 'Blokdan chiqarildi' : 'Bloklandi');
       if (selectedUser?.id === userId) setSelectedUser({ ...selectedUser, is_suspended: !isSuspended });
       fetchUsers();
