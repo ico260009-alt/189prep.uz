@@ -159,7 +159,7 @@ tc('Вход с неверным паролем', '/login', { pre: 'Есть а�
 
 tc('Выход из аккаунта', 'Кабинет', { pre: 'Ученик в кабинете', steps: '1. Нажать «Chiqish». 2. Назад. 3. Открыть /profile.', exp: 'Открыта главная, закрытые страницы недоступны', sev: 'High' }, async (t) => {
   const p = await t.page({ user: await t.user() }); await t.open(p, '/profile');
-  await p.locator('.shell__foot .nav-item').click(); await p.waitForURL(`${t.base}/`); t.check(true, 'после выхода открыта главная');
+  await p.locator('.shell__foot .nav-item').click(); await sleep(800); t.check(new URL(p.url()).pathname === '/', 'после выхода открыта главная', `открыт ${new URL(p.url()).pathname}`);
   await p.goBack(); await t.settle(p); t.check(!await p.locator('.shell').isVisible(), '«Назад» не показывает кабинет', p.url());
   await t.open(p, '/profile'); t.check(p.url().endsWith('/login'), '/profile требует входа', p.url());
   t.check(await p.evaluate(() => !localStorage.getItem('sb-127-auth-token')), 'сессия удалена из браузера');
@@ -230,8 +230,8 @@ tc('Смена пароля из профиля', '/profile → письмо', {
   const u = await t.user(); const p = await t.page({ user: u }); await t.open(p, '/profile'); await p.getByRole('button', { name: 'Parolni yangilash havolasi' }).click();
   await p.getByText('Havola emailingizga yuborildi.').waitFor(); t.check(true, 'показано, что письмо отправлено'); const m = await t.mail(u.email); t.need(m?.link, 'письмо пришло');
   for (const [name, q] of [['в том же браузере', p], ['на другом устройстве', await t.page()]]) {
-    if (name !== 'в том же браузере') { await p.goto(`${t.base}/profile`); const since = Date.now() - 200; await sleep(1100); await p.getByRole('button', { name: 'Parolni yangilash havolasi' }).click(); m.link = (await t.mail(u.email, since))?.link; }
-    await q.goto(m.link); await q.locator('#new-password').waitFor({ timeout: 6000 }).catch(() => {}); if (!t.check(await q.locator('#new-password').isVisible(), `ссылка ${name} открывает форму нового пароля`, q.url().replace(/#.*/, ''))) await t.snap(q);
+    if (name !== 'в том же браузере') { await p.goto(`${t.base}/profile`); const first = m.link; await sleep(1100); await p.getByRole('button', { name: 'Parolni yangilash havolasi' }).click(); for (let i = 0; i < 40 && m.link === first; i += 1) { await sleep(250); m.link = (await t.mail(u.email))?.link; } t.need(m.link !== first, 'пришло второе письмо'); }
+    let landed = ''; q.on('framenavigated', (f) => { landed += ` ${f.url().replace(/#.*?(error_code=\w+|$).*/, ' $1')}`; }); await q.goto(m.link); await q.locator('#new-password').waitFor({ timeout: 6000 }).catch(() => {}); if (!t.check(await q.locator('#new-password').isVisible(), `ссылка ${name} открывает форму нового пароля`, `${landed} -> ${q.url().replace(/#.*/, '')}`)) await t.snap(q);
   }
 });
 
