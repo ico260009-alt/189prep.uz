@@ -5,6 +5,7 @@ import { supabase } from '../../lib/supabase';
 import TelegramButton from './TelegramButton';
 import { extractTelegramAuth, stripTelegramAuth } from '../../lib/telegramAuthRedirect';
 import Wordmark from '../../components/ui/Wordmark';
+import LangSwitch from '../../components/ui/LangSwitch';
 import { TextField, PasswordField, Captcha } from './AuthFields';
 import { CAPTCHA_SITE_KEY, authMessage, supabaseErrorCode } from './authMessages';
 import { normalizeEmail, EMAIL_MAX } from '../../../shared/authValidation.js';
@@ -15,7 +16,7 @@ import './Auth.css';
 // password strength) are not applied to people who already have an account.
 const looksLikeEmail = (v) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(normalizeEmail(v)) && normalizeEmail(v).length <= EMAIL_MAX;
 
-export default function AuthPage({ lang = 'uz', onAuthSuccess, onBackToHome }) {
+export default function AuthPage({ lang = 'uz', setLang, onAuthSuccess, onBackToHome }) {
   const location = useLocation();
   const [loading, setLoading] = useState(null); // 'google', 'telegram', 'email', 'reset', 'resend' or null
   const [error, setError] = useState(null);
@@ -57,7 +58,7 @@ export default function AuthPage({ lang = 'uz', onAuthSuccess, onBackToHome }) {
       });
       if (signInError) throw signInError;
       setPassword('');
-      onAuthSuccess({ ...data.user });
+      await onAuthSuccess(data.user);
     } catch (err) {
       setErrorCode(supabaseErrorCode(err));
       setPassword('');
@@ -145,15 +146,12 @@ export default function AuthPage({ lang = 'uz', onAuthSuccess, onBackToHome }) {
       }
 
       // Set session in Supabase client
-      const { error: sessionError } = await supabase.auth.setSession(data.session);
+      const { data: sessionData, error: sessionError } = await supabase.auth.setSession(data.session);
 
       if (sessionError) throw Object.assign(new Error('session_failed'), { code: 'generic' });
 
       // Successfully logged in
-      onAuthSuccess({
-        email: data.user.email,
-        id: data.user.id
-      });
+      await onAuthSuccess(sessionData.user || { email: data.user.email, id: data.user.id });
     } catch (err) {
       setError(authMessage(err?.code === 'rate_limited' ? 'rate_limited' : 'generic', lang));
     } finally {
@@ -179,9 +177,12 @@ export default function AuthPage({ lang = 'uz', onAuthSuccess, onBackToHome }) {
     <div className="auth auth--split">
       <header className="auth__bar container">
         <Wordmark href="/" />
-        <button type="button" className="btn btn--ghost" onClick={onBackToHome}>
-          <ArrowLeft size={16} aria-hidden="true" /> {ru ? 'На главную' : 'Bosh sahifa'}
-        </button>
+        <div className="cluster">
+          {setLang && <LangSwitch lang={lang} setLang={setLang} />}
+          <button type="button" className="btn btn--ghost" onClick={onBackToHome}>
+            <ArrowLeft size={16} aria-hidden="true" /> {ru ? 'На главную' : 'Bosh sahifa'}
+          </button>
+        </div>
       </header>
       <main className="auth__main">
         <div className="auth__form-col">

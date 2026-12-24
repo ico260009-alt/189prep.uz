@@ -69,10 +69,10 @@ const COPY = {
   },
 };
 
-export function formatPrice(price, lang) {
+export function formatPrice(price) {
   if (price === 0) return '0';
-  // uz pages have always shown "99,000"; ru pages "99 000".
-  return lang === 'ru' ? price.toLocaleString('ru-RU').replace(/\u00a0/g, ' ') : price.toLocaleString('en-US');
+  // "99 000" in both languages, as on the landing page.
+  return price.toLocaleString('en-US').replace(/,/g, ' ');
 }
 
 // Cards for the pricing sections, in display order.
@@ -86,7 +86,7 @@ export function getPlanCards(lang) {
       tier: plan.tier,
       months: plan.months,
       price: plan.price,
-      priceLabel: `${formatPrice(plan.price, lang)} UZS`,
+      priceLabel: `${formatPrice(plan.price)} UZS`,
       name: text.name,
       period: text.period,
       desc: text.desc,

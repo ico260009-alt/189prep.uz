@@ -15,15 +15,17 @@ const FULL_COLUMNS = 'id, test_id, session_type, score, max_score, correct_count
 const BASIC_COLUMNS = 'id, test_id, session_type, score, started_at, completed_at, mock_tests(title, subject, exam_system)';
 
 const percentOf = (s) => (s.max_score > 0 ? Math.round((Number(s.score) / Number(s.max_score)) * 100) : null);
-const dateFmt = (iso) => (iso ? new Date(iso).toLocaleString('uz-UZ', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : '—');
+const formatDate = (iso, ru) => (iso ? new Date(iso).toLocaleString(ru ? 'ru-RU' : 'uz-UZ', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : '—');
 
 export default function ResultsView({ lang, user, onStartExam }) {
   const ru = lang === 'ru';
+  const dateFmt = (iso) => formatDate(iso, ru);
   const navigate = useNavigate();
   const [rows, setRows] = useState([]);
   const [running, setRunning] = useState([]);
   const [loading, setLoading] = useState(true);
   const [failed, setFailed] = useState(false);
+  const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
     if (!user) return undefined;
@@ -41,6 +43,7 @@ export default function ResultsView({ lang, user, onStartExam }) {
         const live = await supabase.from('test_sessions').select('id, test_id, expires_at, mock_tests(title, subject)')
           .eq('user_id', user.id).eq('status', 'in_progress').eq('session_type', 'exam').gt('expires_at', new Date(Date.now() - 600_000).toISOString());
         if (ignore) return;
+        setFailed(false);
         setRows(res.data || []);
         setRunning(live.data || []);
       } catch (err) {
@@ -51,7 +54,7 @@ export default function ResultsView({ lang, user, onStartExam }) {
       }
     })();
     return () => { ignore = true; };
-  }, [user]);
+  }, [user, attempt]);
 
   const trend = useMemo(() => rows
     .filter((r) => percentOf(r) !== null)
@@ -68,7 +71,7 @@ export default function ResultsView({ lang, user, onStartExam }) {
   }, [rows]);
 
   if (loading) return <LoadingState label={ru ? 'Загрузка…' : 'Yuklanmoqda…'} />;
-  if (failed) return <ErrorState title={ru ? 'Не удалось загрузить результаты' : 'Natijalarni yuklab bo‘lmadi'} />;
+  if (failed) return <ErrorState title={ru ? 'Не удалось загрузить результаты' : 'Natijalarni yuklab bo‘lmadi'} body={ru ? 'Проверьте интернет и попробуйте ещё раз.' : 'Internetni tekshirib, qayta urinib ko‘ring.'} onRetry={() => setAttempt((n) => n + 1)} retryLabel={ru ? 'Повторить' : 'Qayta urinish'} />;
 
   return (
     <div className="stack">

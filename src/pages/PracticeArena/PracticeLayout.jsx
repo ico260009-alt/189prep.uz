@@ -1,6 +1,10 @@
 import React, { useState, useEffect } from 'react';
 import { Bookmark, LogOut, ChevronLeft, ChevronRight, CheckCircle, XCircle, Grid3x3, X } from 'lucide-react';
 import { supabase } from '../../lib/supabase';
+import { examPost } from '../../lib/examApiClient';
+import { examErrorText } from '../../lib/examErrors';
+import { saveBookmark } from '../../lib/studentQuestions';
+import { translator } from '../../lib/i18n';
 import MathText from '../../components/MathText';
 import QuestionInput from '../../components/exam/questionTypes/QuestionInput';
 import Modal from '../../components/ui/Modal';
@@ -14,7 +18,10 @@ function correctText(q) {
   return (key.match(/\d+/g) || []).map((i) => String.fromCharCode(65 + Number(i))).join(', ');
 }
 
-export default function PracticeLayout({ user, config, retryIds, onExit }) {
+const DIFFICULTY = { easy: ['oson', 'лёгкий'], medium: ['o‘rtacha', 'средний'], hard: ['qiyin', 'сложный'] };
+
+export default function PracticeLayout({ user, lang = 'uz', config, retryIds, onExit }) {
+  const tx = translator(lang);
   const [questions, setQuestions] = useState([]);
   const [loading, setLoading] = useState(true);
   const [sessionId, setSessionId] = useState(null);
@@ -26,7 +33,7 @@ export default function PracticeLayout({ user, config, retryIds, onExit }) {
 
   const [showBookmarks, setShowBookmarks] = useState(false);
   const [showGrid, setShowGrid] = useState(false);
-  const [loadError, setLoadError] = useState('');
+  const [loadError, setLoadError] = useState(null);
   const [checkError, setCheckError] = useState('');
   const [checking, setChecking] = useState(false);
 
@@ -50,20 +57,7 @@ export default function PracticeLayout({ user, config, retryIds, onExit }) {
         }
 
         if (payload) {
-          const tokenResult = await supabase.auth.getSession();
-          const jwt = tokenResult.data.session?.access_token;
-
-          const startRes = await fetch('/api/start-practice', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${jwt}` },
-            body: JSON.stringify(payload)
-          });
-
-          if (!startRes.ok) {
-            const errData = await startRes.json();
-            throw new Error(errData.error || 'Amaliyotni boshlashda xatolik yuz berdi');
-          }
-          const { sessionId: newSessionId } = await startRes.json();
+          const { sessionId: newSessionId } = await examPost('/api/start-practice', payload);
           setSessionId(newSessionId);
 
           // Fetch questions securely via RPC
@@ -71,7 +65,7 @@ export default function PracticeLayout({ user, config, retryIds, onExit }) {
             p_session_id: newSessionId
           });
             
-          if (qsError) throw new Error(qsError.message);
+          if (qsError) throw qsError;
           
           // Map q_id to id if backend was updated to avoid ambiguity
           const mappedData = (qsData || []).map(q => ({
@@ -102,7 +96,7 @@ export default function PracticeLayout({ user, config, retryIds, onExit }) {
         setQuestions(qData);
       } catch (error) {
         console.error("Error loading questions", error);
-        setLoadError(error?.message || "Savollarni yuklab bo'lmadi");
+        setLoadError(error);
       } finally {
         setLoading(false);
       }
@@ -133,11 +127,7 @@ export default function PracticeLayout({ user, config, retryIds, onExit }) {
     });
 
     try {
-      if (isBookmarked) {
-        await supabase.from('bookmarks').delete().match({ user_id: user.id, question_id: questionId });
-      } else {
-        await supabase.from('bookmarks').insert([{ user_id: user.id, question_id: questionId }]);
-      }
+      await saveBookmark(supabase, user.id, questionId, !isBookmarked);
     } catch (err) {
       console.error("Failed to toggle bookmark", err);
       // Revert on error
@@ -147,6 +137,7 @@ export default function PracticeLayout({ user, config, retryIds, onExit }) {
         else newSet.delete(questionId);
         return newSet;
       });
+      setCheckError(tx("Savolni saqlab bo'lmadi. Qayta urinib ko'ring.", 'Не удалось изменить закладку. Попробуйте ещё раз.'));
     }
   };
 
@@ -159,25 +150,11 @@ export default function PracticeLayout({ user, config, retryIds, onExit }) {
     setChecking(true);
     setCheckError('');
     try {
-      const tokenResult = await supabase.auth.getSession();
-      const jwt = tokenResult.data.session?.access_token;
-
-      const res = await fetch('/api/check-answer', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${jwt}` },
-        body: JSON.stringify({
-          sessionId,
-          questionId: currentQ.id,
-          userAnswer: Array.isArray(selectedOpt) ? JSON.stringify(selectedOpt) : selectedOpt
-        })
+      const data = await examPost('/api/check-answer', {
+        sessionId,
+        questionId: currentQ.id,
+        userAnswer: Array.isArray(selectedOpt) ? JSON.stringify(selectedOpt) : selectedOpt
       });
-
-      if (!res.ok) {
-        const errData = await res.json();
-        throw new Error(errData.error || 'Failed to check answer');
-      }
-
-      const data = await res.json();
 
       setCheckedAnswers(prev => ({
         ...prev,
@@ -199,7 +176,7 @@ export default function PracticeLayout({ user, config, retryIds, onExit }) {
 
     } catch (err) {
       console.error("Error checking answer", err);
-      setCheckError('Javobni tekshirib bo\'lmadi: ' + err.message);
+      setCheckError(examErrorText(err, lang));
     } finally {
       setChecking(false);
     }
@@ -213,7 +190,7 @@ export default function PracticeLayout({ user, config, retryIds, onExit }) {
   };
 
   if (loading) {
-    return <div className="exam-state"><LoadingState label="Savollar yuklanmoqda…" /></div>;
+    return <div className="exam-state"><LoadingState label={tx('Savollar yuklanmoqda…', 'Загружаем вопросы…')} /></div>;
   }
 
   const currentQ = questions[currentIndex];
@@ -221,12 +198,12 @@ export default function PracticeLayout({ user, config, retryIds, onExit }) {
     return (
       <div className="exam-state">
         {loadError
-          ? <ErrorState title="Amaliyotni boshlab bo'lmadi" body={loadError} onRetry={onExit} retryLabel="Ortga qaytish" center />
+          ? <ErrorState title={tx('Amaliyotni boshlab bo\'lmadi', 'Не удалось начать практику')} body={examErrorText(loadError, lang)} onRetry={onExit} retryLabel={tx('Ortga qaytish', 'Назад')} center />
           : (
             <div className="state state--center">
-              <p className="state__title">Savollar topilmadi</p>
-              <p className="state__body">Tanlangan shartlarga mos savol yo'q. Boshqa fan yoki qiyinlikni tanlab ko'ring.</p>
-              <button type="button" className="btn btn--primary" onClick={onExit}>Ortga qaytish</button>
+              <p className="state__title">{tx('Savollar topilmadi', 'Вопросов нет')}</p>
+              <p className="state__body">{tx('Tanlangan shartlarga mos savol yo\'q. Boshqa fan yoki qiyinlikni tanlab ko\'ring.', 'Подходящих вопросов нет. Выберите другой предмет или сложность.')}</p>
+              <button type="button" className="btn btn--primary" onClick={onExit}>{tx('Ortga qaytish', 'Назад')}</button>
             </div>
           )}
       </div>
@@ -240,18 +217,19 @@ export default function PracticeLayout({ user, config, retryIds, onExit }) {
   const canCheck = !(currentAnswer === undefined || currentAnswer === null || String(currentAnswer).trim() === '' || currentAnswer === '{}');
   const checkedCount = Object.keys(checkedAnswers).length;
   const correctCount = Object.values(checkedAnswers).filter(Boolean).length;
+  const markedCount = questions.filter((q) => bookmarks.has(q.id)).length;
   const progress = questions.length ? checkedCount / questions.length : 0;
   const labels = ['A', 'B', 'C', 'D', 'E', 'F'];
-  const explanation = currentQ.explanation_uz || currentQ.explanation_ru || currentQ.explanation;
+  const explanation = (lang === 'ru' && currentQ.explanation_ru) || currentQ.explanation_uz || currentQ.explanation_ru || currentQ.explanation;
 
   const go = (i) => { setCurrentIndex(i); setCheckError(''); };
 
   const answerGrid = (
     <>
       <div className="exam__side-head">
-        <h2 className="t-small t-strong">Savollar</h2>
-        <span className="t-xs t-muted fig">{correctCount}/{checkedCount} to'g'ri</span>
-        <button type="button" className="btn btn--ghost btn--icon btn--sm exam__side-close" onClick={() => setShowGrid(false)} aria-label="Yopish"><X size={16} /></button>
+        <h2 className="t-small t-strong">{tx('Savollar', 'Вопросы')}</h2>
+        <span className="t-xs t-muted fig">{correctCount}/{checkedCount} {tx('to\'g\'ri', 'верно')}</span>
+        <button type="button" className="btn btn--ghost btn--icon btn--sm exam__side-close" onClick={() => setShowGrid(false)} aria-label={tx('Yopish', 'Закрыть')}><X size={16} /></button>
       </div>
       <div className="qgrid" role="list">
         {questions.map((q, i) => {
@@ -265,7 +243,7 @@ export default function PracticeLayout({ user, config, retryIds, onExit }) {
               data-result={checked === undefined ? undefined : checked ? 'correct' : 'wrong'}
               data-flag={bookmarks.has(q.id) || undefined}
               aria-current={i === currentIndex ? 'step' : undefined}
-              aria-label={`Savol ${i + 1}${checked === undefined ? '' : checked ? ", to'g'ri" : ", noto'g'ri"}${bookmarks.has(q.id) ? ', belgilangan' : ''}`}
+              aria-label={`${tx('Savol', 'Вопрос')} ${i + 1}${checked === undefined ? '' : checked ? tx(", to'g'ri", ', верно') : tx(", noto'g'ri", ', неверно')}${bookmarks.has(q.id) ? tx(', belgilangan', ', в закладках') : ''}`}
               onClick={() => jumpToQuestion(i)}
             >
               {i + 1}
@@ -274,9 +252,9 @@ export default function PracticeLayout({ user, config, retryIds, onExit }) {
         })}
       </div>
       <ul className="qlegend list-plain t-xs t-muted">
-        <li><span className="qlegend__key" data-result="correct" /> To'g'ri</li>
-        <li><span className="qlegend__key" data-result="wrong" /> Noto'g'ri</li>
-        <li><span className="qlegend__key" data-flag /> Belgilangan</li>
+        <li><span className="qlegend__key" data-result="correct" /> {tx('To\'g\'ri', 'Верно')}</li>
+        <li><span className="qlegend__key" data-result="wrong" /> {tx('Noto\'g\'ri', 'Неверно')}</li>
+        <li><span className="qlegend__key" data-flag /> {tx('Belgilangan', 'В закладках')}</li>
       </ul>
     </>
   );
@@ -287,20 +265,20 @@ export default function PracticeLayout({ user, config, retryIds, onExit }) {
         <div className="exam__id">
           <img className="wordmark__mark" src="/logo-189-ink.png" alt="" width="213" height="120" />
           <div className="exam__title">
-            <span className="t-strong truncate">{config?.subject || 'Amaliyot'}</span>
-            <span className="t-xs t-muted">Amaliyot: javob darhol tekshiriladi</span>
+            <span className="t-strong truncate">{config?.subject || tx('Amaliyot', 'Практика')}</span>
+            <span className="t-xs t-muted">{tx('Amaliyot: javob darhol tekshiriladi', 'Практика: ответ проверяется сразу')}</span>
           </div>
         </div>
-        <div className="exam__timer practice__count" aria-label={`${checkedCount} ta savol tekshirildi, jami ${questions.length}`}>
+        <div className="exam__timer practice__count" aria-label={tx(`${checkedCount} ta savol tekshirildi, jami ${questions.length}`, `Проверено вопросов: ${checkedCount} из ${questions.length}`)}>
           <span className="fig t-strong">{checkedCount}/{questions.length}</span>
           <span className="meter exam__meter" aria-hidden="true"><span style={{ '--v': progress }} /></span>
         </div>
         <div className="exam__tools">
           <button type="button" className="btn btn--ghost btn--sm" onClick={() => setShowBookmarks(true)}>
-            <Bookmark size={16} aria-hidden="true" /> <span className="exam__tool-label">Belgilanganlar</span>{bookmarks.size > 0 && <span className="fig"> {bookmarks.size}</span>}
+            <Bookmark size={16} aria-hidden="true" /> <span className="exam__tool-label">{tx('Belgilanganlar', 'Закладки')}</span>{markedCount > 0 && <span className="fig"> {markedCount}</span>}
           </button>
           <button type="button" className="btn btn--ghost btn--sm" onClick={onExit}>
-            <LogOut size={16} aria-hidden="true" /> <span className="exam__tool-label">Chiqish</span>
+            <LogOut size={16} aria-hidden="true" /> <span className="exam__tool-label">{tx('Chiqish', 'Выйти')}</span>
           </button>
         </div>
       </header>
@@ -310,17 +288,17 @@ export default function PracticeLayout({ user, config, retryIds, onExit }) {
           <article className="exam__q" aria-labelledby="practice-q-title">
             <div className="exam__q-head">
               <h1 id="practice-q-title" className="t-muted">
-                Savol <span className="fig">{currentIndex + 1}</span> / <span className="fig">{questions.length}</span>
-                {currentQ.question_type === 'written' ? ' (yozma javob)' : currentQ.difficulty ? ` (${currentQ.difficulty})` : ''}
+                {tx('Savol', 'Вопрос')} <span className="fig">{currentIndex + 1}</span> / <span className="fig">{questions.length}</span>
+                {currentQ.question_type === 'written' ? tx(' (yozma javob)', ' (письменный ответ)') : DIFFICULTY[currentQ.difficulty] ? ` (${tx(...DIFFICULTY[currentQ.difficulty])})` : ''}
               </h1>
               <button type="button" className="btn btn--ghost btn--sm" aria-pressed={bookmarks.has(currentQ.id)} onClick={() => toggleBookmark(currentQ.id)}>
                 <Bookmark size={16} aria-hidden="true" fill={bookmarks.has(currentQ.id) ? 'currentColor' : 'none'} />
-                {bookmarks.has(currentQ.id) ? 'Belgilangan' : 'Belgilash'}
+                {bookmarks.has(currentQ.id) ? tx('Belgilangan', 'В закладках') : tx('Belgilash', 'В закладки')}
               </button>
             </div>
 
             <div className="exam__q-text t-strong"><MathText>{currentQ.text}</MathText></div>
-            {currentQ.image_url && <img src={currentQ.image_url} alt="Savol rasmi" className="exam__q-img" />}
+            {currentQ.image_url && <img src={currentQ.image_url} alt={tx('Savol rasmi', 'Рисунок к вопросу')} className="exam__q-img" />}
 
             {currentQ.question_type === 'multipart_ab' ? (
               <div className="stack stack-sm exam-written-answer">
@@ -336,7 +314,7 @@ export default function PracticeLayout({ user, config, retryIds, onExit }) {
                         <input
                           type="text"
                           className="input"
-                          placeholder={`${part.toUpperCase()} qism javobi`}
+                          placeholder={tx(`${part.toUpperCase()} qism javobi`, `Ответ на часть ${part.toUpperCase()}`)}
                           value={cVal[part] ?? ''}
                           disabled={isCurrentChecked}
                           aria-invalid={isCurrentChecked && !isCurrentCorrect ? true : undefined}
@@ -347,7 +325,7 @@ export default function PracticeLayout({ user, config, retryIds, onExit }) {
                         />
                       </label>
                       {isCurrentChecked && !isCurrentCorrect && (
-                        <p className="help practice__answer">To'g'ri javob: {correctObj[part]}</p>
+                        <p className="help practice__answer">{tx('To\'g\'ri javob:', 'Верный ответ:')} {correctObj[part]}</p>
                       )}
                     </div>
                   );
@@ -362,25 +340,26 @@ export default function PracticeLayout({ user, config, retryIds, onExit }) {
                     number={currentIndex + 1}
                     value={currentAnswer ?? null}
                     labelledBy="practice-q-title"
+                    lang={lang}
                     onChange={(v) => handleSelectOption(currentQ.id, v)}
                   />
                 </fieldset>
-                {isCurrentChecked && !isCurrentCorrect && <p className="help practice__answer">To'g'ri javob: {correctText(currentQ)}</p>}
+                {isCurrentChecked && !isCurrentCorrect && <p className="help practice__answer">{tx('To\'g\'ri javob:', 'Верный ответ:')} {correctText(currentQ)}</p>}
               </div>
             ) : currentQ.question_type === 'written' ? (
               <div className="stack stack-sm exam-written-answer">
-                <label className="visually-hidden" htmlFor="practice-written">Javobingiz</label>
+                <label className="visually-hidden" htmlFor="practice-written">{tx('Javobingiz', 'Ваш ответ')}</label>
                 <textarea
                   id="practice-written"
                   className="textarea"
-                  placeholder="Javobingizni shu yerga kiriting…"
+                  placeholder={tx('Javobingizni shu yerga kiriting…', 'Введите ответ здесь…')}
                   value={currentAnswer ?? ''}
                   onChange={(e) => setAnswers(prev => ({ ...prev, [currentQ.id]: e.target.value }))}
                   disabled={isCurrentChecked}
                   aria-invalid={isCurrentChecked && !isCurrentCorrect ? true : undefined}
                 />
                 {isCurrentChecked && !isCurrentCorrect && (
-                  <p className="help practice__answer">To'g'ri javob: {currentQ.correct_answer_text}</p>
+                  <p className="help practice__answer">{tx('To\'g\'ri javob:', 'Верный ответ:')} {currentQ.correct_answer_text}</p>
                 )}
               </div>
             ) : (
@@ -403,8 +382,8 @@ export default function PracticeLayout({ user, config, retryIds, onExit }) {
                     >
                       <span className="option__key">{labels[idx]}</span>
                       <span className="option__text"><MathText>{opt}</MathText></span>
-                      {isCurrentChecked && isCorrectOption && <CheckCircle size={18} className="practice__mark" aria-label="To'g'ri javob" />}
-                      {isCurrentChecked && isSelected && !isCorrectOption && <XCircle size={18} className="practice__mark" aria-label="Sizning javobingiz" />}
+                      {isCurrentChecked && isCorrectOption && <CheckCircle size={18} className="practice__mark" aria-label={tx('To\'g\'ri javob', 'Верный ответ')} />}
+                      {isCurrentChecked && isSelected && !isCorrectOption && <XCircle size={18} className="practice__mark" aria-label={tx('Sizning javobingiz', 'Ваш ответ')} />}
                     </button>
                   );
                 })}
@@ -416,7 +395,7 @@ export default function PracticeLayout({ user, config, retryIds, onExit }) {
             {!isCurrentChecked && (
               <div className="cluster" style={{ justifyContent: 'flex-end' }}>
                 <button type="button" className="btn btn--primary" onClick={checkAnswer} disabled={!canCheck || checking}>
-                  {checking ? 'Tekshirilmoqda…' : 'Javobni tekshirish'}
+                  {checking ? tx('Tekshirilmoqda…', 'Проверяем…') : tx('Javobni tekshirish', 'Проверить ответ')}
                 </button>
               </div>
             )}
@@ -425,10 +404,10 @@ export default function PracticeLayout({ user, config, retryIds, onExit }) {
               <div className={`notice ${isCurrentCorrect ? 'notice--success' : 'notice--error'} practice__result`} role="status">
                 {isCurrentCorrect ? <CheckCircle size={18} aria-hidden="true" /> : <XCircle size={18} aria-hidden="true" />}
                 <div className="stack stack-sm">
-                  <p className="t-strong">{isCurrentCorrect ? "To'g'ri javob" : "Noto'g'ri javob"}</p>
+                  <p className="t-strong">{isCurrentCorrect ? tx('To\'g\'ri javob', 'Верный ответ') : tx('Noto\'g\'ri javob', 'Неверный ответ')}</p>
                   <div className="practice__explain">
-                    <span className="t-strong">Tushuntirish: </span>
-                    {explanation ? <MathText>{explanation}</MathText> : 'Bu savol uchun tushuntirish kiritilmagan.'}
+                    <span className="t-strong">{tx('Tushuntirish:', 'Объяснение:')} </span>
+                    {explanation ? <MathText>{explanation}</MathText> : tx('Bu savol uchun tushuntirish kiritilmagan.', 'Для этого вопроса объяснения нет.')}
                   </div>
                 </div>
               </div>
@@ -437,37 +416,37 @@ export default function PracticeLayout({ user, config, retryIds, onExit }) {
 
           <div className="exam__controls">
             <button type="button" className="btn" disabled={currentIndex === 0} onClick={() => go(currentIndex - 1)}>
-              <ChevronLeft size={16} aria-hidden="true" /> Oldingi
+              <ChevronLeft size={16} aria-hidden="true" /> {tx('Oldingi', 'Назад')}
             </button>
             <button type="button" className="btn exam__grid-toggle" onClick={() => setShowGrid(true)} aria-expanded={showGrid}>
-              <Grid3x3 size={16} aria-hidden="true" /> Savollar
+              <Grid3x3 size={16} aria-hidden="true" /> {tx('Savollar', 'Вопросы')}
             </button>
             <button type="button" className="btn btn--primary" disabled={currentIndex === questions.length - 1} onClick={() => go(currentIndex + 1)}>
-              Keyingi <ChevronRight size={16} aria-hidden="true" />
+              {tx('Keyingi', 'Далее')} <ChevronRight size={16} aria-hidden="true" />
             </button>
           </div>
         </main>
 
         {showGrid && <div className="exam__scrim" onClick={() => setShowGrid(false)} aria-hidden="true" />}
-        <aside className="exam__side" data-open={showGrid || undefined} aria-label="Savollar ro'yxati">
+        <aside className="exam__side" data-open={showGrid || undefined} aria-label={tx('Savollar ro\'yxati', 'Список вопросов')}>
           {answerGrid}
         </aside>
       </div>
 
-      <Modal open={showBookmarks} onClose={() => setShowBookmarks(false)} title={`Belgilanganlar (${questions.filter(q => bookmarks.has(q.id)).length})`}>
+      <Modal open={showBookmarks} onClose={() => setShowBookmarks(false)} title={`${tx('Belgilanganlar', 'Закладки')} (${markedCount})`} labelClose={tx('Yopish', 'Закрыть')}>
         {questions.some(q => bookmarks.has(q.id)) ? (
           <ul className="list-plain stack stack-sm">
             {questions.map((q, idx) => bookmarks.has(q.id) && (
               <li key={q.id}>
                 <button type="button" className="menu__item" onClick={() => jumpToQuestion(idx)}>
                   <span className="fig t-strong">{idx + 1}</span>
-                  <span className="clamp-2">{q.text}</span>
+                  <div className="clamp-2"><MathText>{q.text}</MathText></div>
                 </button>
               </li>
             ))}
           </ul>
         ) : (
-          <p className="t-muted">Bu amaliyotda hali belgilangan savol yo'q.</p>
+          <p className="t-muted">{tx('Bu amaliyotda hali belgilangan savol yo\'q.', 'В этой практике пока нет закладок.')}</p>
         )}
       </Modal>
     </div>

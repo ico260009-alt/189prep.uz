@@ -186,3 +186,20 @@ export function toMathSegments(text) {
   const plain = segments.map((s) => s.value).join('');
   return splitDelimited(plain.includes('$') ? plain : fixMissingDollarSigns(plain)).filter((s) => s.value !== '');
 }
+
+// Replaces the delimited formulas of a Markdown text with inline code marks and returns the
+// formulas by number. Code and currency signs are left alone. Used by MathMarkdown.jsx.
+export const MATH_MARK = /^\uE010(\d+)$/;
+export function extractMath(source) {
+  const formulas = [];
+  const text = String(source ?? '').replace(
+    /```[\s\S]*?```|`[^`\n]*`|\$\$([\s\S]+?)\$\$|\\\[([\s\S]+?)\\\]|\\\(([\s\S]+?)\\\)|\$([^$\n]+?)\$/g,
+    (all, dollars, brackets, parens, inline) => {
+      const block = dollars ?? brackets;
+      const value = block ?? parens ?? inline;
+      if (value === undefined || (inline !== undefined && !isMathContent(inline))) return all;
+      formulas.push({ value: value.trim(), block: block !== undefined });
+      return `\`\uE010${formulas.length - 1}\``;
+    });
+  return { text, formulas };
+}

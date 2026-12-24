@@ -2,6 +2,7 @@ import React, { useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { ArrowLeft, Loader2, AlertCircle, MailCheck, CheckCircle2 } from 'lucide-react';
 import Wordmark from '../../components/ui/Wordmark';
+import LangSwitch from '../../components/ui/LangSwitch';
 import { TextField, PasswordField, Captcha } from './AuthFields';
 import { CAPTCHA_SITE_KEY, authMessage } from './authMessages';
 import {
@@ -27,7 +28,7 @@ function checkField(name, form) {
   }
 }
 
-export default function RegisterPage({ lang = 'uz', onBackToHome }) {
+export default function RegisterPage({ lang = 'uz', setLang, onBackToHome }) {
   const ru = lang === 'ru';
   const navigate = useNavigate();
   const [form, setForm] = useState({ fullName: '', email: '', password: '', confirmPassword: '', acceptTerms: false, acceptPrivacy: false });
@@ -118,9 +119,12 @@ export default function RegisterPage({ lang = 'uz', onBackToHome }) {
     <div className="auth auth--split">
       <header className="auth__bar container">
         <Wordmark href="/" />
-        <button type="button" className="btn btn--ghost" onClick={onBackToHome}>
-          <ArrowLeft size={16} aria-hidden="true" /> {ru ? 'На главную' : 'Bosh sahifa'}
-        </button>
+        <div className="cluster">
+          {setLang && <LangSwitch lang={lang} setLang={setLang} />}
+          <button type="button" className="btn btn--ghost" onClick={onBackToHome}>
+            <ArrowLeft size={16} aria-hidden="true" /> {ru ? 'На главную' : 'Bosh sahifa'}
+          </button>
+        </div>
       </header>
       <main className="auth__main">
         <div className="auth__form-col">

@@ -1,8 +1,9 @@
 import React, { useState, useEffect } from 'react';
 import { Lock, Loader2 } from 'lucide-react';
-import { LoadingState } from '../../../components/ui/States';
+import { LoadingState, ErrorState } from '../../../components/ui/States';
 import { supabase } from '../../../lib/supabase';
-import { buildProfileRpcArgs, profileFieldsFromSave, describeProfileSaveError } from '../../../lib/profileForm';
+import { saveProfile, describeProfileSaveError } from '../../../lib/profileForm';
+import { toExamInput } from '../../../lib/examDate';
 
 export default function ProfileView({ lang, user, isAdmin, onProfileUpdated }) {
   const [loading, setLoading] = useState(false);
@@ -10,6 +11,9 @@ export default function ProfileView({ lang, user, isAdmin, onProfileUpdated }) {
   const [successMsg, setSuccessMsg] = useState('');
   const [errorMsg, setErrorMsg] = useState('');
   const [resetMsg, setResetMsg] = useState(null);
+  const [loadFailed, setLoadFailed] = useState(false);
+  const [attempt, setAttempt] = useState(0);
+  const [savedName, setSavedName] = useState('');
   
   // State for form fields
   const [formData, setFormData] = useState({
@@ -25,36 +29,28 @@ export default function ProfileView({ lang, user, isAdmin, onProfileUpdated }) {
       if (!user) return;
       try {
         setFetching(true);
-        const { data, error } = await supabase
-          .from('profiles')
-          .select('full_name, phone, target_university, target_score, exam_date')
-          .eq('id', user.id)
-          .single();
-          
-        if (data) {
-          let formattedDate = '';
-          if (data.exam_date) {
-            const dateObj = new Date(data.exam_date);
-            const tzOffset = dateObj.getTimezoneOffset() * 60000;
-            formattedDate = (new Date(dateObj - tzOffset)).toISOString().slice(0, 16);
-          }
-          
-          setFormData({
-            fullName: data.full_name || '',
-            phone: data.phone || '',
-            targetUniversity: data.target_university || '',
-            targetScore: data.target_score || '189',
-            examDate: formattedDate
-          });
-        }
+        setLoadFailed(false);
+        const { data, error } = await supabase.from('profiles').select('*').eq('id', user.id).single();
+        if (error) throw error;
+        setSavedName(data.full_name || '');
+        setFormData({
+          fullName: data.full_name || '',
+          phone: data.phone || '',
+          targetUniversity: data.target_university || '',
+          targetScore: data.target_score || '189',
+          examDate: toExamInput(data.exam_date, data.exam_time)
+        });
       } catch (error) {
         console.error('Error fetching profile', error);
+        setLoadFailed(true);
       } finally {
         setFetching(false);
       }
     }
     getProfile();
-  }, [user]);
+    // By id: a refreshed session must not reset what is being typed.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [user?.id, attempt]);
 
   const handleChange = (e) => {
     setFormData({ ...formData, [e.target.name]: e.target.value });
@@ -64,25 +60,24 @@ export default function ProfileView({ lang, user, isAdmin, onProfileUpdated }) {
     e.preventDefault();
     if (!user) return;
     
-    setLoading(true);
     setSuccessMsg('');
     setErrorMsg('');
+    if (savedName && !formData.fullName.trim()) {
+      setErrorMsg(lang === 'uz' ? 'Ismni kiriting.' : 'Введите имя.');
+      return;
+    }
+    setLoading(true);
     try {
       // Inputs are cleaned to match the SQL validation (see lib/profileForm.js)
-      const args = buildProfileRpcArgs(formData);
-      const { error, data } = await supabase.rpc('update_my_profile', args);
-
-      if (error) {
-        console.error('Supabase RPC error details:', error);
-        throw error;
-      }
+      const saved = await saveProfile(supabase, formData);
+      setSavedName(saved.full_name || '');
 
       // Saved. Previously this called a callback that was never defined, which threw a
       // ReferenceError AFTER the save and made every successful save show an error alert.
       setSuccessMsg(lang === 'uz' ? 'Ma\'lumotlar saqlandi!' : 'Данные сохранены!');
       setTimeout(() => setSuccessMsg(''), 3000);
       try {
-        onProfileUpdated?.(profileFieldsFromSave(data, args));
+        onProfileUpdated?.(saved);
       } catch (syncError) {
         console.error('Profile saved, but refreshing the app state failed:', syncError);
       }
@@ -97,7 +92,7 @@ export default function ProfileView({ lang, user, isAdmin, onProfileUpdated }) {
   const handlePasswordReset = async () => {
     if (!user?.email) return;
     try {
-      const { error } = await supabase.auth.resetPasswordForEmail(user.email);
+      const { error } = await supabase.auth.resetPasswordForEmail(user.email, { redirectTo: `${window.location.origin}/reset-password` });
       if (error) throw error;
       setResetMsg({ ok: true, text: lang === 'uz' ? 'Havola emailingizga yuborildi.' : 'Ссылка отправлена на ваш email.' });
     } catch (err) {
@@ -142,7 +137,9 @@ export default function ProfileView({ lang, user, isAdmin, onProfileUpdated }) {
         </div>
       </header>
 
-      {fetching ? <LoadingState label={ru ? 'Загрузка…' : 'Yuklanmoqda…'} /> : (
+      {fetching ? <LoadingState label={ru ? 'Загрузка…' : 'Yuklanmoqda…'} /> : loadFailed ? (
+        <ErrorState title={ru ? 'Не удалось загрузить профиль' : 'Profilni yuklab bo‘lmadi'} body={ru ? 'Проверьте интернет и попробуйте ещё раз.' : 'Internetni tekshirib, qayta urinib ko‘ring.'} onRetry={() => setAttempt((n) => n + 1)} retryLabel={ru ? 'Повторить' : 'Qayta urinish'} />
+      ) : (
         <div className="profile-layout">
           <form onSubmit={handleSave} className="panel stack stack-lg" aria-labelledby="profile-personal">
             <h2 id="profile-personal" className="t-title t-strong">{ru ? 'Личные данные' : 'Shaxsiy ma’lumotlar'}</h2>

@@ -1,14 +1,16 @@
 import React, { useState, useEffect } from 'react';
 import { ArrowRight, Bot, ListChecks } from 'lucide-react';
-import { LoadingState, EmptyState } from '../../../components/ui/States';
+import { LoadingState, EmptyState, ErrorState } from '../../../components/ui/States';
 import NotificationsDropdown from '../../../components/NotificationsDropdown';
 import { supabase } from '../../../lib/supabase';
 import { formatDay } from '../../../lib/format';
+import { examCountdown } from '../../../lib/examDate';
 
 export default function DashboardView({ lang, user, onNavigate, stats }) {
-  const [daysLeft, setDaysLeft] = useState(0);
-  const [countdownStr, setCountdownStr] = useState('');
-  const [examDate, setExamDate] = useState(null);
+  const [exam, setExam] = useState({ date: null, time: null });
+  const [now, setNow] = useState(() => new Date());
+  const [failed, setFailed] = useState(false);
+  const [attempt, setAttempt] = useState(0);
   const [recentActivity, setRecentActivity] = useState([]);
   const [loadingStats, setLoadingStats] = useState(true);
   const [liveStats, setLiveStats] = useState({ streak: 0, avgScore: 0, dtmCount: 0, total: 0 });
@@ -20,22 +22,26 @@ export default function DashboardView({ lang, user, onNavigate, stats }) {
     async function fetchData() {
       try {
         // Fetch profile to get custom exam date
-        const { data: profile } = await supabase
+        const { data: profile, error: profileError } = await supabase
           .from('profiles')
-          .select('exam_date')
+          .select('*')
           .eq('id', user.id)
           .single();
+        if (profileError) throw profileError;
 
         // No date set means no countdown: never invent one.
-        if (profile && profile.exam_date) setExamDate(new Date(profile.exam_date));
+        setExam({ date: profile.exam_date || null, time: profile.exam_time || null });
 
         // Fetch all test sessions for stats and activity feed
-        const { data: allSessions } = await supabase
+        const { data: allSessions, error: sessionsError } = await supabase
           .from('test_sessions')
           .select('score, completed_at, test_id, mock_tests(title, subject, exam_system)')
           .eq('user_id', user.id)
           .eq('status', 'completed')
           .order('completed_at', { ascending: false });
+
+        if (sessionsError) throw sessionsError;
+        setFailed(false);
 
         if (allSessions && allSessions.length > 0) {
           // Set recent activity (first 5)
@@ -94,41 +100,22 @@ export default function DashboardView({ lang, user, onNavigate, stats }) {
         }
       } catch (err) {
         console.error('Error fetching dashboard data:', err);
+        setFailed(true);
       } finally {
         setLoadingStats(false);
       }
     }
 
     fetchData();
-  }, [user, lang]);
+  }, [user, lang, attempt]);
 
   // Live countdown timer
   useEffect(() => {
-    if (!examDate) return;
-
-    const updateTimer = () => {
-      const now = new Date();
-      const diffTime = examDate - now;
-
-      if (diffTime <= 0) {
-        setCountdownStr(lang === 'uz' ? 'Imtihon boshlandi!' : 'Экзамен начался!');
-        setDaysLeft(0);
-        return;
-      }
-
-      const d = Math.floor(diffTime / (1000 * 60 * 60 * 24));
-      const h = Math.floor((diffTime / (1000 * 60 * 60)) % 24);
-      const m = Math.floor((diffTime / 1000 / 60) % 60);
-
-      setDaysLeft(d);
-      
-      setCountdownStr(`${h.toString().padStart(2, '0')}:${m.toString().padStart(2, '0')}`);
-    };
-
-    updateTimer(); // initial call
-    const interval = setInterval(updateTimer, 30000);
+    if (!exam.date) return undefined;
+    setNow(new Date());
+    const interval = setInterval(() => setNow(new Date()), 30000);
     return () => clearInterval(interval);
-  }, [examDate, lang]);
+  }, [exam]);
 
   const getGreeting = () => {
     const hour = new Date().getHours();
@@ -166,6 +153,8 @@ export default function DashboardView({ lang, user, onNavigate, stats }) {
   const ru = lang === 'ru';
   const unit = ru ? 'балл' : 'ball';
   const last = recentActivity[0];
+  const left = examCountdown(exam.date, exam.time, now);
+  const clock = `${String(left.hours).padStart(2, '0')}:${String(left.minutes).padStart(2, '0')}`;
   const fmtDate = (d) => formatDay(d, lang);
 
   return (
@@ -185,6 +174,8 @@ export default function DashboardView({ lang, user, onNavigate, stats }) {
 
       {loadingStats ? (
         <LoadingState label={ru ? 'Загрузка…' : 'Yuklanmoqda…'} />
+      ) : failed && liveStats.total === 0 ? (
+        <ErrorState title={ru ? 'Не удалось загрузить результаты' : 'Natijalarni yuklab bo‘lmadi'} body={ru ? 'Проверьте интернет и попробуйте ещё раз.' : 'Internetni tekshirib, qayta urinib ko‘ring.'} onRetry={() => setAttempt((n) => n + 1)} retryLabel={ru ? 'Повторить' : 'Qayta urinish'} />
       ) : (
         <>
           <section className="dash-next panel" aria-labelledby="next-title">
@@ -227,7 +218,10 @@ export default function DashboardView({ lang, user, onNavigate, stats }) {
               <div className="stat">
                 <dt className="stat__label">{ru ? 'До экзамена' : 'Imtihongacha'}</dt>
                 <dd className="stat__value">
-                  {examDate ? (examDate > new Date() ? <>{daysLeft}<span className="t-small t-muted"> {ru ? 'дн.' : 'kun'} {countdownStr}</span></> : <span className="t-small">{ru ? 'Дата прошла' : 'Sana o‘tgan'}</span>)
+                  {left.state === 'soon' ? <>{left.days}<span className="t-small t-muted"> {ru ? 'дн.' : 'kun'} {clock}</span></>
+                    : left.state === 'today' ? <>{ru ? 'Сегодня' : 'Bugun'}{left.hours !== undefined && <span className="t-small t-muted"> {clock}</span>}</>
+                    : left.state === 'started' ? <span className="t-small">{ru ? 'Экзамен начался' : 'Imtihon boshlandi'}</span>
+                    : left.state === 'past' ? <span className="t-small">{ru ? 'Дата прошла' : 'Sana o‘tgan'}</span>
                     : <button type="button" className="link t-small" onClick={() => onNavigate('profile')}>{ru ? 'Указать дату' : 'Sanani kiriting'}</button>}
                 </dd>
               </div>

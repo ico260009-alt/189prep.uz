@@ -190,6 +190,14 @@ export default function WorkspaceLayout({ user, lang, setLang, onLogout, isAdmin
 
       <main className="shell__main">
         <div className="shell__content">
+          {user?.is_suspended && (
+            <div className="notice notice--error" role="alert">
+              <p>
+                {ru ? 'Ваш аккаунт заблокирован: тесты и ИИ-разделы недоступны. Если это ошибка, напишите нам в Telegram: ' : 'Hisobingiz bloklangan: testlar va AI bo‘limlari ishlamaydi. Bu xato bo‘lsa, Telegram orqali yozing: '}
+                <a className="link" href="https://t.me/maxmuraliyev" target="_blank" rel="noopener noreferrer">@maxmuraliyev</a>
+              </p>
+            </div>
+          )}
           <Suspense fallback={<LoadingState label={ru ? "Загрузка…" : "Yuklanmoqda…"} />}>
             {renderActiveView()}
           </Suspense>

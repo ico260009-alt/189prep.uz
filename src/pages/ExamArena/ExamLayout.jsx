@@ -6,13 +6,16 @@ import {
 import { supabase } from '../../lib/supabase';
 import HighlightableText from '../../components/exam/HighlightableText';
 import MathText from '../../components/MathText';
+import { translator } from '../../lib/i18n';
+import { examErrorText } from '../../lib/examErrors';
+import { saveBookmark } from '../../lib/studentQuestions';
 import Modal from '../../components/ui/Modal';
 import { LoadingState } from '../../components/ui/States';
 import QuestionInput from '../../components/exam/questionTypes/QuestionInput';
 import { TYPE_LABELS } from '../../components/exam/questionTypes/labels';
-import { examApi, ExamApiError } from '../../lib/examApiClient';
+import { examApi, examPost, ExamApiError } from '../../lib/examApiClient';
 import {
-  answerForUi, buildResult, clockOffsetMs, formatClock, isAnswered, pauseSecondsLeft, remainingSeconds,
+  answerForUi, buildResult, clockOffsetMs, dtmBlock, essayGrade, examSecondsLeft, formatClock, isAnswered, pauseSecondsLeft,
 } from '../../lib/examLogic';
 import { useExamAutosave, clearPending } from './useExamAutosave';
 import ExamPdf from './ExamPdf';
@@ -67,16 +70,16 @@ function readPendingForUi(sessionId) {
 
 const NUMERIC_RE = /^[-+]?(\d+([.,]\d*)?|[.,]\d+)([eE][-+]?\d{1,3})?$/;
 
-const SAVE_LABELS = {
-  idle: null,
-  saving: 'Saqlanmoqda…',
-  saved: 'Saqlandi',
-  offline: 'Internet yo‘q: javoblar shu qurilmada saqlanmoqda',
-  error: 'Saqlashda xato, qayta urinilmoqda',
-  closed: 'Imtihon yakunlangan',
+const SAVE_LABELS = { // [uz, ru]
+  saving: ['Saqlanmoqda…', 'Сохраняем…'],
+  saved: ['Saqlandi', 'Сохранено'],
+  offline: ['Internet yo‘q: javoblar shu qurilmada saqlanmoqda', 'Нет интернета: ответы сохраняются на этом устройстве'],
+  error: ['Saqlashda xato, qayta urinilmoqda', 'Не удалось сохранить, пробуем ещё раз'],
+  closed: ['Imtihon yakunlangan', 'Экзамен завершён'],
 };
 
-export default function ExamLayout({ user, testId, customConfig, onExamComplete, onExit }) {
+export default function ExamLayout({ user, lang = 'uz', testId, customConfig, onExamComplete, onExit }) {
+  const tx = translator(lang);
   const examKey = getExamKey(testId, customConfig);
   const [questions, setQuestions] = useState([]);
   const [testInfo, setTestInfo] = useState(null);
@@ -115,7 +118,7 @@ export default function ExamLayout({ user, testId, customConfig, onExamComplete,
   // A-Level: each paper is submitted (and graded on the server) when it is finished.
   const [savedALevel] = useState(() => (customConfig?.isALevel ? readCached(progressKey(examKey)) : null));
   const [currentPaperIndex, setCurrentPaperIndex] = useState(() => savedALevel?.alevelPaperIndex || 0);
-  const [isALevelBreak, setIsALevelBreak] = useState(false);
+  const [isALevelBreak, setIsALevelBreak] = useState(() => !!savedALevel?.onBreak);
   const [allALevelResults, setAllALevelResults] = useState(() => savedALevel?.allALevelResults || []);
   const [isAiGrading, setIsAiGrading] = useState(false);
 
@@ -145,13 +148,13 @@ export default function ExamLayout({ user, testId, customConfig, onExamComplete,
       if (code === 'paused') { refreshState(); return; }
       if (code === 'expired') { handleSubmitRef.current({ auto: true }); return; }
       if (code === 'closed' && sessionId) {
-        finishFromServer(sessionId, resultMeta()).catch(() => setExamNotice({ tone: 'error', text: 'Imtihon yakunlangan. Natijani “Natijalarim” bo‘limida ko‘ring.' }));
+        finishFromServer(sessionId, resultMeta()).catch(() => setExamNotice({ tone: 'error', text: tx('Imtihon yakunlangan. Natijani “Natijalarim” bo‘limida ko‘ring.', 'Экзамен завершён. Результат смотрите в разделе «Мои результаты».') }));
       }
     },
   });
 
   const resultMeta = () => ({
-    subjectName: testInfo?.title || testInfo?.subject || customConfig?.subject || 'Test',
+    subjectName: testInfo?.title || testInfo?.subject || customConfig?.subject || tx('Test', 'Тест'),
     testId: testId || testInfo?.id || null,
     examSystem: testInfo?.exam_system || (customConfig?.isALevel ? 'alevel' : (customConfig ? 'custom' : 'dtm')),
   });
@@ -208,13 +211,14 @@ export default function ExamLayout({ user, testId, customConfig, onExamComplete,
       // Never a silent surprise: say so when the test holds fewer questions than announced.
       const served = qData.questions?.length || 0;
       if (qData.declaredCount > served) {
-        setExamNotice({ tone: 'warning', text: `Bu testda hozircha ${served} ta savol bor (e’lon qilingani: ${qData.declaredCount}). Natija shu savollar bo‘yicha hisoblanadi.` });
+        setExamNotice({ tone: 'warning', text: tx(`Bu testda hozircha ${served} ta savol bor (e’lon qilingani: ${qData.declaredCount}). Natija shu savollar bo‘yicha hisoblanadi.`, `В этом тесте пока вопросов: ${served} (заявлено: ${qData.declaredCount}). Результат считается по ним.`) });
       }
       restoreAnswers(qData.questions || [], qData.saved, start.sessionId);
       return start.sessionId;
     }
 
     async function loadData() {
+      if (isALevelBreak) { setLoading(false); return; } // the next paper starts after the break
       try {
         setLoading(true);
         const cachedResult = readCached(resultKey(examKey));
@@ -232,21 +236,30 @@ export default function ExamLayout({ user, testId, customConfig, onExamComplete,
           if (sid && cachedProgress?.sessionId === sid) setCurrentIndex(cachedProgress.currentIndex || 0);
         } else if (customConfig) {
           setTestInfo({ subject: customConfig.subject, duration_minutes: customConfig.duration_minutes });
-          const { data: auth } = await supabase.auth.getSession();
-          const startRes = await fetch('/api/start-practice', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${auth.session?.access_token || ''}` },
-            body: JSON.stringify({ questionIds: customConfig.questionIds }),
-          });
-          if (!startRes.ok) throw new Error('Failed to start custom session');
-          const { sessionId: sid } = await startRes.json();
+          // After a reload the test goes on in the session it was started in.
+          let sid = cachedProgress?.sessionId || null;
+          let saved = [];
+          if (sid) {
+            try {
+              const running = await examApi.state(sid);
+              if (running.state?.status === 'completed') { await finishFromServer(sid, resultMeta()); return; }
+              if (running.state?.status === 'in_progress') saved = running.saved || []; else sid = null;
+            } catch (err) {
+              if (err.status !== 403 && err.status !== 404) throw err; // do not start over: the answers are there
+              sid = null;
+            }
+          }
+          if (!sid) sid = (await examPost('/api/start-practice', { questionIds: customConfig.questionIds })).sessionId;
           if (ignore) return;
           setSessionId(sid);
-          const { data: qData } = await supabase.rpc('get_practice_questions', { p_session_id: sid });
+          const { data: qData, error: qError } = await supabase.rpc('get_practice_questions', { p_session_id: sid });
+          if (qError) throw qError;
           if (ignore) return;
           setQuestions(qData || []);
-          let saved = [];
-          try { saved = (await examApi.state(sid)).saved || []; } catch { /* autosave not available yet */ }
+          const served = qData?.length || 0;
+          if (served > 0 && customConfig.requestedCount > served) {
+            setExamNotice({ tone: 'warning', text: tx(`Tanlangan shartlarga mos ${served} ta savol topildi (siz so‘ragan: ${customConfig.requestedCount}). Test shu savollardan tuzildi.`, `Подходящих вопросов нашлось ${served} (вы просили: ${customConfig.requestedCount}). Тест составлен из них.`) });
+          }
           restoreAnswers(qData || [], saved, sid);
           // A custom test has no server deadline; its timer is kept on this device.
           const sameSession = cachedProgress?.sessionId === sid;
@@ -255,19 +268,15 @@ export default function ExamLayout({ user, testId, customConfig, onExamComplete,
             : Date.now() + (customConfig.duration_minutes || 60) * 60_000);
           if (sameSession) setCurrentIndex(cachedProgress.currentIndex || 0);
         } else if (testId) {
-          const [{ data: testData }, bookmarksResult] = await Promise.all([
-            supabase.from('mock_tests').select('*').eq('id', testId).single(),
-            user ? supabase.from('bookmarks').select('question_id').eq('user_id', user.id) : Promise.resolve({ data: null }),
-          ]);
+          const { data: testData } = await supabase.from('mock_tests').select('*').eq('id', testId).single();
           if (ignore) return;
           if (testData) setTestInfo(testData);
-          if (bookmarksResult?.data) setBookmarks(new Set(bookmarksResult.data.map((b) => b.question_id)));
           const sid = await startServerExam(testId);
           if (sid && cachedProgress?.sessionId === sid) setCurrentIndex(cachedProgress.currentIndex || 0);
         }
       } catch (error) {
         console.error('Error loading test', error);
-        if (!ignore) setTestInfo((prev) => ({ ...(prev || {}), error: error.message, errorCode: error.code }));
+        if (!ignore) setTestInfo((prev) => ({ ...(prev || {}), error }));
       } finally {
         if (!ignore) setLoading(false);
       }
@@ -275,12 +284,22 @@ export default function ExamLayout({ user, testId, customConfig, onExamComplete,
 
     if (testId || customConfig) loadData();
     return () => { ignore = true; };
+    // By examKey: customConfig is a new object on every render after a reload, and loading
+    // again would throw away the answers on screen.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [testId, customConfig, user?.id, currentPaperIndex, retryCount]);
+  }, [examKey, user?.id, currentPaperIndex, isALevelBreak, retryCount]);
+
+  useEffect(() => {
+    if (!user?.id) return undefined;
+    let ignore = false;
+    supabase.from('bookmarks').select('question_id').eq('user_id', user.id)
+      .then(({ data }) => { if (!ignore && data) setBookmarks(new Set(data.map((b) => b.question_id))); });
+    return () => { ignore = true; };
+  }, [user?.id]);
 
   // Screen position (and A-Level progress) survives a reload.
   useEffect(() => {
-    if (!sessionId || loading) return;
+    if (!sessionId || loading || isALevelBreak) return;
     writeCached(progressKey(examKey), {
       sessionId,
       currentIndex,
@@ -288,7 +307,7 @@ export default function ExamLayout({ user, testId, customConfig, onExamComplete,
       alevelPaperIndex: customConfig?.isALevel ? currentPaperIndex : undefined,
       allALevelResults: customConfig?.isALevel ? allALevelResults : undefined,
     });
-  }, [sessionId, currentIndex, loading, examKey, customConfig, currentPaperIndex, allALevelResults, clientDeadline]);
+  }, [sessionId, currentIndex, loading, examKey, customConfig, currentPaperIndex, allALevelResults, clientDeadline, isALevelBreak]);
 
   // One clock tick per second drives the timer display.
   useEffect(() => {
@@ -320,7 +339,7 @@ export default function ExamLayout({ user, testId, customConfig, onExamComplete,
   }, [refreshState]);
 
   const timeLeft = isTimedByServer
-    ? remainingSeconds(serverState.deadline, offsetRef.current, now)
+    ? examSecondsLeft(serverState, offsetRef.current, now)
     : clientDeadline ? Math.max(0, Math.ceil((clientDeadline - now) / 1000)) : null;
   const pauseLeft = paused ? pauseSecondsLeft(serverState, offsetRef.current, now) : 0;
   const totalSeconds = (testInfo?.duration_minutes || customConfig?.duration_minutes || 0) * 60;
@@ -408,8 +427,7 @@ export default function ExamLayout({ user, testId, customConfig, onExamComplete,
       return next;
     });
     try {
-      if (isBookmarked) await supabase.from('bookmarks').delete().match({ user_id: user.id, question_id: questionId });
-      else await supabase.from('bookmarks').insert([{ user_id: user.id, question_id: questionId }]);
+      await saveBookmark(supabase, user.id, questionId, !isBookmarked);
     } catch (err) {
       console.error('Failed to toggle bookmark', err);
       setBookmarks((prev) => {
@@ -417,6 +435,7 @@ export default function ExamLayout({ user, testId, customConfig, onExamComplete,
         if (isBookmarked) next.add(questionId); else next.delete(questionId);
         return next;
       });
+      setExamNotice({ tone: 'warning', text: tx('Savolni saqlab bo‘lmadi. Qayta urinib ko‘ring.', 'Не удалось изменить закладку. Попробуйте ещё раз.') });
     }
   };
 
@@ -429,7 +448,7 @@ export default function ExamLayout({ user, testId, customConfig, onExamComplete,
       const data = paused ? await examApi.resume(sessionId) : await examApi.pause(sessionId);
       applyState(data.state, sentAt, Date.now());
     } catch (err) {
-      setExamNotice({ tone: 'warning', text: err.code === 'pause_limit' ? 'Pauza limiti tugagan (2 marta, jami 5 daqiqa).' : `Pauzani o‘zgartirib bo‘lmadi: ${err.message}` });
+      setExamNotice({ tone: 'warning', text: err.code === 'pause_limit' ? tx('Pauza limiti tugagan (2 marta, jami 5 daqiqa).', 'Паузы закончились (2 раза, всего 5 минут).') : examErrorText(err, lang) });
     } finally {
       setPauseBusy(false);
     }
@@ -444,15 +463,12 @@ export default function ExamLayout({ user, testId, customConfig, onExamComplete,
         method: 'POST',
         headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${auth.session?.access_token || ''}` },
         body: JSON.stringify({
-          sessionId, topic: essayQuestion.text || 'Mavzu kiritilmagan', essay: essayText, lang: 'uz',
+          sessionId, topic: essayQuestion.text || 'Mavzu kiritilmagan', essay: essayText, lang,
           essayType: testInfo?.exam_system === 'ielts' ? 'ielts_task2' : 'onatili',
         }),
       });
-      const data = await response.json();
-      let score = null;
-      const match = data?.score ? String(data.score).match(/([0-9]+[.,]?[0-9]*)/) : null;
-      if (match) score = parseFloat(match[0].replace(',', '.'));
-      return { score, max: score === null ? null : (testInfo?.exam_system === 'ielts' ? 9 : 24), feedback: data };
+      if (!response.ok) throw new Error(`HTTP ${response.status}`);
+      return essayGrade(await response.json(), testInfo?.exam_system);
     } catch (err) {
       console.error('Essay grading error:', err);
       return null;
@@ -461,6 +477,11 @@ export default function ExamLayout({ user, testId, customConfig, onExamComplete,
 
   const submitToServer = async () => {
     stopClock();
+    // Changes the autosave has not sent yet: a mark or the time of the question on screen.
+    const q = questions[currentIndex];
+    if (q) sendItem(q, answers[q.id] ?? null, flags.has(q.id));
+    const unsent = Object.values(autosave.pendingItems()).slice(0, 200);
+    if (unsent.length) await examApi.save(sessionId, unsent).catch(() => {}); // the answers go with the submission too
     const data = await examApi.submit(sessionId, answers);
     if (data.alreadySubmitted) return { ...(await examApi.review(sessionId)), sessionId };
     return data;
@@ -470,7 +491,7 @@ export default function ExamLayout({ user, testId, customConfig, onExamComplete,
     if (submittingRef.current || isAiGrading || !sessionId) return;
     submittingRef.current = true;
     setSubmitting(true);
-    if (auto) setExamNotice({ tone: 'warning', text: 'Vaqt tugadi. Javoblaringiz topshirilmoqda…' });
+    if (auto) setExamNotice({ tone: 'warning', text: tx('Vaqt tugadi. Javoblaringiz topshirilmoqda…', 'Время вышло. Отправляем ваши ответы…') });
 
     try {
       if (customConfig?.isALevel) {
@@ -485,9 +506,18 @@ export default function ExamLayout({ user, testId, customConfig, onExamComplete,
         setAllALevelResults(newResults);
         clearPending(sessionId);
         if (currentPaperIndex < customConfig.papers.length - 1) {
-          writeCached(progressKey(examKey), { sessionId: null, currentIndex: 0, alevelPaperIndex: currentPaperIndex + 1, allALevelResults: newResults });
+          writeCached(progressKey(examKey), { sessionId: null, currentIndex: 0, alevelPaperIndex: currentPaperIndex + 1, allALevelResults: newResults, onBreak: true });
+          // The finished paper is put away: its clock must not submit the next one.
+          setSessionId(null);
+          setServerState(null);
+          setAnswers({});
+          setFlags(new Set());
+          timeSpent.current = {};
+          setCurrentIndex(0);
+          setCurrentPaperIndex((p) => p + 1);
           setIsAiGrading(false);
           setShowReviewModal(false);
+          setExamNotice(null);
           setIsALevelBreak(true);
           submittingRef.current = false;
           setSubmitting(false);
@@ -526,6 +556,8 @@ export default function ExamLayout({ user, testId, customConfig, onExamComplete,
       ]);
       setIsAiGrading(false);
       const resultObj = buildResult({ ...data, sessionId }, { ...resultMeta(), essay });
+      // The server records an automatic submission in time like any other; say why it ended.
+      if (auto) resultObj.submitReason = 'timeout';
       setShowReviewModal(false);
       clearPending(sessionId);
       writeCached(resultKey(examKey), { examResult: resultObj });
@@ -536,7 +568,7 @@ export default function ExamLayout({ user, testId, customConfig, onExamComplete,
       setIsAiGrading(false);
       submittingRef.current = false;
       setSubmitting(false);
-      setExamNotice({ tone: 'error', text: `Javoblarni yuborib bo‘lmadi: ${error.message}. Javoblaringiz saqlangan, qayta topshiring.` });
+      setExamNotice({ tone: 'error', text: `${examErrorText(error, lang)} ${tx('Javoblaringiz saqlangan, qayta topshiring.', 'Ваши ответы сохранены, отправьте ещё раз.')}` });
     }
   };
   const handleSubmitRef = useRef(handleSubmit);
@@ -551,11 +583,12 @@ export default function ExamLayout({ user, testId, customConfig, onExamComplete,
         test_id: testId || testInfo?.id || null, question_id: q ? q.id : null, user_id: user?.id, message: reportMessage.trim(),
       }]);
       if (error) throw error;
-      setExamNotice({ tone: 'success', text: 'Xabaringiz yuborildi. Rahmat!' });
+      setExamNotice({ tone: 'success', text: tx('Xabaringiz yuborildi. Rahmat!', 'Сообщение отправлено. Спасибо!') });
       setShowErrorReport(false);
       setReportMessage('');
     } catch (err) {
-      setExamNotice({ tone: 'error', text: `Xabarni yuborib bo‘lmadi: ${err.message}` });
+      console.error('Error report failed:', err);
+      setExamNotice({ tone: 'error', text: tx('Xabarni yuborib bo‘lmadi. Qayta urinib ko‘ring.', 'Не удалось отправить сообщение. Попробуйте ещё раз.') });
     } finally {
       setIsSubmittingReport(false);
     }
@@ -585,15 +618,15 @@ export default function ExamLayout({ user, testId, customConfig, onExamComplete,
 
   // ---------- render ----------
 
-  if (loading) return <div className="exam-state"><LoadingState label="Savollar yuklanmoqda…" /></div>;
+  if (loading) return <div className="exam-state"><LoadingState label={tx('Savollar yuklanmoqda…', 'Загружаем вопросы…')} /></div>;
 
   if (isAiGrading) {
     return (
       <div className="exam-state">
         <div className="state state--center" role="status" aria-live="polite">
           <span className="spinner spinner--lg" aria-hidden="true" />
-          <p className="state__title">Javoblar tekshirilmoqda</p>
-          <p className="state__body">Natija serverda hisoblanmoqda. Esse bo‘lsa, u sun’iy intellekt tomonidan baholanadi.</p>
+          <p className="state__title">{tx('Javoblar tekshirilmoqda', 'Проверяем ответы')}</p>
+          <p className="state__body">{tx('Natija serverda hisoblanmoqda. Esse bo‘lsa, u sun’iy intellekt tomonidan baholanadi.', 'Результат считается на сервере. Эссе, если оно есть, оценит ИИ.')}</p>
         </div>
       </div>
     );
@@ -603,23 +636,14 @@ export default function ExamLayout({ user, testId, customConfig, onExamComplete,
     return (
       <div className="exam-state">
         <div className="state state--center">
-          <h1 className="t-page">Tanaffus vaqti</h1>
-          <p className="state__body">{customConfig?.papers[currentPaperIndex]?.title} qismi yakunlandi. Tayyor bo‘lganingizda keyingi qismni boshlang.</p>
+          <h1 className="t-page">{tx('Tanaffus vaqti', 'Перерыв')}</h1>
+          <p className="state__body">{tx(`${customConfig?.papers[currentPaperIndex - 1]?.title} qismi yakunlandi. Tayyor bo‘lganingizda keyingi qismni boshlang.`, `Часть «${customConfig?.papers[currentPaperIndex - 1]?.title}» завершена. Начните следующую, когда будете готовы.`)}</p>
           <button
             type="button"
             className="btn btn--primary btn--lg"
-            onClick={() => {
-              setAnswers({});
-              setFlags(new Set());
-              timeSpent.current = {};
-              setServerState(null);
-              setSessionId(null);
-              setCurrentIndex(0);
-              setIsALevelBreak(false);
-              setCurrentPaperIndex((p) => p + 1);
-            }}
+            onClick={() => { setLoading(true); setIsALevelBreak(false); }}
           >
-            Keyingi qismga o‘tish
+            {tx('Keyingi qismga o‘tish', 'К следующей части')}
           </button>
         </div>
       </div>
@@ -627,32 +651,38 @@ export default function ExamLayout({ user, testId, customConfig, onExamComplete,
   }
 
   if (questions.length === 0) {
-    const notReady = testInfo?.errorCode === 'test_not_ready';
+    const failure = testInfo?.error;
+    const notReady = failure?.code === 'test_not_ready';
+    const refused = ['account_unavailable', 'subscription_required'].includes(failure?.code);
     // The server could not read this exam just now (503). Nothing is lost, so nothing is cleared.
-    const unavailable = testInfo?.errorCode === 'retry';
-    const isSessionError = testInfo?.error && /expired|invalid|over/i.test(testInfo.error);
+    const unavailable = failure?.code === 'retry';
+    const isSessionError = !!failure && /expired|invalid|over/i.test(failure.message);
     return (
       <div className="exam-state">
         <div className="state state--center">
-          <p className="state__title">{unavailable ? 'Test hozir ochilmadi' : notReady ? 'Test hali tayyor emas' : isSessionError ? 'Sessiya muddati tugagan' : 'Savollar topilmadi'}</p>
+          <p className="state__title">{unavailable ? tx('Test hozir ochilmadi', 'Тест сейчас не открылся')
+            : notReady ? tx('Test hali tayyor emas', 'Тест ещё не готов')
+            : isSessionError ? tx('Sessiya muddati tugagan', 'Время сессии вышло')
+            : failure ? tx('Testni ochib bo‘lmadi', 'Не удалось открыть тест')
+            : tx('Savollar topilmadi', 'Вопросов нет')}</p>
           <p className="state__body">
             {unavailable
-              ? 'Server vaqtincha javob bermadi. Test o‘zgarmadi, saqlangan javoblaringiz joyida. Birozdan keyin qayta urinib ko‘ring.'
+              ? tx('Server vaqtincha javob bermadi. Test o‘zgarmadi, saqlangan javoblaringiz joyida. Birozdan keyin qayta urinib ko‘ring.', 'Сервер временно не отвечает. Тест не изменился, сохранённые ответы на месте. Попробуйте ещё раз чуть позже.')
               : notReady
-              ? 'Bu testning savollari tekshirilmoqda. Birozdan keyin qayta urinib ko‘ring yoki boshqa testni tanlang.'
+              ? tx('Bu testning savollari tekshirilmoqda. Birozdan keyin qayta urinib ko‘ring yoki boshqa testni tanlang.', 'Вопросы этого теста ещё проверяются. Попробуйте позже или выберите другой тест.')
               : isSessionError
-              ? 'Imtihon sessiyasi muddati tugagan. Yangi sessiya boshlash uchun qayta urinib ko‘ring.'
-              : testInfo?.error ? `Xato: ${testInfo.error}` : 'Bu test uchun hali savollar kiritilmagan yoki yuklashda xatolik bo‘ldi.'}
+              ? tx('Imtihon sessiyasi muddati tugagan. Yangi sessiya boshlash uchun qayta urinib ko‘ring.', 'Время этой попытки вышло. Попробуйте ещё раз, чтобы начать новую.')
+              : failure ? examErrorText(failure, lang) : tx('Bu test uchun hali savollar kiritilmagan yoki yuklashda xatolik bo‘ldi.', 'Для этого теста пока нет вопросов, или они не загрузились.')}
           </p>
           <div className="cluster" style={{ justifyContent: 'center' }}>
-            <button
+            {!refused && <button
               type="button"
               className="btn btn--primary"
-              onClick={() => { if (!unavailable) clearExamCache(examKey); setTestInfo(null); setQuestions([]); setLoading(true); setRetryCount((c) => c + 1); }}
+              onClick={() => { if (!failure || isSessionError) clearExamCache(examKey); setTestInfo(null); setQuestions([]); setLoading(true); setRetryCount((c) => c + 1); }}
             >
-              Qayta urinish
-            </button>
-            <button type="button" onClick={onExit} className="btn">Orqaga qaytish</button>
+              {tx('Qayta urinish', 'Повторить')}
+            </button>}
+            <button type="button" onClick={onExit} className="btn">{tx('Orqaga qaytish', 'Назад')}</button>
           </div>
         </div>
       </div>
@@ -665,17 +695,18 @@ export default function ExamLayout({ user, testId, customConfig, onExamComplete,
   const lowTime = timeLeft !== null && timeLeft <= 5 * 60;
   const pausesLeft = serverState ? Math.max(0, (serverState.maxPauses || 0) - (serverState.pauseCount || 0)) : 0;
   const pauseBlocked = !paused && (!isTimedByServer || pausesLeft <= 0 || (serverState.pausedSeconds || 0) >= (serverState.pauseAllowanceSeconds || 0));
-  const saveLabel = SAVE_LABELS[autosave.status];
-  const typeLabel = currentQ ? TYPE_LABELS[currentQ.question_type || 'mcq'] : null;
+  const saveLabel = SAVE_LABELS[autosave.status] && tx(...SAVE_LABELS[autosave.status]);
+  const typeLabel = currentQ ? TYPE_LABELS[currentQ.question_type || 'mcq'] && tx(...TYPE_LABELS[currentQ.question_type || 'mcq']) : null;
 
   const dtmSection = () => {
     const mains = (testInfo.subject || '').split('|');
-    if (currentIndex < 10) return 'Majburiy: ona tili';
-    if (currentIndex < 20) return 'Majburiy: matematika';
-    if (currentIndex < 30) return 'Majburiy: O‘zbekiston tarixi';
-    if (currentIndex < 60) return `Asosiy fan: ${mains[0] || '1-asosiy fan'}`;
-    if (currentIndex < 90) return `Asosiy fan: ${mains[1] || '2-asosiy fan'}`;
-    return 'DTM testi';
+    return [
+      tx('Majburiy: ona tili', 'Обязательный: родной язык'),
+      tx('Majburiy: matematika', 'Обязательный: математика'),
+      tx('Majburiy: O‘zbekiston tarixi', 'Обязательный: история Узбекистана'),
+      tx(`Asosiy fan: ${mains[0] || '1-asosiy fan'}`, `Профильный: ${mains[0] || 'предмет 1'}`),
+      tx(`Asosiy fan: ${mains[1] || '2-asosiy fan'}`, `Профильный: ${mains[1] || 'предмет 2'}`),
+    ][dtmBlock(currentIndex)] || tx('DTM testi', 'Тест ДТМ');
   };
 
   const answerGrid = (onPick, showCurrent) => (
@@ -692,7 +723,7 @@ export default function ExamLayout({ user, testId, customConfig, onExamComplete,
             data-answered={answered || undefined}
             data-flag={flagged || undefined}
             aria-current={showCurrent && i === currentIndex ? 'step' : undefined}
-            aria-label={`${i + 1}-savol, ${answered ? 'javob berilgan' : 'javob berilmagan'}${flagged ? ', qayta ko‘rish uchun belgilangan' : ''}`}
+            aria-label={`${tx(`${i + 1}-savol`, `Вопрос ${i + 1}`)}, ${answered ? tx('javob berilgan', 'есть ответ') : tx('javob berilmagan', 'нет ответа')}${flagged ? tx(', qayta ko‘rish uchun belgilangan', ', отмечен для повтора') : ''}`}
             onClick={() => onPick(i)}
           >
             {i + 1}
@@ -704,9 +735,9 @@ export default function ExamLayout({ user, testId, customConfig, onExamComplete,
 
   const legend = (
     <ul className="qlegend list-plain t-xs t-muted">
-      <li><span className="qlegend__key" data-answered="true" aria-hidden="true" /> Javob berilgan</li>
-      <li><span className="qlegend__key" aria-hidden="true" /> Javob berilmagan</li>
-      <li><span className="qlegend__key" data-flag="true" aria-hidden="true" /> Qayta ko‘rish</li>
+      <li><span className="qlegend__key" data-answered="true" aria-hidden="true" /> {tx('Javob berilgan', 'Есть ответ')}</li>
+      <li><span className="qlegend__key" aria-hidden="true" /> {tx('Javob berilmagan', 'Нет ответа')}</li>
+      <li><span className="qlegend__key" data-flag="true" aria-hidden="true" /> {tx('Qayta ko‘rish', 'Повторить')}</li>
     </ul>
   );
 
@@ -714,7 +745,7 @@ export default function ExamLayout({ user, testId, customConfig, onExamComplete,
     const type = q.question_type || 'mcq';
     if (['mcq', 'matching', 'true_false'].includes(type) && Array.isArray(q.options)) {
       return (
-        <div className="groove" role="radiogroup" aria-label={`${idx + 1}-savol variantlari`}>
+        <div className="groove" role="radiogroup" aria-label={tx(`${idx + 1}-savol variantlari`, `Варианты вопроса ${idx + 1}`)}>
           {q.options.map((_, oIdx) => (
             <button key={oIdx} type="button" role="radio" aria-checked={answers[q.id] === oIdx} aria-pressed={answers[q.id] === oIdx} onClick={() => setAnswer(q, oIdx)} disabled={paused}>
               {String.fromCharCode(65 + oIdx)}
@@ -723,7 +754,7 @@ export default function ExamLayout({ user, testId, customConfig, onExamComplete,
         </div>
       );
     }
-    return <QuestionInput question={q} value={answers[q.id]} onChange={(v) => setAnswer(q, v)} number={idx + 1} />;
+    return <QuestionInput question={q} value={answers[q.id]} onChange={(v) => setAnswer(q, v)} number={idx + 1} lang={lang} />;
   };
 
   return (
@@ -732,14 +763,14 @@ export default function ExamLayout({ user, testId, customConfig, onExamComplete,
         <div className="exam__id">
           <img className="wordmark__mark" src="/logo-189-ink.png" alt="" width="213" height="120" />
           <div className="exam__title">
-            <span className="t-strong truncate">{testInfo?.title || testInfo?.subject || 'Imtihon'}</span>
+            <span className="t-strong truncate">{testInfo?.title || testInfo?.subject || tx('Imtihon', 'Экзамен')}</span>
             {testInfo?.exam_system === 'dtm' && !hasPdf && <span className="t-xs t-muted">{dtmSection()}</span>}
           </div>
         </div>
 
         <div className="exam__timer" data-low={lowTime || undefined}>
           <Clock size={16} aria-hidden="true" />
-          <span className="fig exam__time" role="timer" aria-live="off" aria-label={timeLeft === null ? 'Vaqt cheklanmagan' : `Qolgan vaqt ${formatClock(timeLeft)}`} data-testid="exam-timer">
+          <span className="fig exam__time" role="timer" aria-live="off" aria-label={timeLeft === null ? tx('Vaqt cheklanmagan', 'Без ограничения времени') : tx(`Qolgan vaqt ${formatClock(timeLeft)}`, `Осталось ${formatClock(timeLeft)}`)} data-testid="exam-timer">
             {timeLeft === null ? '—' : formatClock(timeLeft)}
           </span>
           {isTimedByServer && (
@@ -749,8 +780,8 @@ export default function ExamLayout({ user, testId, customConfig, onExamComplete,
               onClick={togglePause}
               disabled={pauseBusy || (pauseBlocked && !paused)}
               aria-pressed={paused}
-              aria-label={paused ? 'Davom ettirish' : `Pauza (yana ${pausesLeft} marta mumkin)`}
-              title={pauseBlocked && !paused ? 'Pauza limiti tugagan (2 marta, jami 5 daqiqa)' : undefined}
+              aria-label={paused ? tx('Davom ettirish', 'Продолжить') : tx(`Pauza (yana ${pausesLeft} marta mumkin)`, `Пауза (осталось: ${pausesLeft})`)}
+              title={pauseBlocked && !paused ? tx('Pauza limiti tugagan (2 marta, jami 5 daqiqa)', 'Паузы закончились (2 раза, всего 5 минут)') : undefined}
               data-testid="pause-button"
             >
               {paused ? <Play size={16} /> : <Pause size={16} />}
@@ -769,13 +800,13 @@ export default function ExamLayout({ user, testId, customConfig, onExamComplete,
             </span>
           )}
           <button type="button" className="btn btn--ghost btn--sm" onClick={() => setShowFlagged(true)}>
-            <Flag size={16} aria-hidden="true" /> <span className="exam__tool-label">Belgilanganlar</span>{counts.flagged > 0 && <span className="fig"> {counts.flagged}</span>}
+            <Flag size={16} aria-hidden="true" /> <span className="exam__tool-label">{tx('Belgilanganlar', 'Отмеченные')}</span>{counts.flagged > 0 && <span className="fig"> {counts.flagged}</span>}
           </button>
           <button type="button" className="btn btn--ghost btn--sm" onClick={() => setShowErrorReport(true)}>
-            <AlertCircle size={16} aria-hidden="true" /> <span className="exam__tool-label">Xato haqida</span>
+            <AlertCircle size={16} aria-hidden="true" /> <span className="exam__tool-label">{tx('Xato haqida', 'Об ошибке')}</span>
           </button>
           <button type="button" className="btn btn--ghost btn--sm" onClick={() => setShowExitConfirm(true)}>
-            <LogOut size={16} aria-hidden="true" /> <span className="exam__tool-label">Chiqish</span>
+            <LogOut size={16} aria-hidden="true" /> <span className="exam__tool-label">{tx('Chiqish', 'Выйти')}</span>
           </button>
         </div>
       </header>
@@ -783,7 +814,7 @@ export default function ExamLayout({ user, testId, customConfig, onExamComplete,
       {examNotice && (
         <div className={`notice notice--${examNotice.tone} exam__paused`} role={examNotice.tone === 'error' ? 'alert' : 'status'}>
           <p>{examNotice.text}</p>
-          <button type="button" className="btn btn--ghost btn--sm" style={{ marginLeft: 'auto' }} onClick={() => setExamNotice(null)}>Yopish</button>
+          <button type="button" className="btn btn--ghost btn--sm" style={{ marginLeft: 'auto' }} onClick={() => setExamNotice(null)}>{tx('Yopish', 'Закрыть')}</button>
         </div>
       )}
 
@@ -791,35 +822,35 @@ export default function ExamLayout({ user, testId, customConfig, onExamComplete,
         <div className="exam-state" data-testid="pause-screen">
           <div className="state state--center" role="status">
             <Pause size={28} aria-hidden="true" />
-            <p className="state__title">Pauza</p>
+            <p className="state__title">{tx('Pauza', 'Пауза')}</p>
             <p className="state__body">
-              Taymer to‘xtatilgan va savollar yashirilgan. Pauza vaqti qoldi: <span className="fig t-strong">{formatClock(pauseLeft)}</span>.
-              Vaqt tugasa, imtihon o‘zi davom etadi.
+              {tx('Taymer to‘xtatilgan va savollar yashirilgan. Pauza vaqti qoldi:', 'Таймер остановлен, вопросы скрыты. Осталось паузы:')} <span className="fig t-strong">{formatClock(pauseLeft)}</span>.{' '}
+              {tx('Vaqt tugasa, imtihon o‘zi davom etadi.', 'Когда она закончится, экзамен продолжится сам.')}
             </p>
             <button type="button" className="btn btn--primary btn--lg" onClick={togglePause} disabled={pauseBusy}>
-              <Play size={16} aria-hidden="true" /> Davom ettirish
+              <Play size={16} aria-hidden="true" /> {tx('Davom ettirish', 'Продолжить')}
             </button>
           </div>
         </div>
       ) : hasPdf ? (
         <div className="exam__pdf">
           <div className="exam__paper">
-            <ExamPdf sessionId={sessionId} />
+            <ExamPdf sessionId={sessionId} lang={lang} />
           </div>
-          <section className="exam__sheet" aria-label="Javoblar varaqasi">
-            <h2 className="t-title t-strong">Javoblar varaqasi</h2>
+          <section className="exam__sheet" aria-label={tx('Javoblar varaqasi', 'Бланк ответов')}>
+            <h2 className="t-title t-strong">{tx('Javoblar varaqasi', 'Бланк ответов')}</h2>
             <ol className="list-plain stack">
               {questions.map((q, idx) => (
                 <li key={q.id} className="exam__sheet-row">
                   <div className="t-strong">
-                    {q.text && q.text.replace(/<[^>]+>/g, '').trim() !== '' ? <MathText>{q.text}</MathText> : `Savol ${idx + 1}`}
+                    {q.text && q.text.replace(/<[^>]+>/g, '').trim() !== '' ? <MathText>{q.text}</MathText> : tx(`Savol ${idx + 1}`, `Вопрос ${idx + 1}`)}
                   </div>
                   {compactSheetInput(q, idx)}
                 </li>
               ))}
             </ol>
             <button type="button" className="btn btn--primary btn--lg btn--block btn-submit-exam" onClick={() => setShowReviewModal(true)} disabled={submitting}>
-              <Flag size={16} aria-hidden="true" /> Imtihonni yakunlash
+              <Flag size={16} aria-hidden="true" /> {tx('Imtihonni yakunlash', 'Завершить экзамен')}
             </button>
           </section>
         </div>
@@ -829,23 +860,23 @@ export default function ExamLayout({ user, testId, customConfig, onExamComplete,
             <div className="exam__progress">
               <span className="t-small"><span className="fig t-strong">{currentIndex + 1}</span> <span className="t-muted">/ {questions.length}</span></span>
               <span className="meter" aria-hidden="true"><span style={{ '--v': progressPercent / 100 }} /></span>
-              <span className="t-xs t-muted"><span className="fig">{counts.answered}</span> javob berilgan</span>
+              <span className="t-xs t-muted"><span className="fig">{counts.answered}</span> {tx('javob berilgan', 'с ответом')}</span>
             </div>
 
             {currentQ && (
               <article className="exam__q" aria-labelledby={`q-${currentQ.id}`}>
                 <div className="exam__q-head">
                   <h1 id={`q-${currentQ.id}`} className="t-small t-muted">
-                    {currentQ.question_type === 'essay' ? 'Esse' : `${currentIndex + 1}-savol`}
+                    {currentQ.question_type === 'essay' ? tx('Esse', 'Эссе') : tx(`${currentIndex + 1}-savol`, `Вопрос ${currentIndex + 1}`)}
                     {typeLabel && currentQ.question_type !== 'essay' && `, ${typeLabel}`}
                   </h1>
                   <div className="cluster" style={{ gap: 'var(--space-2xs)' }}>
                     <button type="button" className="btn btn--ghost btn--sm" aria-pressed={flags.has(currentQ.id)} onClick={() => toggleFlag(currentQ)} data-testid="flag-button">
                       <Flag size={16} fill={flags.has(currentQ.id) ? 'currentColor' : 'none'} aria-hidden="true" />
-                      {flags.has(currentQ.id) ? 'Belgilangan' : 'Qayta ko‘rish'}
+                      {flags.has(currentQ.id) ? tx('Belgilangan', 'Отмечен') : tx('Qayta ko‘rish', 'Повторить')}
                     </button>
                     {currentQ.question_type !== 'essay' && user && (
-                      <button type="button" className="btn btn--ghost btn--sm btn--icon" aria-pressed={bookmarks.has(currentQ.id)} aria-label={bookmarks.has(currentQ.id) ? 'Saqlanganlardan olib tashlash' : 'Saqlanganlarga qo‘shish'} title="Saqlanganlar" onClick={() => toggleBookmark(currentQ.id)}>
+                      <button type="button" className="btn btn--ghost btn--sm btn--icon" aria-pressed={bookmarks.has(currentQ.id)} aria-label={bookmarks.has(currentQ.id) ? tx('Saqlanganlardan olib tashlash', 'Убрать из закладок') : tx('Saqlanganlarga qo‘shish', 'Добавить в закладки')} title={tx('Saqlanganlar', 'Закладки')} onClick={() => toggleBookmark(currentQ.id)}>
                         <Bookmark size={16} fill={bookmarks.has(currentQ.id) ? 'currentColor' : 'none'} aria-hidden="true" />
                       </button>
                     )}
@@ -854,14 +885,14 @@ export default function ExamLayout({ user, testId, customConfig, onExamComplete,
 
                 {currentQ.question_type === 'essay' ? (
                   <div className="stack stack-sm">
-                    <p className="exam__q-text t-strong">Mavzu: {currentQ.text}</p>
-                    <p className="t-small t-muted">Fikringizni erkin bayon qiling. Topshirganingizdan keyin esse AI tomonidan taxminiy baholanadi. Bu baho test ballidan alohida ko‘rsatiladi.</p>
+                    <p className="exam__q-text t-strong">{tx('Mavzu:', 'Тема:')} {currentQ.text}</p>
+                    <p className="t-small t-muted">{tx('Fikringizni erkin bayon qiling. Topshirganingizdan keyin esse AI tomonidan taxminiy baholanadi. Bu baho test ballidan alohida ko‘rsatiladi.', 'Излагайте мысли свободно. После сдачи ИИ приблизительно оценит эссе. Эта оценка показывается отдельно от балла за тест.')}</p>
                   </div>
                 ) : (
-                  <HighlightableText text={currentQ.text} id={currentQ.id} className="exam__q-text exam-q-text" />
+                  <HighlightableText text={currentQ.text} id={currentQ.id} className="exam__q-text exam-q-text" lang={lang} />
                 )}
 
-                {currentQ.image_url && <img src={currentQ.image_url} alt={`${currentIndex + 1}-savol rasmi`} className="exam__q-img" />}
+                {currentQ.image_url && <img src={currentQ.image_url} alt={tx(`${currentIndex + 1}-savol rasmi`, `Рисунок к вопросу ${currentIndex + 1}`)} className="exam__q-img" />}
 
                 <QuestionInput
                   question={currentQ}
@@ -869,55 +900,56 @@ export default function ExamLayout({ user, testId, customConfig, onExamComplete,
                   onChange={(v) => setAnswer(currentQ, v)}
                   labelledBy={`q-${currentQ.id}`}
                   number={currentIndex + 1}
+                  lang={lang}
                 />
               </article>
             )}
 
             <div className="exam__controls">
               <button type="button" className="btn" disabled={currentIndex === 0} onClick={() => goTo(currentIndex - 1)}>
-                <ChevronLeft size={16} aria-hidden="true" /> Oldingi
+                <ChevronLeft size={16} aria-hidden="true" /> {tx('Oldingi', 'Назад')}
               </button>
               {currentIndex === questions.length - 1 ? (
                 <button type="button" className="btn btn--primary" onClick={() => setShowReviewModal(true)}>
-                  <Flag size={16} aria-hidden="true" /> Tekshirish va topshirish
+                  <Flag size={16} aria-hidden="true" /> {tx('Tekshirish va topshirish', 'Проверить и сдать')}
                 </button>
               ) : (
                 <button type="button" className="btn btn--primary" onClick={() => goTo(currentIndex + 1)}>
-                  Keyingi <ChevronRight size={16} aria-hidden="true" />
+                  {tx('Keyingi', 'Далее')} <ChevronRight size={16} aria-hidden="true" />
                 </button>
               )}
               <button type="button" className="btn exam__grid-toggle" aria-expanded={showGrid} onClick={() => setShowGrid((v) => !v)}>
-                <Grid3x3 size={16} aria-hidden="true" /> Savollar
+                <Grid3x3 size={16} aria-hidden="true" /> {tx('Savollar', 'Вопросы')}
               </button>
             </div>
           </main>
 
           {showGrid && <div className="exam__scrim" onClick={() => setShowGrid(false)} aria-hidden="true" />}
-          <aside className="exam__side" data-open={showGrid || undefined} aria-label="Savollar jadvali">
+          <aside className="exam__side" data-open={showGrid || undefined} aria-label={tx('Savollar jadvali', 'Список вопросов')}>
             <div className="exam__side-head">
-              <h2 className="t-small t-strong">Savollar</h2>
-              <span className="t-xs t-muted"><span className="fig">{progressPercent}%</span> bajarildi</span>
-              <button type="button" className="btn btn--ghost btn--sm exam__side-close" onClick={() => setShowGrid(false)}>Yopish</button>
+              <h2 className="t-small t-strong">{tx('Savollar', 'Вопросы')}</h2>
+              <span className="t-xs t-muted"><span className="fig">{progressPercent}%</span> {tx('bajarildi', 'готово')}</span>
+              <button type="button" className="btn btn--ghost btn--sm exam__side-close" onClick={() => setShowGrid(false)}>{tx('Yopish', 'Закрыть')}</button>
             </div>
             {answerGrid((i) => { goTo(i); setShowGrid(false); }, true)}
             {legend}
             <button type="button" className="btn btn--primary btn--block btn-submit-exam" onClick={() => setShowReviewModal(true)} disabled={submitting}>
-              <Flag size={16} aria-hidden="true" /> Imtihonni yakunlash
+              <Flag size={16} aria-hidden="true" /> {tx('Imtihonni yakunlash', 'Завершить экзамен')}
             </button>
-            <p className="help">Javoblar serverga avtomatik saqlanadi. Sahifa yangilansa yoki internet uzilsa ham yo‘qolmaydi.</p>
+            <p className="help">{tx('Javoblar serverga avtomatik saqlanadi. Sahifa yangilansa yoki internet uzilsa ham yo‘qolmaydi.', 'Ответы сохраняются на сервере автоматически и не пропадут при обновлении страницы или обрыве связи.')}</p>
           </aside>
         </div>
       )}
 
-      <Modal open={showFlagged} onClose={() => setShowFlagged(false)} title={`Qayta ko‘rish uchun belgilangan (${counts.flagged})`} width="420px">
+      <Modal open={showFlagged} onClose={() => setShowFlagged(false)} title={tx(`Qayta ko‘rish uchun belgilangan (${counts.flagged})`, `Отмечены для повтора (${counts.flagged})`)} labelClose={tx('Yopish', 'Закрыть')} width="420px">
         {counts.flagged === 0 ? (
-          <p className="t-muted">Belgilangan savol yo‘q. Savol yonidagi “Qayta ko‘rish”ni bosing.</p>
+          <p className="t-muted">{tx('Belgilangan savol yo‘q. Savol yonidagi “Qayta ko‘rish”ni bosing.', 'Отмеченных вопросов нет. Нажмите «Повторить» рядом с вопросом.')}</p>
         ) : (
           <ul className="list-plain stack stack-sm">
             {questions.map((q, i) => (flags.has(q.id) ? (
               <li key={q.id}>
                 <button type="button" className="menu__item" onClick={() => { goTo(i); setShowFlagged(false); }}>
-                  {i + 1}-savol{isAnswered(q, answers[q.id]) ? '' : ' (javobsiz)'} <ChevronRight size={16} aria-hidden="true" style={{ marginLeft: 'auto' }} />
+                  {tx(`${i + 1}-savol`, `Вопрос ${i + 1}`)}{isAnswered(q, answers[q.id]) ? '' : tx(' (javobsiz)', ' (без ответа)')} <ChevronRight size={16} aria-hidden="true" style={{ marginLeft: 'auto' }} />
                 </button>
               </li>
             ) : null))}
@@ -928,59 +960,62 @@ export default function ExamLayout({ user, testId, customConfig, onExamComplete,
       <Modal
         open={showErrorReport}
         onClose={() => setShowErrorReport(false)}
-        title="Xato haqida xabar berish"
+        title={tx('Xato haqida xabar berish', 'Сообщить об ошибке')}
+        labelClose={tx('Yopish', 'Закрыть')}
         width="460px"
         footer={(
           <>
-            <button type="button" className="btn btn--ghost" onClick={() => setShowErrorReport(false)}>Bekor qilish</button>
+            <button type="button" className="btn btn--ghost" onClick={() => setShowErrorReport(false)}>{tx('Bekor qilish', 'Отмена')}</button>
             <button type="button" className="btn btn--primary" onClick={submitErrorReport} disabled={isSubmittingReport || !reportMessage.trim()}>
-              {isSubmittingReport ? 'Yuborilmoqda…' : 'Yuborish'}
+              {isSubmittingReport ? tx('Yuborilmoqda…', 'Отправляем…') : tx('Yuborish', 'Отправить')}
             </button>
           </>
         )}
       >
         <div className="field">
-          <label className="label" htmlFor="err-report">{currentQ ? `${currentIndex + 1}-savol: nima noto‘g‘ri?` : 'Nima noto‘g‘ri?'}</label>
+          <label className="label" htmlFor="err-report">{currentQ ? tx(`${currentIndex + 1}-savol: nima noto‘g‘ri?`, `Вопрос ${currentIndex + 1}: что не так?`) : tx('Nima noto‘g‘ri?', 'Что не так?')}</label>
           <textarea id="err-report" className="textarea" value={reportMessage} onChange={(e) => setReportMessage(e.target.value)} />
-          <p className="help">Xabar administratorga savol raqami bilan boradi.</p>
+          <p className="help">{tx('Xabar administratorga savol raqami bilan boradi.', 'Сообщение уйдёт администратору с номером вопроса.')}</p>
         </div>
       </Modal>
 
       <Modal
         open={showExitConfirm}
         onClose={() => setShowExitConfirm(false)}
-        title="Imtihondan chiqasizmi?"
+        title={tx('Imtihondan chiqasizmi?', 'Выйти из экзамена?')}
+        labelClose={tx('Yopish', 'Закрыть')}
         width="480px"
         footer={(
           <>
-            <button type="button" className="btn btn--ghost" onClick={() => setShowExitConfirm(false)}>Imtihonga qaytish</button>
-            {isTimedByServer && <button type="button" className="btn" onClick={handleLeave} data-testid="leave-later">Keyinroq davom ettirish</button>}
-            <button type="button" className="btn btn--danger" onClick={handleAbandon} data-testid="abandon">Urinishni bekor qilish</button>
+            <button type="button" className="btn btn--ghost" onClick={() => setShowExitConfirm(false)}>{tx('Imtihonga qaytish', 'Вернуться к экзамену')}</button>
+            {isTimedByServer && <button type="button" className="btn" onClick={handleLeave} data-testid="leave-later">{tx('Keyinroq davom ettirish', 'Продолжить позже')}</button>}
+            <button type="button" className="btn btn--danger" onClick={handleAbandon} data-testid="abandon">{tx('Urinishni bekor qilish', 'Отменить попытку')}</button>
           </>
         )}
       >
         <div className="stack stack-sm">
           {isTimedByServer && (
             <p>
-              <strong>Keyinroq davom ettirish:</strong> javoblaringiz saqlangan. Shu testni qayta ochsangiz, qolgan joyingizdan davom etasiz.
-              Vaqt to‘xtamaydi; muddat tugasa, saqlangan javoblar avtomatik baholanadi.
+              <strong>{tx('Keyinroq davom ettirish:', 'Продолжить позже:')}</strong>{' '}
+              {tx('javoblaringiz saqlangan. Shu testni qayta ochsangiz, qolgan joyingizdan davom etasiz. Vaqt to‘xtamaydi; muddat tugasa, saqlangan javoblar avtomatik baholanadi.', 'ответы сохранены. Откройте этот тест снова и продолжите с того же места. Время не останавливается; когда оно выйдет, сохранённые ответы будут оценены автоматически.')}
             </p>
           )}
-          <p className="t-muted"><strong>Urinishni bekor qilish:</strong> bu urinish natijasiz yakunlanadi.</p>
+          <p className="t-muted"><strong>{tx('Urinishni bekor qilish:', 'Отменить попытку:')}</strong> {tx('bu urinish natijasiz yakunlanadi.', 'попытка завершится без результата.')}</p>
         </div>
       </Modal>
 
       <Modal
         open={showReviewModal}
         onClose={() => setShowReviewModal(false)}
-        title="Topshirishdan oldin tekshiring"
+        title={tx('Topshirishdan oldin tekshiring', 'Проверьте перед сдачей')}
+        labelClose={tx('Yopish', 'Закрыть')}
         width="640px"
         dismissible={!submitting}
         footer={(
           <>
-            <button type="button" className="btn btn--ghost" onClick={() => setShowReviewModal(false)} disabled={submitting}>Davom etish</button>
+            <button type="button" className="btn btn--ghost" onClick={() => setShowReviewModal(false)} disabled={submitting}>{tx('Davom etish', 'Продолжить')}</button>
             <button type="button" onClick={() => handleSubmit()} disabled={submitting} className="btn btn--primary btn-submit-exam" data-testid="confirm-submit">
-              {submitting ? 'Yuborilmoqda…' : 'Topshirish'}
+              {submitting ? tx('Yuborilmoqda…', 'Отправляем…') : tx('Topshirish', 'Сдать')}
             </button>
           </>
         )}
@@ -988,15 +1023,15 @@ export default function ExamLayout({ user, testId, customConfig, onExamComplete,
         <div className="stack">
           {examNotice?.tone === 'error' && <div className="notice notice--error" role="alert"><p>{examNotice.text}</p></div>}
           <dl className="stats">
-            <div className="stat"><dt className="stat__label">Javob berilgan</dt><dd className="stat__value fig">{counts.answered}</dd></div>
-            <div className="stat"><dt className="stat__label">Bo‘sh</dt><dd className="stat__value fig" data-testid="unanswered-count">{counts.unanswered}</dd></div>
-            <div className="stat"><dt className="stat__label">Belgilangan</dt><dd className="stat__value fig">{counts.flagged}</dd></div>
-            {timeLeft !== null && <div className="stat"><dt className="stat__label">Qolgan vaqt</dt><dd className="stat__value fig">{formatClock(timeLeft)}</dd></div>}
+            <div className="stat"><dt className="stat__label">{tx('Javob berilgan', 'С ответом')}</dt><dd className="stat__value fig">{counts.answered}</dd></div>
+            <div className="stat"><dt className="stat__label">{tx('Bo‘sh', 'Без ответа')}</dt><dd className="stat__value fig" data-testid="unanswered-count">{counts.unanswered}</dd></div>
+            <div className="stat"><dt className="stat__label">{tx('Belgilangan', 'Отмечено')}</dt><dd className="stat__value fig">{counts.flagged}</dd></div>
+            {timeLeft !== null && <div className="stat"><dt className="stat__label">{tx('Qolgan vaqt', 'Осталось')}</dt><dd className="stat__value fig">{formatClock(timeLeft)}</dd></div>}
           </dl>
-          {counts.unanswered > 0 && <p>Bo‘sh yoki belgilangan savolni ochish uchun raqamini bosing.</p>}
+          {counts.unanswered > 0 && <p>{tx('Bo‘sh yoki belgilangan savolni ochish uchun raqamini bosing.', 'Нажмите номер, чтобы открыть пропущенный или отмеченный вопрос.')}</p>}
           {legend}
           {answerGrid((i) => { goTo(i); setShowReviewModal(false); }, false)}
-          <p className="help">Topshirgandan keyin javoblarni o‘zgartirib bo‘lmaydi. Natija serverda hisoblanadi.</p>
+          <p className="help">{tx('Topshirgandan keyin javoblarni o‘zgartirib bo‘lmaydi. Natija serverda hisoblanadi.', 'После сдачи ответы изменить нельзя. Результат считается на сервере.')}</p>
         </div>
       </Modal>
     </div>

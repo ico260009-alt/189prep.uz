@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { PlayCircle, Clock, BookOpen, Lock, Star, FileCheck, Users } from 'lucide-react';
-import { LoadingState, EmptyState } from '../../../components/ui/States';
+import { LoadingState, EmptyState, ErrorState } from '../../../components/ui/States';
 import { supabase } from '../../../lib/supabase';
 import { isSubscriptionActive } from '../../../lib/entitlements';
 import { formatDayTime } from '../../../lib/format';
@@ -13,7 +13,10 @@ export default function MocksView({ lang, user, onStartExam, onNavigate }) {
   const [loading, setLoading] = useState(true);
   const [isALevelModalOpen, setIsALevelModalOpen] = useState(false);
   const [filter, setFilter] = useState('all'); // all, pro, free, solved
-  const [solvedTests, setSolvedTests] = useState(new Set());
+  const [solvedTests, setSolvedTests] = useState(() => new Map());
+  const [failed, setFailed] = useState(false);
+  const [historyFailed, setHistoryFailed] = useState(false);
+  const [attempt, setAttempt] = useState(0);
   
   const [certModalOpen, setCertModalOpen] = useState(false);
   const [certData, setCertData] = useState(null);
@@ -66,21 +69,20 @@ export default function MocksView({ lang, user, onStartExam, onNavigate }) {
     async function fetchTests() {
       try {
         const { data, error } = await supabase.from('mock_tests').select('*').neq('is_hidden', true).order('created_at', { ascending: false });
-        if (!error && data) {
-          try {
-            const { data: counts } = await supabase.from('mock_tests_with_unique_users').select('*');
-            if (counts) {
-              const countsMap = new Map(counts.map(c => [c.test_id, c.unique_users_count]));
-              data.forEach(d => {
-                d.unique_users_count = countsMap.get(d.id) || 0;
-              });
-            }
-          } catch (e) { console.warn('View not created yet', e); }
-          setMockExams(data);
+        if (error) throw error;
+        // How many people took each test (migration 014). Not shown when it is not known.
+        const { data: counts, error: countsError } = await supabase.rpc('get_test_participant_counts');
+        if (countsError) console.warn('Participant counts are not available:', countsError.message);
+        else {
+          const countsMap = new Map((counts || []).map(c => [c.test_id, c.unique_users_count]));
+          data.forEach(d => { d.unique_users_count = countsMap.get(d.id) || 0; });
         }
+        setMockExams(data);
+        setFailed(false);
 
         if (user) {
-          const { data: sessions } = await supabase.from('test_sessions').select('test_id, score, completed_at').eq('user_id', user.id).eq('status', 'completed').order('score', { ascending: false });
+          const { data: sessions, error: sessionsError } = await supabase.from('test_sessions').select('test_id, score, completed_at').eq('user_id', user.id).eq('status', 'completed').order('score', { ascending: false });
+          setHistoryFailed(!!sessionsError);
           if (sessions) {
             const solvedMap = new Map();
             sessions.forEach(s => {
@@ -93,12 +95,13 @@ export default function MocksView({ lang, user, onStartExam, onNavigate }) {
         }
       } catch (err) {
         console.error(err);
+        setFailed(true);
       } finally {
         setLoading(false);
       }
     }
     fetchTests();
-  }, [user]);
+  }, [user, attempt]);
 
   const displayExams = React.useMemo(() => {
     let list = mockExams.filter(e => e.exam_system !== 'alevel');
@@ -112,7 +115,6 @@ export default function MocksView({ lang, user, onStartExam, onNavigate }) {
         subject: 'CAMBRIDGE',
         is_premium: false,
         duration_minutes: 195,
-        question_count: 'Multi',
       });
     }
 
@@ -157,6 +159,13 @@ export default function MocksView({ lang, user, onStartExam, onNavigate }) {
 
       {loading ? (
         <LoadingState label={isUz ? 'Testlar yuklanmoqda…' : 'Загрузка тестов…'} />
+      ) : (failed && mockExams.length === 0) || (filter === 'solved' && historyFailed) ? (
+        <ErrorState
+          title={isUz ? 'Testlarni yuklab bo‘lmadi' : 'Не удалось загрузить тесты'}
+          body={isUz ? 'Internetni tekshirib, qayta urinib ko‘ring.' : 'Проверьте интернет и попробуйте ещё раз.'}
+          onRetry={() => { setLoading(true); setAttempt((n) => n + 1); }}
+          retryLabel={isUz ? 'Qayta urinish' : 'Повторить'}
+        />
       ) : displayExams.length === 0 ? (
         <EmptyState
           title={filter === 'solved' ? (isUz ? 'Hali ishlangan test yo‘q' : 'Пройденных тестов пока нет') : (isUz ? 'Bu bo‘limda test yo‘q' : 'В этом разделе тестов нет')}
@@ -188,8 +197,8 @@ export default function MocksView({ lang, user, onStartExam, onNavigate }) {
                 <h2 className="t-title t-strong">{exam.title}</h2>
                 <dl className="mock-card__meta t-small">
                   <div><dt className="visually-hidden">{isUz ? 'Vaqt' : 'Время'}</dt><dd><Clock size={14} aria-hidden="true" /> {exam.duration_minutes} {isUz ? 'daqiqa' : 'мин'}</dd></div>
-                  <div><dt className="visually-hidden">{isUz ? 'Savollar' : 'Вопросы'}</dt><dd><BookOpen size={14} aria-hidden="true" /> {exam.question_count} {isUz ? 'savol' : 'вопр.'}</dd></div>
-                  {exam.id !== 'alevel-virtual' && <div><dt className="visually-hidden">{isUz ? 'Ishlaganlar' : 'Прошли'}</dt><dd><Users size={14} aria-hidden="true" /> {exam.unique_users_count || 0} {isUz ? 'kishi ishlagan' : 'прошли'}</dd></div>}
+                  {exam.question_count > 0 && <div><dt className="visually-hidden">{isUz ? 'Savollar' : 'Вопросы'}</dt><dd><BookOpen size={14} aria-hidden="true" /> {exam.question_count} {isUz ? 'savol' : 'вопр.'}</dd></div>}
+                  {exam.unique_users_count !== undefined && <div><dt className="visually-hidden">{isUz ? 'Ishlaganlar' : 'Прошли'}</dt><dd><Users size={14} aria-hidden="true" /> {exam.unique_users_count} {isUz ? 'kishi ishlagan' : 'прошли'}</dd></div>}
                 </dl>
 
                 {solved && (
@@ -239,6 +248,7 @@ export default function MocksView({ lang, user, onStartExam, onNavigate }) {
           result={certData.result}
           user={certData.user}
           grade={certData.grade}
+          lang={lang}
         />
       )}
     </div>

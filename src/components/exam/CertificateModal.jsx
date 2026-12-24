@@ -1,12 +1,14 @@
 import React, { useRef, useState, useEffect } from 'react';
 import { Download } from 'lucide-react';
 import Modal from '../ui/Modal';
+import { translator } from '../../lib/i18n';
 import './Certificate.css';
 
 // A printable result sheet for a mock exam. It is not an official document: the
 // score is labelled as an estimate (or raw points) and no identifier or percentile
 // is invented for it.
-export default function CertificateModal({ isOpen, onClose, result, user, grade }) {
+export default function CertificateModal({ isOpen, onClose, result, user, grade, lang = 'uz' }) {
+  const tx = translator(lang);
   const sheetRef = useRef(null);
   const frameRef = useRef(null);
   const [scale, setScale] = useState(1);
@@ -48,7 +50,7 @@ export default function CertificateModal({ isOpen, onClose, result, user, grade 
       link.click();
     } catch (err) {
       console.error('Certificate download failed:', err);
-      setError("Rasmni yuklab bo'lmadi. Qayta urinib ko'ring.");
+      setError(tx('Rasmni yuklab bo\'lmadi. Qayta urinib ko\'ring.', 'Не удалось скачать картинку. Попробуйте ещё раз.'));
     } finally {
       node.style.transform = original;
       roots.forEach((el, i) => { el.style.backgroundColor = saved[i]; });
@@ -77,19 +79,20 @@ export default function CertificateModal({ isOpen, onClose, result, user, grade 
     <Modal
       open={isOpen}
       onClose={onClose}
-      title="Natija varag'i"
+      title={tx('Natija varag\'i', 'Лист результата')}
+      labelClose={tx('Yopish', 'Закрыть')}
       width="1080px"
       footer={
         <>
           {error && <p className="help help--error" role="alert">{error}</p>}
-          <button type="button" className="btn" onClick={onClose}>Yopish</button>
+          <button type="button" className="btn" onClick={onClose}>{tx('Yopish', 'Закрыть')}</button>
           <button type="button" className="btn btn--primary" onClick={handleDownload} disabled={isDownloading}>
-            <Download size={16} aria-hidden="true" /> {isDownloading ? 'Tayyorlanmoqda…' : 'PNG yuklab olish'}
+            <Download size={16} aria-hidden="true" /> {isDownloading ? tx('Tayyorlanmoqda…', 'Готовим…') : tx('PNG yuklab olish', 'Скачать PNG')}
           </button>
         </>
       }
     >
-      <p className="t-small t-muted">Mashq uchun natija varag'i. Rasmiy sertifikat emas.</p>
+      <p className="t-small t-muted">{tx('Mashq uchun natija varag\'i. Rasmiy sertifikat emas.', 'Лист результата тренировочного теста. Это не официальный сертификат.')}</p>
       <div ref={frameRef} className="cert-frame">
         <div style={{ width: `${1000 * scale}px`, height: `${707 * scale}px` }}>
           <div ref={sheetRef} className="cert" style={{ transform: `scale(${scale})` }}>

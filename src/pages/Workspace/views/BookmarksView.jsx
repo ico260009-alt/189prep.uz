@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { Play, Edit3, Save, Trash2 } from 'lucide-react';
 import { LoadingState, EmptyState, ErrorState } from '../../../components/ui/States';
 import { supabase } from '../../../lib/supabase';
+import { questionTexts, MAX_PRACTICE } from '../../../lib/studentQuestions';
 import MathText from '../../../components/MathText';
 
 export default function BookmarksView({ lang, onStartMistakeRetry }) {
@@ -15,6 +16,7 @@ export default function BookmarksView({ lang, onStartMistakeRetry }) {
   }, []);
 
   const ru = lang === 'ru';
+  const all = bookmarks.slice(0, MAX_PRACTICE).map((b) => b.question_id);
   const [failed, setFailed] = useState(false);
   const [rowError, setRowError] = useState(null);
 
@@ -24,11 +26,13 @@ export default function BookmarksView({ lang, onStartMistakeRetry }) {
       if (!user) return;
       const { data, error } = await supabase
         .from('bookmarks')
-        .select('question_id, created_at, note_text, questions(text, topic, mock_tests(title))')
+        .select('*')
         .eq('user_id', user.id)
         .order('created_at', { ascending: false });
       if (error) throw error;
-      setBookmarks(data || []);
+      const texts = await questionTexts(supabase, (data || []).map((b) => b.question_id));
+      setBookmarks((data || []).map((b) => ({ ...b, question: texts.get(b.question_id) })));
+      setFailed(false);
     } catch (err) {
       console.error('Error loading bookmarks:', err);
       setFailed(true);
@@ -73,14 +77,14 @@ export default function BookmarksView({ lang, onStartMistakeRetry }) {
           <p>{ru ? 'Вопросы, отмеченные в тесте или практике, с вашими заметками.' : 'Test yoki mashqda belgilagan savollaringiz va eslatmalaringiz.'}</p>
         </div>
         {bookmarks.length > 0 && (
-          <button type="button" className="btn btn--primary" onClick={() => onStartMistakeRetry(bookmarks.map(b => b.question_id))}>
-            <Play size={16} aria-hidden="true" /> {ru ? `Решить все (${bookmarks.length})` : `Hammasini ishlash (${bookmarks.length})`}
+          <button type="button" className="btn btn--primary" onClick={() => onStartMistakeRetry(all)}>
+            <Play size={16} aria-hidden="true" /> {ru ? `Решить все (${all.length})` : `Hammasini ishlash (${all.length})`}
           </button>
         )}
       </header>
 
       {loading ? <LoadingState label={ru ? 'Загрузка…' : 'Yuklanmoqda…'} />
-        : failed ? <ErrorState title={ru ? 'Не удалось загрузить закладки' : 'Saqlanganlarni yuklab bo‘lmadi'} body={ru ? 'Обновите страницу.' : 'Sahifani yangilang.'} />
+        : failed ? <ErrorState title={ru ? 'Не удалось загрузить закладки' : 'Saqlanganlarni yuklab bo‘lmadi'} body={ru ? 'Проверьте интернет и попробуйте ещё раз.' : 'Internetni tekshirib, qayta urinib ko‘ring.'} onRetry={() => { setLoading(true); loadBookmarks(); }} retryLabel={ru ? 'Повторить' : 'Qayta urinish'} />
         : bookmarks.length === 0 ? (
           <EmptyState
             title={ru ? 'Закладок пока нет' : 'Hali saqlangan savol yo‘q'}
@@ -91,7 +95,7 @@ export default function BookmarksView({ lang, onStartMistakeRetry }) {
             {bookmarks.map(b => (
               <li key={b.question_id} className="panel stack bookmark">
                 <div className="cluster cluster-between">
-                  <span className="tag">{b.questions?.mock_tests?.title || b.questions?.topic || (ru ? 'Общее' : 'Umumiy')}</span>
+                  <span className="tag">{b.question?.test_title || b.question?.topic || (ru ? 'Общее' : 'Umumiy')}</span>
                   <div className="cluster">
                     <button type="button" className="btn btn--ghost btn--sm btn--danger" onClick={() => removeBookmark(b.question_id)}>
                       <Trash2 size={14} aria-hidden="true" /> {ru ? 'Удалить' : 'O‘chirish'}
@@ -101,7 +105,7 @@ export default function BookmarksView({ lang, onStartMistakeRetry }) {
                     </button>
                   </div>
                 </div>
-                <div className="bookmark__q"><MathText>{b.questions?.text}</MathText></div>
+                <div className="bookmark__q">{b.question?.text ? <MathText>{b.question.text}</MathText> : (ru ? 'Текст вопроса недоступен' : 'Savol matni mavjud emas')}</div>
 
                 {editingNote === b.question_id ? (
                   <div className="stack stack-sm">

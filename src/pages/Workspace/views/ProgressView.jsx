@@ -5,7 +5,7 @@ import { LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContai
 import ReactMarkdown from 'react-markdown';
 import { supabase } from '../../../lib/supabase';
 import { isSubscriptionActive } from '../../../lib/entitlements';
-import { LoadingState, EmptyState } from '../../../components/ui/States';
+import { LoadingState, EmptyState, ErrorState } from '../../../components/ui/States';
 import Modal from '../../../components/ui/Modal';
 
 // ── helpers ──────────────────────────────────────────────────────────────────
@@ -81,6 +81,8 @@ export default function ProgressView({ lang, user, onNavigate }) {
 
   const [testHistory, setTestHistory] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [failed, setFailed] = useState(false);
+  const [attempt, setAttempt] = useState(0);
   const [aiAnalysis, setAiAnalysis] = useState(null);
   const [isAnalyzing, setIsAnalyzing] = useState(false);
   const [system, setSystem] = useState(null);
@@ -101,7 +103,9 @@ export default function ProgressView({ lang, user, onNavigate }) {
         .eq('user_id', user.id)
         .eq('status', 'completed')
         .order('completed_at', { ascending: true });
-      if (!error && data) {
+      setFailed(!!error);
+      if (error) console.error('Error loading progress:', error);
+      else {
         setTestHistory(data);
         if (data.length > 0) fetchAiAnalysis(data.slice(-10));
       }
@@ -109,11 +113,11 @@ export default function ProgressView({ lang, user, onNavigate }) {
     }
     fetchData();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [hasPremium, user.id]);
+  }, [hasPremium, user.id, attempt]);
 
   const fetchAiAnalysis = async (history) => {
     if (!history || history.length === 0) return;
-    const cacheKey = `189prep_progress_analysis_${user.id}_len_${history.length}`;
+    const cacheKey = `189prep_progress_analysis_${user.id}_${lang}_${history.at(-1).id}`;
     const cached = localStorage.getItem(cacheKey);
     if (cached) { setAiAnalysis(cached); return; }
     setIsAnalyzing(true);
@@ -179,6 +183,15 @@ export default function ProgressView({ lang, user, onNavigate }) {
   }
 
   if (loading) return <div className="page"><LoadingState label={ru ? 'Загрузка…' : 'Yuklanmoqda…'} /></div>;
+
+  if (failed) {
+    return (
+      <div className="page fade-in">
+        <header className="page-head"><div><h1 className="t-page">{ru ? 'Результаты' : 'Natijalar'}</h1></div></header>
+        <ErrorState title={ru ? 'Не удалось загрузить результаты' : 'Natijalarni yuklab bo‘lmadi'} body={ru ? 'Проверьте интернет и попробуйте ещё раз.' : 'Internetni tekshirib, qayta urinib ko‘ring.'} onRetry={() => { setLoading(true); setAttempt((n) => n + 1); }} retryLabel={ru ? 'Повторить' : 'Qayta urinish'} />
+      </div>
+    );
+  }
 
   if (testHistory.length === 0) {
     return (

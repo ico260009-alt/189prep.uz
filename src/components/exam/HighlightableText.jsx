@@ -2,7 +2,7 @@ import React, { useRef, useState, useEffect } from 'react';
 import { Highlighter } from 'lucide-react';
 import MathText from '../MathText';
 
-export default function HighlightableText({ text, id, className }) {
+export default function HighlightableText({ text, id, className, lang }) {
   const containerRef = useRef(null);
   const [popoverStyle, setPopoverStyle] = useState(null);
   const [selectionRange, setSelectionRange] = useState(null);
@@ -87,7 +87,7 @@ export default function HighlightableText({ text, id, className }) {
           onClick={applyHighlight}
         >
           <Highlighter size={14} color="#FBBF24" />
-          Ajratish
+          {lang === 'ru' ? 'Выделить' : 'Ajratish'}
         </div>
       )}
     </>

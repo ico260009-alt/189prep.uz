@@ -59,7 +59,7 @@ export default function PricingView({ lang, user }) {
               ))}
             </div>
           </div>
-          <p className="sub-price"><span className="fig">{formatPrice(pro.price, code)}</span> <span className="t-small t-muted">UZS / {pro.period}</span></p>
+          <p className="sub-price"><span className="fig">{formatPrice(pro.price)}</span> <span className="t-small t-muted">UZS / {pro.period}</span></p>
           <p className="t-small t-muted">{pro.desc}</p>
           <ul className="sub-list">{pro.features.map((f) => <li key={f}>{f}</li>)}</ul>
           <a className="btn btn--lg btn--block sub-buy" href="https://t.me/maxmuraliyev" target="_blank" rel="noopener noreferrer">
