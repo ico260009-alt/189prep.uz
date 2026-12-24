@@ -1353,6 +1353,13 @@ ${essay}
        }
     }
 
+    // Kept with the exam, so the result page can show it again later.
+    if (auth.examContext) {
+      const { error: storeError } = await supabaseAdmin.from('essay_results')
+        .upsert({ session_id: auth.examContext.session.id, result: jsonResponse });
+      if (storeError) console.error('Essay grade was not stored:', storeError.code || 'unknown');
+    }
+
     await settleEssayClaim(claim, true);
     claim = null;
     res.json(jsonResponse);

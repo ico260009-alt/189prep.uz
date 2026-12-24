@@ -303,7 +303,8 @@ describe('review after the exam', () => {
     const sid = addSession(USERS.amina.id, T);
     await save('amina', sid, [{ questionId: 'q1', answer: 0, seq: 1, timeSpentMs: 7000, flagged: true }]);
     assert.equal((await call('/api/exam/review', { user: 'amina', body: { sessionId: sid } })).status, 409);
-    await call('/api/submit-exam', { user: 'amina', body: { sessionId: sid, answers: { q2: '1.5' } } });
+    const submitted = await call('/api/submit-exam', { user: 'amina', body: { sessionId: sid, answers: { q2: '1.5' } } });
+    assert.deepEqual([submitted.body.gradedQuestions[0].flagged, submitted.body.gradedQuestions[0].time_spent_seconds], [true, 7], 'the result right after the exam has the marks too');
     assert.equal((await call('/api/exam/review', { user: 'bek', body: { sessionId: sid } })).status, 404);
     const r = await call('/api/exam/review', { user: 'amina', body: { sessionId: sid } });
     assert.equal(r.status, 200);
