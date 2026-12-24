@@ -37,7 +37,7 @@ describe('admin content integrity (migration 011)', { skip }, () => {
         ('${Q(3)}', '${T}', 3, 'q3', 'pending_review', '["a","b"]', 0),
         ('${Q(4)}', '${T_OLD}', 2, 'q4', 'pending_review', '["a","b"]', 0), ('${Q(5)}', '${T_OLD}', 1, 'q5', 'pending_review', '["a","b"]', 0);
       INSERT INTO public.test_sessions (id, user_id, test_id, status, session_type, expires_at) VALUES ('${S_OLD}', '${U}', '${T_OLD}', 'in_progress', 'exam', now() + interval '1 hour');`);
-    applyMigrationFiles(db, (f) => f.startsWith('011'));
+    applyMigrationFiles(db, (f) => f >= '011');
   });
   after(() => db && db.stop());
 

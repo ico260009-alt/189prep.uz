@@ -11,8 +11,7 @@
 // holds the old addresses. A public file stays readable by anyone who has its address until
 // it is removed, and may stay in the CDN's cache for a while after that.
 import { createClient } from '@supabase/supabase-js';
-import { randomUUID } from 'node:crypto';
-import { parsePdfRef, EXAM_PDF_BUCKET } from '../../../lib/examPdf.js';
+import { parsePdfRef, movedPdfPath, EXAM_PDF_BUCKET } from '../../../lib/examPdf.js';
 
 const apply = process.argv.includes('--apply');
 const removePublic = apply && process.argv.includes('--remove-public');
@@ -37,8 +36,9 @@ for (const t of tests) {
   try {
     const file = Buffer.from(await must(await db.storage.from(ref.bucket).download(ref.path)).arrayBuffer());
     if (file.subarray(0, 1024).indexOf('%PDF-') === -1) throw new Error('the file is not a PDF');
-    const path = `tests/${t.id}/${randomUUID()}.pdf`;
-    must(await db.storage.from(EXAM_PDF_BUCKET).upload(path, file, { contentType: 'application/pdf' }));
+    // The API works this address out from the old one, for exams already under way.
+    const path = movedPdfPath(t.id, t.pdf_url);
+    must(await db.storage.from(EXAM_PDF_BUCKET).upload(path, file, { contentType: 'application/pdf', upsert: true }));
     const copy = Buffer.from(await must(await db.storage.from(EXAM_PDF_BUCKET).download(path)).arrayBuffer());
     if (!copy.equals(file)) throw new Error('the copy differs from the original');
     // Only if nobody attached another paper meanwhile.

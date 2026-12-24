@@ -7,6 +7,7 @@ import { test, before, after, beforeEach, describe } from 'node:test';
 import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
 import { createFakeSupabase } from './fakeSupabase.js';
+import { makeExamRpcs } from './examRpcFake.js';
 import { computeTelegramHash } from '../../lib/telegramAuth.js';
 
 const future = () => new Date(Date.now() + 30 * 86400e3).toISOString();
@@ -70,12 +71,9 @@ function resetTables() {
     return null;
   };
   fake.rpc.answer_key_locked_tests = (a) => a.p_test_ids.filter((t) => t === T_SEALED);
-  fake.rpc.finalize_exam_submission = (a, { db }) => {
-    const s = db.tables.test_sessions.find((x) => x.id === a.p_session_id && x.user_id === a.p_user_id && x.status === 'in_progress');
-    if (!s) throw new Error('Invalid, expired, or already submitted session');
-    Object.assign(s, { status: 'completed', score: a.p_score, completed_at: new Date().toISOString() });
-    return a.p_attempts.length;
-  };
+  const { create_exam_session: _c, answer_key_locked_tests: _l, ...examRpcs } = makeExamRpcs();
+  Object.assign(fake.rpc, examRpcs);
+  fake.tables.exam_session_answers = [];
   fake.rpc.check_practice_answer = (a) => ({ is_correct: a.p_user_answer === '1', attempts_left: 2, correct_answer: null });
   fake.rpc.generate_random_practice_session = () => SID;
   fake.rpc.create_practice_session = () => SID;
@@ -96,7 +94,8 @@ function addSession(user, testId, extra = {}) {
   const id = `00000000-0000-4000-8000-${String(++sessionCounter).padStart(12, '0')}`;
   fake.tables.test_sessions.push({
     id, user_id: USERS[user].id, test_id: testId, status: 'in_progress', session_type: 'exam',
-    expires_at: new Date(Date.now() + 3600e3).toISOString(), essay_graded_at: null, completed_at: null, ...extra,
+    expires_at: new Date(Date.now() + 3600e3).toISOString(), essay_graded_at: null, completed_at: null,
+    started_at: new Date(Date.now() - 3600e3).toISOString(), content_state: 'legacy', ...extra,
   });
   return id;
 }

@@ -20,13 +20,15 @@ const err = (r) => (r.ok ? '' : r.err.split('\n').find((l) => l.startsWith('ERRO
 const one = (sql, opts) => db.psql(sql, opts)[0];
 const json = (sql, opts) => JSON.parse(one(sql, opts));
 
-// A fresh in-progress exam session for U on T. Expiry/start offsets in seconds from now.
+// A fresh in-progress exam session for U on T, with its stored paper. Expiry/start offsets in seconds from now.
 function newSession({ expiresIn = 3600, startedAgo = 60, user = U, test = T } = {}) {
-  return one(`
+  const id = one(`
     UPDATE public.test_sessions SET status = 'abandoned' WHERE user_id = '${user}' AND status = 'in_progress';
-    INSERT INTO public.test_sessions (user_id, test_id, status, session_type, started_at, expires_at)
-    VALUES ('${user}', '${test}', 'in_progress', 'exam', now() - interval '${startedAgo} seconds',
+    INSERT INTO public.test_sessions (user_id, test_id, question_ids, status, session_type, started_at, expires_at)
+    VALUES ('${user}', '${test}', (SELECT array_agg(id ORDER BY order_num) FROM public.questions WHERE test_id = '${test}'), 'in_progress', 'exam', now() - interval '${startedAgo} seconds',
             now() + interval '${expiresIn} seconds') RETURNING id;`);
+  db.psql(`SELECT public.store_exam_paper('${id}', 'start')`);
+  return id;
 }
 const items = (arr) => `'${JSON.stringify(arr)}'::jsonb`;
 const save = (sid, arr, uid = U, grace = 10) =>
@@ -228,7 +230,7 @@ describe('exam engine (migration 009)', { skip }, () => {
 
     test('two concurrent submissions: exactly one wins', async () => {
       const sid = newSession();
-      const sql = `SELECT public.finalize_exam_session('${sid}', '${U}', 1, 1, 1, 1, 1, '[]'::jsonb, 'manual', 60);`;
+      const sql = `SELECT public.finalize_exam_session('${sid}', '${U}', 1, 1, 1, 1, 2, '[]'::jsonb, 'manual', 60);`;
       const [a, b] = await Promise.all([db.psqlAsync(sql, SR), db.psqlAsync(sql, SR)]);
       assert.equal([a.ok, b.ok].filter(Boolean).length, 1);
     });

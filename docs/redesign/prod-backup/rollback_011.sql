@@ -14,6 +14,9 @@
 BEGIN;
 
 DO $$ BEGIN
+    IF to_regclass('public.exam_papers') IS NOT NULL THEN
+        RAISE EXCEPTION 'Migration 012 is applied: run rollback_012.sql first';
+    END IF;
     IF EXISTS (SELECT 1 FROM public.mock_tests WHERE pdf_url LIKE 'exam-pdfs/%') THEN
         RAISE EXCEPTION 'Tests still use private exam PDFs';  -- OVERRIDE
     END IF;

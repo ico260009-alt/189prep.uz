@@ -1,15 +1,15 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowLeft, Save, Trash2, Pencil, Sparkles, Check, X, Plus, Image as ImageIcon, FileSpreadsheet, FileText } from 'lucide-react';
 import { supabase } from '../../../lib/supabase';
 import MathText from '../../../components/MathText';
 import Modal from '../../../components/ui/Modal';
 import { PageHead, LoadingState, ErrorState, EmptyState } from '../../../components/ui/States';
 import { useAdminFeedback } from '../useAdminFeedback';
-import { examProblemText, questionKeyError } from '../validate';
+import { examProblemText, questionError } from '../validate';
 import { draftStore, mergeQuestions, changedFields, uuidFrom, fileHash, withType } from '../drafts';
 import { READ_OPTIONS, sheetRows, parseQuestionRows } from '../import/excel';
 import { runAiImport, newJob, ImportStopped } from '../import/aiPdf';
-import { examProblem, isArchived, isServed } from '../../../../shared/examQuestions';
+import { examProblem, isArchived, isServed, hasPdf } from '../../../../shared/examQuestions';
 
 const STATUS_LABEL = { published: 'Nashr qilingan', approved: 'Tasdiqlangan', pending_review: 'Kutilmoqda', draft: 'Qaytarilgan', rejected: 'Rad etilgan', archived: 'Arxivlangan' };
 const STATUS_TONE = { published: 'tag--success', approved: 'tag--success', pending_review: 'tag--warning', draft: 'tag--error', rejected: 'tag--error' };
@@ -35,10 +35,9 @@ const FIELD_LABEL = {
 };
 
 // Why a draft cannot be saved yet, or null.
-function draftError(q) {
+function draftError(q, context) {
   if (q.importErrors?.length) return q.importErrors.join('; ');
-  if (!String(q.text || '').trim()) return 'savol matni yo‘q';
-  return questionKeyError(q);
+  return questionError(q, context);
 }
 
 function parseMultipart(text) {
@@ -77,7 +76,7 @@ function Answer({ q }) {
   if (type === 'numeric') {
     return (
       <div className="well t-small">
-        <span className="t-strong">To‘g‘ri javob: </span><span className="fig">{q.correct_answer_text || '-'}</span>
+        <span className="t-strong">To‘g‘ri javob: </span><span className="fig">{q.correct_answer_text ?? '-'}</span>
         {Number(q.answer_tolerance) > 0 && <span className="t-muted"> (± {q.answer_tolerance})</span>}
       </div>
     );
@@ -86,7 +85,7 @@ function Answer({ q }) {
     return (
       <div className="well t-small">
         <span className="t-strong">To‘g‘ri javob: </span>
-        {type === 'essay' ? 'Esse, AI taxminiy baholaydi' : <MathText>{q.correct_answer_text || '-'}</MathText>}
+        {type === 'essay' ? 'Esse, AI taxminiy baholaydi' : <MathText>{String(q.correct_answer_text ?? '-')}</MathText>}
       </div>
     );
   }
@@ -94,8 +93,8 @@ function Answer({ q }) {
     const ans = parseMultipart(q.correct_answer_text);
     return (
       <div className="admin-q__opts">
-        <div className="well t-small"><span className="t-strong">A qismi: </span><MathText>{ans.a || '-'}</MathText></div>
-        <div className="well t-small"><span className="t-strong">B qismi: </span><MathText>{ans.b || '-'}</MathText></div>
+        <div className="well t-small"><span className="t-strong">A qismi: </span><MathText>{String(ans.a ?? '') || '-'}</MathText></div>
+        <div className="well t-small"><span className="t-strong">B qismi: </span><MathText>{String(ans.b ?? '') || '-'}</MathText></div>
       </div>
     );
   }
@@ -106,7 +105,7 @@ function Answer({ q }) {
         return (
           <div key={i} className="admin-q__opt" data-correct={right || undefined}>
             <span className={`tag ${right ? 'tag--success' : ''}`}>{LETTERS[i]}</span>
-            <div className="t-small">{opt ? <MathText>{opt}</MathText> : <span className="t-muted">Bo‘sh</span>}</div>
+            <div className="t-small">{String(opt ?? '').trim() ? <MathText>{String(opt)}</MathText> : <span className="t-muted">Bo‘sh</span>}</div>
           </div>
         );
       })}
@@ -114,7 +113,10 @@ function Answer({ q }) {
   );
 }
 
-export default function AdminQuestionsManager({ test, onBack }) {
+export default function AdminQuestionsManager({ test: openedTest, onBack }) {
+  const [pdfUrl, setPdfUrl] = useState(openedTest.pdf_url);
+  const test = useMemo(() => ({ ...openedTest, pdf_url: pdfUrl }), [openedTest, pdfUrl]);
+  const context = useMemo(() => ({ pdf: hasPdf(test) }), [test]); // which content rules apply
   const [questions, setQuestions] = useState([]);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState('');
@@ -138,7 +140,7 @@ export default function AdminQuestionsManager({ test, onBack }) {
   const importCancelled = useRef(false);
   const [uploadingImage, setUploadingImage] = useState(false);
   const excelInputRef = useRef(null);
-  const { confirm, notify, feedbackUi } = useAdminFeedback();
+  const { confirm, notify, dismiss, feedbackUi } = useAdminFeedback();
 
   // Database rows are replaced; unsaved questions stay in the list.
   const fetchQuestions = useCallback(async () => {
@@ -406,6 +408,7 @@ export default function AdminQuestionsManager({ test, onBack }) {
       if (upErr) throw upErr;
       const { error: updErr } = await supabase.from('mock_tests').update({ pdf_url: `exam-pdfs/${path}` }).eq('id', test.id);
       if (updErr) throw updErr;
+      setPdfUrl(`exam-pdfs/${path}`);
       notify('Asosiy PDF saqlandi. U o‘quvchilarga test oynasida ko‘rinadi.');
     } catch (err) {
       notify('Xatolik: ' + err.message, 'error');
@@ -418,10 +421,10 @@ export default function AdminQuestionsManager({ test, onBack }) {
 
   const saveAllToDB = async () => {
     const fresh = questions.filter((q) => q.isNew);
-    const ready = fresh.filter((q) => !draftError(q));
+    const ready = fresh.filter((q) => !draftError(q, context));
     const held = fresh.length - ready.length;
     if (!ready.length) {
-      if (held) notify(`${held} ta savolni avval to‘g‘rilash kerak: ${draftError(fresh[0])}`, 'error');
+      if (held) notify(`${held} ta savolni avval to‘g‘rilash kerak: ${draftError(fresh[0], context)}`, 'error');
       return;
     }
     setSaving(true);
@@ -439,7 +442,7 @@ export default function AdminQuestionsManager({ test, onBack }) {
         status: q.status || 'pending_review',
         question_type: q.question_type || 'mcq',
         image_url: q.image_url || null,
-        correct_answer_text: q.correct_answer_text || null,
+        correct_answer_text: String(q.correct_answer_text ?? '') || null,
         answer_tolerance: q.question_type === 'numeric' && q.answer_tolerance !== '' && q.answer_tolerance != null ? Number(q.answer_tolerance) : null,
         topic: q.topic || null,
         difficulty: q.difficulty || null,
@@ -494,7 +497,7 @@ export default function AdminQuestionsManager({ test, onBack }) {
 
   const updateStatus = async (q, status) => {
     if (isServed({ status })) {
-      const problem = q.isNew ? draftError(q) : questionKeyError(q);
+      const problem = q.isNew ? draftError(q, context) : questionError(q, context);
       if (problem) { notify(`Savolni tasdiqlab bo‘lmaydi: ${problem}`, 'error'); return; }
     }
     if (q.isNew) { putDraft({ ...q, status }); return; }
@@ -561,7 +564,7 @@ export default function AdminQuestionsManager({ test, onBack }) {
 
   const handleSaveEdit = async (e) => {
     e.preventDefault();
-    const keyError = questionKeyError(editingQuestion);
+    const keyError = questionError(editingQuestion, context);
     if (keyError) { notify(keyError, 'error'); return; }
     const q = { ...editingQuestion };
     if (q.question_type === 'numeric') q.answer_tolerance = q.answer_tolerance === '' || q.answer_tolerance == null ? null : Number(q.answer_tolerance);
@@ -646,6 +649,8 @@ export default function AdminQuestionsManager({ test, onBack }) {
   const draftNumber = new Map(questions.filter((q) => q.isNew).map((q, i) => [q.id, lastNumber + i + 1]));
   const numberOf = (q) => draftNumber.get(q.id) ?? q.order_num;
   const closedReason = loading || loadError ? null : examProblemText(inDatabase, test);
+  // Why an unsaved question cannot be saved, or an approved one is not counted.
+  const problemOf = (q) => (q.isNew ? draftError(q, context) : isServed(q) ? questionError(q, context) : null);
   const eq = editingQuestion;
   const eqType = eq?.question_type || 'mcq';
   const multipart = eq && eqType === 'multipart_ab' ? parseMultipart(eq.correct_answer_text) : null;
@@ -765,7 +770,7 @@ export default function AdminQuestionsManager({ test, onBack }) {
                     <span className="t-strong">Savol {numberOf(q) ?? '(raqamsiz)'}</span>
                   </label>
                   {q.isNew && <span className="tag tag--ink">Saqlanmagan</span>}
-                  {q.isNew && draftError(q) && <span className="tag tag--error">Tekshirish kerak</span>}
+                  {problemOf(q) && <span className="tag tag--error">Tekshirish kerak</span>}
                   <span className={`tag ${STATUS_TONE[q.status || 'published'] || ''}`}>{STATUS_LABEL[q.status || 'published'] || q.status}</span>
                   {q.question_type && q.question_type !== 'mcq' && <span className="tag">{TYPE_LABEL[q.question_type] || q.question_type}</span>}
                   {q.topic && <span className="tag">{q.topic}</span>}
@@ -786,7 +791,7 @@ export default function AdminQuestionsManager({ test, onBack }) {
               {q.image_url && <img src={q.image_url} alt={`Savol ${numberOf(q)} rasmi`} className="admin-q__img" />}
               <div><MathText>{q.text}</MathText></div>
               <Answer q={q} />
-              {q.isNew && draftError(q) && <p className="t-small notice notice--error">{draftError(q)}</p>}
+              {problemOf(q) && <p className="t-small notice notice--error">{problemOf(q)}{!q.isNew && ' To‘g‘rilanmaguncha bu savol imtihonda hisobga olinmaydi.'}</p>}
               {q.importNote && <p className="t-small t-muted">{q.importNote}</p>}
             </li>
           ))}
@@ -807,12 +812,12 @@ export default function AdminQuestionsManager({ test, onBack }) {
         }
       >
         {eq && (
-          <form id="question-form" className="stack" onSubmit={handleSaveEdit}>
+          <form id="question-form" className="stack" onSubmit={handleSaveEdit} onInput={dismiss}>
             <p className="notice notice--warning t-small">Platforma ikki tilda ishlaydi. Alohida maydon bo‘lmasa, matnni “O‘zbekcha matn / Русский текст” ko‘rinishida kiriting.</p>
 
             <div className="field">
               <label className="label" htmlFor="q-text">Savol matni</label>
-              <textarea id="q-text" className="textarea" required rows={4} value={eq.text} onChange={(e) => edit({ text: e.target.value })} />
+              <textarea id="q-text" className="textarea" required={!eq.image_url && !context.pdf} rows={4} value={eq.text || ''} onChange={(e) => edit({ text: e.target.value })} />
             </div>
 
             <div className="grid-2">
@@ -913,8 +918,8 @@ export default function AdminQuestionsManager({ test, onBack }) {
               <div className="grid-2">
                 <div className="field">
                   <label className="label" htmlFor="q-numeric">To‘g‘ri javob (son)</label>
-                  <input id="q-numeric" className="input fig" type="text" inputMode="decimal" required value={eq.correct_answer_text || ''} onChange={(e) => edit({ correct_answer_text: e.target.value })} />
-                  <p className="help">Vergul yoki nuqta: 2,5 = 2.5</p>
+                  <input id="q-numeric" className="input fig" type="text" inputMode="decimal" required value={eq.correct_answer_text ?? ''} onChange={(e) => edit({ correct_answer_text: e.target.value })} />
+                  <p className="help">Vergul yoki nuqta: 2,5 = 2.5. Minglik sonni vergulsiz yozing: 1250</p>
                 </div>
                 <div className="field">
                   <label className="label" htmlFor="q-tolerance">Ruxsat etilgan xatolik (±)</label>
@@ -950,6 +955,23 @@ export default function AdminQuestionsManager({ test, onBack }) {
                     </div>
                   ))}
                 </div>
+                {eqType !== 'true_false' && (
+                  <div className="cluster">
+                    {(eq.options || []).length < 6 && <button type="button" className="btn btn--sm" onClick={() => edit({ options: [...(eq.options || []), ''] })}>Variant qo‘shish</button>}
+                    {(eq.options || []).length > 2 && (
+                      <button
+                        type="button"
+                        className="btn btn--ghost btn--sm"
+                        onClick={() => {
+                          const options = eq.options.slice(0, -1);
+                          edit({ options, correct_option_index: eq.correct_option_index < options.length ? eq.correct_option_index : null });
+                        }}
+                      >
+                        Oxirgi variantni olib tashlash
+                      </button>
+                    )}
+                  </div>
+                )}
               </fieldset>
             )}
 
@@ -960,7 +982,7 @@ export default function AdminQuestionsManager({ test, onBack }) {
             {eqType === 'written' && (
               <div className="field">
                 <label className="label" htmlFor="q-written">To‘g‘ri javob</label>
-                <input id="q-written" className="input" type="text" required value={eq.correct_answer_text || ''} onChange={(e) => edit({ correct_answer_text: e.target.value })} />
+                <input id="q-written" className="input" type="text" required value={eq.correct_answer_text ?? ''} onChange={(e) => edit({ correct_answer_text: e.target.value })} />
                 <p className="help">Bir nechta qabul qilinadigan javobni vergul va bo‘shliq bilan ajrating: qirq besh, 45. “3,5” bitta son (3.5) hisoblanadi.</p>
               </div>
             )}
@@ -975,7 +997,7 @@ export default function AdminQuestionsManager({ test, onBack }) {
                       className="input"
                       type="text"
                       required
-                      value={multipart[part] || ''}
+                      value={String(multipart[part] ?? '')}
                       onChange={(e) => edit({ correct_answer_text: JSON.stringify({ ...multipart, [part]: e.target.value }) })}
                     />
                   </div>

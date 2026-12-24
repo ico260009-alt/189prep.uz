@@ -14,6 +14,7 @@
 import { test, before, after, beforeEach, describe } from 'node:test';
 import assert from 'node:assert/strict';
 import { createFakeSupabase } from './fakeSupabase.js';
+import { makeExamRpcs } from './examRpcFake.js';
 
 const future = () => new Date(Date.now() + 30 * 86400e3).toISOString();
 const past = () => new Date(Date.now() - 1000).toISOString();
@@ -87,11 +88,12 @@ before(async () => {
       ...(u.metadata ? { user_metadata: { ...FORGED_METADATA }, app_metadata: { ...FORGED_METADATA, provider: 'email' } } : {}),
     }])),
     rpc: {
+      ...makeExamRpcs(),
       // The database re-checks premium access (tests/db/tiers.test.js); here it only
       // records the session so the server's own gate is what is being tested.
       create_exam_session: (args, { user }) => {
         const id = `00000000-0000-4000-8000-${String(++sessionCounter).padStart(12, '0')}`;
-        fake.tables.test_sessions.push({ id, user_id: user.id, test_id: args.p_test_id, status: 'in_progress', session_type: 'exam' });
+        fake.tables.test_sessions.push({ id, user_id: user.id, test_id: args.p_test_id, status: 'in_progress', session_type: 'exam', content_state: 'stored' });
         return id;
       },
     },

@@ -27,7 +27,9 @@ describe('new question types', () => {
     assert.equal(gradeQuestion(num('n'), '2.51').isCorrect, false);
     assert.equal(gradeQuestion(num('n', '2.5', 0.05), '2.54').isCorrect, true);
     assert.equal(gradeQuestion(num('n', '2.5', 0.05), '2.56').isCorrect, false);
-    assert.equal(gradeQuestion(num('n', '0.3', 0), String(0.1 + 0.2)).isCorrect, true, 'float noise is tolerated');
+    // Exact, as in the database: only answer_tolerance allows a difference (P0.2, issue 5).
+    assert.equal(gradeQuestion(num('n', '0.3', 0), '0.30000000000000004').isCorrect, false);
+    assert.equal(gradeQuestion(num('n', '0.3', 0.1), '0.4').isCorrect, true, 'the limit itself, which floating point misses');
     assert.equal(gradeQuestion(num('n'), 'abc').isCorrect, false);
     assert.equal(gradeQuestion(num('n', 'not a number'), '2.5').isCorrect, false);
   });

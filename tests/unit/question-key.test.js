@@ -8,7 +8,7 @@ import { correctOptionIndex, isChoice, questionKeyProblem } from '../../shared/q
 import { examProblem } from '../../shared/examQuestions.js';
 import { gradeQuestion } from '../../lib/scoring.js';
 import { changedFields, withType } from '../../src/pages/Admin/drafts.js';
-import { examProblemText, questionKeyError } from '../../src/pages/Admin/validate.js';
+import { examProblemText, questionError } from '../../src/pages/Admin/validate.js';
 import { withRetry } from '../../src/lib/retry.js';
 import { webConfigProblem } from '../../lib/buildConfig.js';
 
@@ -18,7 +18,7 @@ describe('answer keys', () => {
   for (const c of CASES) {
     test(c.name, () => {
       assert.equal(questionKeyProblem(c.q), c.problem);
-      assert.equal(questionKeyError(c.q) === null, c.problem === null);
+      assert.equal(questionError({ text: 'Savol', ...c.q }, { pdf: true }) === null, c.problem === null);
       if (isChoice(c.q.question_type)) assert.equal(correctOptionIndex(c.q), c.index);
       if (c.right !== undefined) assert.equal(gradeQuestion(c.q, c.right).isCorrect, true);
       for (const w of c.wrong || []) assert.equal(gradeQuestion(c.q, w).isCorrect, false, `answer ${JSON.stringify(w)}`);
@@ -45,7 +45,7 @@ describe('changing the question type', () => {
       for (const to of TYPES.filter((t) => t !== from)) {
         const q = withType({ question_type: from, options: ['1', '2', '3', '4'], correct_option_index: 1, correct_answer_text: '[1]', answer_tolerance: 1 }, to);
         assert.deepEqual([q.question_type, q.correct_option_index, q.correct_answer_text, q.answer_tolerance], [to, null, '', null], `${from} -> ${to}`);
-        if (to !== 'essay') assert.notEqual(questionKeyError(q), null, `${from} -> ${to} needs a new key`);
+        if (to !== 'essay') assert.notEqual(questionError(q), null, `${from} -> ${to} needs a new key`);
       }
     }
   });
@@ -61,7 +61,7 @@ describe('changing the question type', () => {
 });
 
 describe('exam readiness', () => {
-  const qs = (n, extra = {}) => Array.from({ length: n }, (_, i) => ({ id: `q${i}`, order_num: i + 1, status: 'published', question_type: 'mcq', options: ['a', 'b'], correct_option_index: 0, ...extra }));
+  const qs = (n, extra = {}) => Array.from({ length: n }, (_, i) => ({ id: `q${i}`, text: `Savol ${i + 1}`, order_num: i + 1, status: 'published', question_type: 'mcq', options: ['a', 'b'], correct_option_index: 0, ...extra }));
   const dtm = { exam_system: 'dtm', question_count: 90, subject: 'Matematika|Fizika' };
   test('a 90-question DTM exam needs exactly 90 usable questions, numbered 1-90, and two main subjects', () => {
     assert.equal(examProblem(qs(90), dtm), null);

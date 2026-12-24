@@ -2,9 +2,17 @@ import React, { useState, useEffect } from 'react';
 import { Bookmark, LogOut, ChevronLeft, ChevronRight, CheckCircle, XCircle, Grid3x3, X } from 'lucide-react';
 import { supabase } from '../../lib/supabase';
 import MathText from '../../components/MathText';
+import QuestionInput from '../../components/exam/questionTypes/QuestionInput';
 import Modal from '../../components/ui/Modal';
 import { LoadingState, ErrorState } from '../../components/ui/States';
 import '../ExamArena/Exam.css';
+
+// The right answer of a numeric or multiple-choice question, once the server revealed it.
+function correctText(q) {
+  const key = String(q.correct_answer_text ?? '');
+  if (q.question_type !== 'multi_select') return key;
+  return (key.match(/\d+/g) || []).map((i) => String.fromCharCode(65 + Number(i))).join(', ');
+}
 
 export default function PracticeLayout({ user, config, retryIds, onExit }) {
   const [questions, setQuestions] = useState([]);
@@ -72,7 +80,8 @@ export default function PracticeLayout({ user, config, retryIds, onExit }) {
           }));
           
           // Shuffle them randomly since DB might return them in ID order
-          qData = mappedData.sort(() => Math.random() - 0.5);
+          // An essay cannot be checked at once; it is written and graded in an exam.
+          qData = mappedData.filter((q) => q.question_type !== 'essay').sort(() => Math.random() - 0.5);
         }
 
         if (user && qData.length > 0) {
@@ -145,7 +154,7 @@ export default function PracticeLayout({ user, config, retryIds, onExit }) {
     const currentQ = questions[currentIndex];
     const selectedOpt = answers[currentQ.id];
 
-    if (selectedOpt === undefined || checkedAnswers[currentQ.id] !== undefined || !sessionId || checking) return;
+    if (selectedOpt === undefined || selectedOpt === null || checkedAnswers[currentQ.id] !== undefined || !sessionId || checking) return;
 
     setChecking(true);
     setCheckError('');
@@ -159,7 +168,7 @@ export default function PracticeLayout({ user, config, retryIds, onExit }) {
         body: JSON.stringify({
           sessionId,
           questionId: currentQ.id,
-          userAnswer: selectedOpt
+          userAnswer: Array.isArray(selectedOpt) ? JSON.stringify(selectedOpt) : selectedOpt
         })
       });
 
@@ -228,7 +237,7 @@ export default function PracticeLayout({ user, config, retryIds, onExit }) {
   const isCurrentCorrect = checkedAnswers[currentQ.id];
   const selectedCurrentOpt = answers[currentQ.id];
   const currentAnswer = answers[currentQ.id];
-  const canCheck = !(currentAnswer === undefined || currentAnswer === '' || currentAnswer === '{}');
+  const canCheck = !(currentAnswer === undefined || currentAnswer === null || String(currentAnswer).trim() === '' || currentAnswer === '{}');
   const checkedCount = Object.keys(checkedAnswers).length;
   const correctCount = Object.values(checkedAnswers).filter(Boolean).length;
   const progress = questions.length ? checkedCount / questions.length : 0;
@@ -328,7 +337,7 @@ export default function PracticeLayout({ user, config, retryIds, onExit }) {
                           type="text"
                           className="input"
                           placeholder={`${part.toUpperCase()} qism javobi`}
-                          value={cVal[part] || ''}
+                          value={cVal[part] ?? ''}
                           disabled={isCurrentChecked}
                           aria-invalid={isCurrentChecked && !isCurrentCorrect ? true : undefined}
                           onChange={e => {
@@ -344,6 +353,20 @@ export default function PracticeLayout({ user, config, retryIds, onExit }) {
                   );
                 })}
               </div>
+            ) : currentQ.question_type === 'numeric' || currentQ.question_type === 'multi_select' ? (
+              <div className="stack stack-sm">
+                <fieldset disabled={isCurrentChecked} style={{ border: 0, padding: 0, margin: 0, minWidth: 0 }}>
+                  <QuestionInput
+                    key={currentQ.id}
+                    question={currentQ}
+                    number={currentIndex + 1}
+                    value={currentAnswer ?? null}
+                    labelledBy="practice-q-title"
+                    onChange={(v) => handleSelectOption(currentQ.id, v)}
+                  />
+                </fieldset>
+                {isCurrentChecked && !isCurrentCorrect && <p className="help practice__answer">To'g'ri javob: {correctText(currentQ)}</p>}
+              </div>
             ) : currentQ.question_type === 'written' ? (
               <div className="stack stack-sm exam-written-answer">
                 <label className="visually-hidden" htmlFor="practice-written">Javobingiz</label>
@@ -351,7 +374,7 @@ export default function PracticeLayout({ user, config, retryIds, onExit }) {
                   id="practice-written"
                   className="textarea"
                   placeholder="Javobingizni shu yerga kiriting…"
-                  value={currentAnswer || ''}
+                  value={currentAnswer ?? ''}
                   onChange={(e) => setAnswers(prev => ({ ...prev, [currentQ.id]: e.target.value }))}
                   disabled={isCurrentChecked}
                   aria-invalid={isCurrentChecked && !isCurrentCorrect ? true : undefined}

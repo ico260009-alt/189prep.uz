@@ -1,5 +1,5 @@
-import { questionKeyProblem } from '../../../shared/questionKey.js';
-import { examProblem, isUsable } from '../../../shared/examQuestions.js';
+import { questionProblem } from '../../../shared/questionKey.js';
+import { examProblem, isServed, isUsable } from '../../../shared/examQuestions.js';
 
 // IPv4 (each octet 0-255) or an IPv6 literal; the blacklist is matched against the request IP.
 export function isValidIp(ip) {
@@ -31,16 +31,22 @@ const KEY_ERROR = {
     written: 'To‘g‘ri javobni yozing.',
     multipart_ab: 'A va B qismlarining to‘g‘ri javobini yozing.',
   },
-  options: 'To‘g‘ri/noto‘g‘ri savolida ikkita variant bo‘ladi.',
   key_range: 'To‘g‘ri variantlar ro‘yxati noto‘g‘ri.',
   tolerance: 'Xatolik chegarasi 0 yoki musbat son bo‘lishi kerak.',
+  ambiguous_key: 'To‘g‘ri javobdagi son ikki xil o‘qiladi: “1,250” 1250 ham, 1.25 ham bo‘lishi mumkin. 1250 yoki 1.25 deb yozing. Bir nechta javobni vergul va bo‘shliq bilan ajrating.',
+  no_text: 'Savol matnini yozing yoki rasm biriktiring.',
+  empty_correct: 'To‘g‘ri deb belgilangan variant bo‘sh.',
+  empty_option: 'Bo‘sh variant bor. Uni to‘ldiring yoki olib tashlang.',
+  duplicate_options: 'Ikki variant bir xil.',
 };
 
-// Checks an answer key before an admin saves a question. Returns an error message in
-// Uzbek, or null when the key is usable. The rule is shared with grading and the database.
-export function questionKeyError(q) {
-  const problem = questionKeyProblem(q);
+// Checks a question before an admin saves or approves it: its key and its content. Returns an
+// error message in Uzbek, or null. The rule is shared with grading and the database.
+// pdf: the test has a PDF paper (hasPdf), so the question itself may be blank.
+export function questionError(q, { pdf = false } = {}) {
+  const problem = questionProblem(q, { pdf });
   if (!problem) return null;
+  if (problem === 'options') return q?.question_type === 'true_false' ? 'To‘g‘ri/noto‘g‘ri savolida ikkita variant bo‘ladi.' : 'Kamida ikkita variant kerak.';
   return problem === 'no_key' ? KEY_ERROR.no_key[q?.question_type] || 'To‘g‘ri variantni belgilang.' : KEY_ERROR[problem];
 }
 
@@ -49,14 +55,16 @@ const DTM_SECTIONS = '90 savolli DTM testida 1–30 majburiy fanlar, 31–60 va 
 export function examProblemText(questions, test) {
   const problem = examProblem(questions, test);
   if (!problem) return null;
-  const usable = questions.filter(isUsable).length;
+  const usable = questions.filter((q) => isUsable(q, test)).length;
+  const incomplete = questions.filter(isServed).length - usable;
+  const hint = incomplete ? ` (${incomplete} ta tasdiqlangan savolni to‘g‘rilash kerak)` : '';
   return {
-    empty: 'tasdiqlangan savol yo‘q',
+    empty: `tasdiqlangan savol yo‘q${hint}`,
     no_declared_count: 'savollar soni ko‘rsatilmagan',
-    count: `e’lon qilingan ${test.question_count} ta savol o‘rniga ${usable} ta tasdiqlangan savol bor`,
+    count: `e’lon qilingan ${test.question_count} ta savol o‘rniga ${usable} ta yaroqli tasdiqlangan savol bor${hint}`,
     order: `savol raqamlari 1 dan ${test.question_count} gacha uzluksiz emas`,
     sections: DTM_SECTIONS,
-    unapproved: 'ayrim savollar hali tasdiqlanmagan',
+    unapproved: `ayrim savollar hali tasdiqlanmagan yoki to‘liq emas${hint}`,
   }[problem];
 }
 

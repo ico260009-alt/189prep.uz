@@ -23,8 +23,8 @@ let db011; let empty; let db;
 before(() => {
   if (skip) return;
   db011 = startPostgres(); applyMigrations(db011, (f) => f < '012');
-  empty = startPostgres(); applyMigrations(empty);
-  db = startPostgres(); applyMigrations(db);
+  empty = startPostgres(); applyMigrations(empty, (f) => f < '013');
+  db = startPostgres(); applyMigrations(db, (f) => f < '013');
 });
 after(() => { db011?.stop(); empty?.stop(); db?.stop(); });
 

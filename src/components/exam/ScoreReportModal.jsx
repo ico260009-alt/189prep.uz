@@ -36,8 +36,8 @@ const STATUS_TAG = {
 function isCorrectAnswer(q, userAns) {
   if (typeof q.is_correct === 'boolean') return q.is_correct;
   if (q.question_type === 'written') {
-    const given = (userAns || '').toString().trim().toLowerCase();
-    const accepted = (q.correct || q.correct_answer_text || '').toString().trim().toLowerCase()
+    const given = (userAns ?? '').toString().trim().toLowerCase();
+    const accepted = (q.correct ?? q.correct_answer_text ?? '').toString().trim().toLowerCase()
       .split(',').map(a => a.trim()).filter(Boolean);
     return given !== '' && accepted.includes(given);
   }

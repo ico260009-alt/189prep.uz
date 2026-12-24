@@ -2,6 +2,8 @@
 // all its content but gets no key: it is listed with the reason, and it cannot be saved or
 // approved until an admin sets the answer.
 
+import { questionError } from '../validate.js';
+
 const clean = (v) => String(v ?? '').replace(/[\u00a0\s]+/g, ' ').trim();
 const lower = (v) => clean(v).toLowerCase().replace(/[‘’ʻʼ`´′]/g, "'");
 
@@ -159,27 +161,32 @@ export function parseQuestionRows(rows) {
       continue;
     }
     const errors = [];
-    const options = ['', '', '', ''];
+    const options = [];
     for (const c of optionColumns) {
       const value = String(row.cells[c.at]).trim();
       if (c.index >= 0 && (c.index < 4 || value !== '')) options[c.index] = value;
     }
-    for (let i = 0; i < options.length; i += 1) options[i] ??= '';
+    for (let i = 0; i < Math.max(2, options.length); i += 1) options[i] ??= '';
     if (options.filter((o) => o !== '').length < 2) errors.push('kamida ikkita variant kerak');
     const used = columns.map((c, at) => (c ? at : -1));
     if (row.suspect.some((at) => used.includes(at))) errors.push('katakda sana yoki Excel xatosi bor (masalan, 1/2 sanaga aylangan bo‘lishi mumkin)');
 
     const key = answerAt === -1 ? { error: 'to‘g‘ri javob ko‘rsatilmagan' } : readAnswerKey(row.cells[answerAt], options, scheme);
     if (key.error) errors.push(key.error);
+    const keyIndex = errors.length ? null : key.index;
+    // Blank or repeated options. The key itself was read, so it stays.
+    const text = uz && ru && uz !== ru ? `${uz}\n\n(Rus): ${ru}` : uz || ru;
+    const incomplete = errors.length ? null : questionError({ question_type: 'mcq', text, options, correct_option_index: keyIndex });
+    if (incomplete) errors.push(incomplete);
     const difficulty = readDifficulty(cell('difficulty'));
     if (cell('difficulty') && !difficulty) problems.push({ row: row.number, message: `qiyinlik “${cell('difficulty')}” tushunarsiz, “O‘rtacha” qo‘yildi` });
 
     for (const message of errors) problems.push({ row: row.number, message });
     questions.push({
       row: row.number,
-      text: uz && ru && uz !== ru ? `${uz}\n\n(Rus): ${ru}` : uz || ru,
+      text,
       options,
-      correct_option_index: errors.length ? null : key.index,
+      correct_option_index: keyIndex,
       topic: cell('topic'),
       difficulty: difficulty || 'medium',
       explanation_uz: block('explanation_uz'),

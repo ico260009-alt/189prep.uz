@@ -2,7 +2,7 @@
 -- Rollback of supabase/migrations/012_exam_content_integrity.sql
 -- ==============================================================================
 -- Returns a 012 database to the 011 schema (verified by tests/db/rollback012.test.js).
--- Roll the API/web version back FIRST, then run this.
+-- Roll the API/web version back FIRST, then rollback_013.sql if 013 is applied, then this.
 --
 -- Kept: all results, and every stored exam paper. Papers cannot be recreated, so they move
 -- to schema exam_history_012 (no API access) and applying 012 again takes them back. While
@@ -14,6 +14,12 @@
 -- ==============================================================================
 
 BEGIN;
+
+DO $$ BEGIN
+    IF EXISTS (SELECT 1 FROM pg_attribute WHERE attrelid = 'public.test_sessions'::regclass AND attname = 'content_state' AND NOT attisdropped) THEN
+        RAISE EXCEPTION 'Migration 013 is applied: run rollback_013.sql first';
+    END IF;
+END $$;
 
 DROP TRIGGER IF EXISTS trg_questions_before_write ON public.questions;
 DROP TRIGGER IF EXISTS trg_questions_write_lock ON public.questions;

@@ -7,7 +7,7 @@ import * as XLSX from 'xlsx';
 import { READ_OPTIONS, sheetRows, parseQuestionRows, readAnswerKey, readDifficulty } from '../../src/pages/Admin/import/excel.js';
 import { runAiImport, newJob, normalizeAiQuestion, isUsableBox } from '../../src/pages/Admin/import/aiPdf.js';
 import { draftStore, mergeQuestions, changedFields, uuidFrom, fileHash } from '../../src/pages/Admin/drafts.js';
-import { questionKeyError } from '../../src/pages/Admin/validate.js';
+import { questionError } from '../../src/pages/Admin/validate.js';
 import { gradeQuestion } from '../../lib/scoring.js';
 
 const HEAD = ['Savol matni', 'A varianti', 'B varianti', 'C varianti', 'D varianti', "To'g'ri javob"];
@@ -37,7 +37,7 @@ describe('Excel: the answer key', () => {
       assert.equal(q.importErrors.length, 1);
       assert.equal(q.text, 'Savol');
       assert.deepEqual(q.options, ['10', '20', '30', '40'], 'the content is kept');
-      assert.ok(questionKeyError(q), 'and it cannot be saved as it is');
+      assert.ok(questionError(q), 'and it cannot be saved as it is');
     });
   }
   test('an answer that fits two options is reported', () => {
@@ -182,7 +182,7 @@ describe('AI PDF import', () => {
 
   test('a reply is checked before it becomes a question', () => {
     const ok = normalizeAiQuestion({ ...question(1), options: ['a', 2, 'c'], correct_option_index: '2', difficulty: 'Qiyin', points: 9, status: 'published', id: 'x' });
-    assert.deepEqual([ok.options, ok.correct_option_index, ok.difficulty, ok.importErrors], [['a', '2', 'c', ''], 2, 'hard', undefined]);
+    assert.deepEqual([ok.options, ok.correct_option_index, ok.difficulty, ok.importErrors], [['a', '2', 'c'], 2, 'hard', undefined]);
     assert.ok(!('points' in ok) && !('status' in ok) && !('id' in ok));
     for (const bad of [null, {}, { text: ' ' }]) assert.equal(normalizeAiQuestion(bad), null);
     for (const i of [null, 7, -1, 'C', 1.5]) {

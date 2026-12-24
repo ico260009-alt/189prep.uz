@@ -90,6 +90,13 @@ export function makeExamRpcs({ sealed = new Set() } = {}) {
       if (!s || s.user_id !== args.p_user_id || s.status !== 'in_progress') throw new Error('Invalid, expired, or already submitted session');
       const rows = db.tables.exam_session_answers.filter((r) => r.session_id === s.id);
       if (args.p_answers_seen && args.p_answers_seen !== `${rows.length}:${rows.reduce((n, r) => n + BigInt(r.client_seq), 0n)}`) throw new Error('Answers changed during grading');
+      if (s.content_state !== 'legacy') { // migration 013
+        const paper = db.papers?.get(s.id);
+        if (!paper) throw new Error('Stored exam paper is missing or incomplete');
+        const ids = new Set(paper.questions.map((q) => q.id));
+        if (args.p_question_total !== ids.size || new Set(args.p_attempts.map((a) => a.question_id)).size !== args.p_attempts.length
+          || args.p_attempts.some((a) => !ids.has(a.question_id))) throw new Error('Result does not match the stored exam paper');
+      }
       closePause(s);
       const exp = s.expires_at ? Date.parse(s.expires_at) : null;
       if (args.p_reason === 'manual' && exp && now() > exp + args.p_grace_seconds * 1000) throw new Error('Session expired');
@@ -111,7 +118,7 @@ export function makeExamRpcs({ sealed = new Set() } = {}) {
       // migration 012: complete exams only; the content is stored when the session starts
       const all = (db.tables.questions || []).filter((q) => q.test_id === args.p_test_id).sort((a, b) => a.order_num - b.order_num);
       if (examProblem(all, test)) throw new Error('Test is not ready');
-      const served = all.filter(isUsable);
+      const served = all.filter((q) => isUsable(q, test));
       if (db.tables.test_sessions.some((s) => s.user_id === user.id && s.status === 'in_progress' && s.session_type === 'exam' && deadline(s) <= now()
         && db.tables.exam_session_answers.some((a) => a.session_id === s.id))) throw new Error('Previous exam is still being graded');
       for (const s of db.tables.test_sessions) if (s.user_id === user.id && s.status === 'in_progress' && s.session_type === 'exam') s.status = 'abandoned';
@@ -120,17 +127,24 @@ export function makeExamRpcs({ sealed = new Set() } = {}) {
       storePaper(db, id);
       return id;
     },
-    exam_session_paper: (args, { db }) => db.papers?.get(args.p_session_id) ?? null,
+    exam_session_paper: (args, { db }) => {
+      const s = db.tables.test_sessions.find((x) => x.id === args.p_session_id);
+      if (!s || s.content_state === 'legacy') return null;
+      const paper = db.papers?.get(s.id);
+      if (!paper) throw new Error('Stored exam paper is missing or incomplete');
+      return paper;
+    },
     answer_key_locked_tests: (args) => args.p_test_ids.filter((t) => sealed.has(t)),
   };
 }
 
 export function addSession(db, userId, testId, extra = {}) {
+  // Without a stored paper unless storePaper follows: a session from before migration 012.
   const id = newUuid();
   db.tables.test_sessions.push({
     id, user_id: userId, test_id: testId, status: 'in_progress', session_type: 'exam',
     started_at: iso(now() - 60e3), expires_at: iso(now() + 3600e3), completed_at: null,
-    paused_at: null, pause_count: 0, paused_seconds: 0, score: null, ...extra,
+    paused_at: null, pause_count: 0, paused_seconds: 0, score: null, content_state: 'legacy', ...extra,
   });
   return id;
 }
@@ -139,6 +153,7 @@ export function addSession(db, userId, testId, extra = {}) {
 export function storePaper(db, sessionId) {
   const s = db.tables.test_sessions.find((x) => x.id === sessionId);
   const t = db.tables.mock_tests.find((x) => x.id === s.test_id);
+  s.content_state = 'stored';
   const questions = s.question_ids.map((id, i) => {
     const { status: _s, ...q } = db.tables.questions.find((x) => x.id === id);
     return { ...q, points: questionPoints(q, i, t.exam_system) };

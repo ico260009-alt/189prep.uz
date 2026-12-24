@@ -120,18 +120,18 @@ function WrittenAnswer({ question, value, onChange, maxLength = 2000 }) {
   return (
     <div className="exam-written-answer">
       <label className="visually-hidden" htmlFor={id}>Javobingiz</label>
-      <textarea id={id} className="textarea" maxLength={maxLength} value={value || ''} onChange={(e) => onChange(e.target.value)} />
+      <textarea id={id} className="textarea" maxLength={maxLength} value={value ?? ''} onChange={(e) => onChange(e.target.value)} />
     </div>
   );
 }
 
 function EssayAnswer({ question, value, onChange }) {
   const id = `a-${question.id}`;
-  const words = (value || '').trim().split(/\s+/).filter(Boolean).length;
+  const words = String(value ?? '').trim().split(/\s+/).filter(Boolean).length;
   return (
     <div className="exam-written-answer field">
       <label className="visually-hidden" htmlFor={id}>Esse matni</label>
-      <textarea id={id} className="textarea exam__essay" maxLength={20000} value={value || ''} onChange={(e) => onChange(e.target.value)} />
+      <textarea id={id} className="textarea exam__essay" maxLength={20000} value={value ?? ''} onChange={(e) => onChange(e.target.value)} />
       <p className="help fig" aria-live="polite">{words} so‘z</p>
     </div>
   );
@@ -150,7 +150,7 @@ function MultipartAnswer({ value, onChange, number }) {
             type="text"
             maxLength={500}
             aria-label={`${number}-savol, ${part} qism javobi`}
-            value={parts?.[part] || ''}
+            value={parts?.[part] ?? ''}
             onChange={(e) => onChange(JSON.stringify({ ...parts, [part]: e.target.value }))}
           />
         </label>

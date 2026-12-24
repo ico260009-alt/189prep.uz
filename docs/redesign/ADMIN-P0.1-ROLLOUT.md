@@ -1,6 +1,7 @@
 # Admin P0.1 (exam content integrity): rollout and rollback
 
 Nothing here has been applied to production. P0 (`ADMIN-P0-ROLLOUT.md`, migration 011) comes first.
+The current API and web version also needs migration 013: see `ADMIN-P0.2-ROLLOUT.md`.
 
 ## What changes for users
 

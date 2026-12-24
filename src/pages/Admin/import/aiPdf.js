@@ -6,6 +6,7 @@
 // job: { id, pages: { [page]: { boxes, done: { [box]: 'read' | 'failed' } , failed } }, completed }
 
 import { readDifficulty } from './excel.js';
+import { questionError } from '../validate.js';
 
 export const PAUSE_MS = 4000; // the AI provider's free tier allows 15 requests a minute
 const MAX_BUSY = 3;
@@ -24,10 +25,12 @@ export function normalizeAiQuestion(raw, box = {}) {
   const options = list.slice(0, 6).map((o) => (o === null || o === undefined || typeof o === 'object' ? '' : String(o)));
   const errors = [];
   if (options.filter((o) => o.trim() !== '').length < 2) errors.push('kamida ikkita variant kerak');
-  while (options.length < 4) options.push('');
+  while (options.length < 2) options.push('');
   const i = typeof raw.correct_option_index === 'string' && /^\d$/.test(raw.correct_option_index) ? Number(raw.correct_option_index) : raw.correct_option_index;
   const keyOk = Number.isInteger(i) && i >= 0 && i < options.length && options[i].trim() !== '';
   if (!keyOk) errors.push('AI to‘g‘ri javobni aniqlay olmadi');
+  const incomplete = errors.length ? null : questionError({ question_type: 'mcq', text, options, correct_option_index: i });
+  if (incomplete) errors.push(incomplete);
   const str = (v) => (typeof v === 'string' ? v.trim() : '');
   return {
     text,
@@ -38,7 +41,10 @@ export function normalizeAiQuestion(raw, box = {}) {
     topic: str(raw.topic),
     difficulty: readDifficulty(raw.difficulty) || 'medium',
     importErrors: errors.length ? errors : undefined,
-    importNote: box.hasImage ? 'Savolda rasm yoki jadval bor. Uni qo‘lda biriktiring.' : undefined,
+    importNote: [
+      box.hasImage && 'Savolda rasm yoki jadval bor. Uni qo‘lda biriktiring.',
+      options.length < 4 && `AI ${options.length} ta variant o‘qidi. PDF bilan solishtiring.`,
+    ].filter(Boolean).join(' ') || undefined,
   };
 }
 

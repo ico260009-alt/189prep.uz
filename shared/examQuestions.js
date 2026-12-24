@@ -1,10 +1,11 @@
 // Which questions an exam consists of, and whether it may start.
 //
-// A session started since migration 012 has its paper stored (exam_session_paper): content,
-// order, points and scoring rules, fixed when it started. Delivery, autosave, grading,
-// review and essay grading use that. sessionQuestions below is only for sessions without a
-// stored paper (started before 012), whose original content is not known.
-import { questionKeyProblem } from './questionKey.js';
+// A session with test_sessions.content_state 'stored' or 'stored_late' has its paper stored
+// (exam_session_paper): content, order, points and scoring rules, fixed when it started.
+// Delivery, autosave, grading, review and essay grading use that and nothing else.
+// sessionQuestions below is only for sessions marked 'legacy' (from before migration 012),
+// whose original content is not known.
+import { questionProblem } from './questionKey.js';
 
 export const SERVED_STATUSES = ['approved', 'published'];
 export const isServed = (q) => SERVED_STATUSES.includes(q?.status);
@@ -33,15 +34,18 @@ export function sessionQuestions(session, all, usedIds = []) {
 
 export const DTM_FULL = 90; // 1-30 mandatory subjects, 31-60 first main subject, 61-90 second
 
-// A question a student can be given: approved, with a key that can be graded.
-export const isUsable = (q) => isServed(q) && questionKeyProblem(q) === null;
+export const hasPdf = (test) => String(test?.pdf_url ?? '').trim() !== '';
+
+// A question a student of this test can be given: approved, complete, and with a key that can
+// be graded.
+export const isUsable = (q, test) => isServed(q) && questionProblem(q, { pdf: hasPdf(test) }) === null;
 
 // Why the exam may not start, or null. Same rule as public.exam_question_set (migration
-// 012), which enforces it: 'empty', 'count', 'order', 'sections', 'no_declared_count',
-// 'unapproved'. test: { question_count, exam_system, subject }.
+// 013), which enforces it: 'empty', 'count', 'order', 'sections', 'no_declared_count',
+// 'unapproved'. test: { question_count, exam_system, subject, pdf_url }.
 export function examProblem(all, test) {
   const active = all.filter((q) => !isArchived(q));
-  const usable = active.filter(isUsable).sort(byOrder);
+  const usable = active.filter((q) => isUsable(q, test)).sort(byOrder);
   const declared = Number(test?.question_count) || null;
   if (usable.length === 0) return 'empty';
   if (test?.exam_system === 'dtm') {

@@ -4,6 +4,7 @@
 import { test, before, after, beforeEach, describe } from 'node:test';
 import assert from 'node:assert/strict';
 import { createFakeSupabase } from './fakeSupabase.js';
+import { makeExamRpcs } from './examRpcFake.js';
 import { computeTelegramHash } from '../../lib/telegramAuth.js';
 
 const future = () => new Date(Date.now() + 30 * 86400e3).toISOString();
@@ -50,7 +51,9 @@ function resetTables() {
   fake.tables.login_logs = [];
   aiCalls.length = 0;
   groqMode = 'ok';
-  fake.rpc.finalize_exam_submission = finalizeRpc;
+  const { create_exam_session: _own, ...examRpcs } = makeExamRpcs();
+  Object.assign(fake.rpc, examRpcs);
+  fake.tables.exam_session_answers = [];
   fake.tables.free_essay_gradings = [];
   fake.rpc.claim_free_essay_grading = claimEssayRpc;
   fake.rpc.complete_free_essay_grading = completeEssayRpc;
@@ -85,23 +88,13 @@ function releaseEssayRpc(args, { db }) {
   return null;
 }
 
-// Mirrors supabase/migrations/004 (the real function is tested in tests/db/submission.test.js).
-function finalizeRpc(args, { db }) {
-  const s = db.tables.test_sessions.find((x) => x.id === args.p_session_id && x.user_id === args.p_user_id
-    && x.status === 'in_progress'
-    && (!x.expires_at || Date.parse(x.expires_at) + args.p_grace_seconds * 1000 > Date.now()));
-  if (!s) throw new Error('Invalid, expired, or already submitted session');
-  Object.assign(s, { status: 'completed', score: args.p_score, completed_at: new Date().toISOString() });
-  for (const a of args.p_attempts) db.tables.attempts.push({ ...a, user_id: args.p_user_id, test_id: a.test_id ?? s.test_id });
-  return args.p_attempts.length;
-}
-
 let sessionCounter = 0;
 function addSession(user, testId, extra = {}) {
   const id = `00000000-0000-4000-8000-${String(++sessionCounter).padStart(12, '0')}`;
   fake.tables.test_sessions.push({
     id, user_id: USERS[user].id, test_id: testId, status: 'in_progress', session_type: 'exam',
-    expires_at: new Date(Date.now() + 3600e3).toISOString(), essay_graded_at: null, completed_at: null, ...extra,
+    expires_at: new Date(Date.now() + 3600e3).toISOString(), essay_graded_at: null, completed_at: null,
+    started_at: new Date(Date.now() - 3600e3).toISOString(), content_state: 'legacy', ...extra,
   });
   return id;
 }
@@ -353,7 +346,9 @@ describe('/api/submit-exam grading and persistence (audit E1, phase 2)', () => {
     const justLate = addSession('free', 't-free', { expires_at: new Date(Date.now() - 10e3).toISOString() });
     assert.equal((await call('/api/submit-exam', { user: 'free', body: { sessionId: justLate, answers: { qp1: 0 } } })).status, 200);
     const veryLate = addSession('free', 't-free', { expires_at: new Date(Date.now() - 600e3).toISOString() });
-    assert.equal((await call('/api/submit-exam', { user: 'free', body: { sessionId: veryLate, answers: { qp1: 0 } } })).status, 400);
+    assert.equal((await call('/api/submit-exam', { user: 'free', body: { sessionId: veryLate, answers: { qp1: 0 } } })).status, 409);
+    assert.equal(fake.tables.test_sessions.find((x) => x.id === veryLate).status, 'in_progress');
+    assert.equal(fake.tables.attempts.length, 1, 'only the first one was graded');
   });
 
   test('custom-test (practice) sessions without an expiry can be submitted, scored by question points', async () => {
@@ -365,22 +360,23 @@ describe('/api/submit-exam grading and persistence (audit E1, phase 2)', () => {
     assert.deepEqual(fake.tables.attempts.map((a) => a.test_id), ['t-free', 't-essay']);
   });
 
-  test('without migration 004 the server falls back to checked sequential writes', async () => {
-    delete fake.rpc.finalize_exam_submission;
-    const sid = addSession('free', 't-alevel');
-    const r = await call('/api/submit-exam', { user: 'free', body: { sessionId: sid, answers: { qa1: '3/4' } } });
-    assert.equal(r.status, 200, JSON.stringify(r.body));
-    assert.equal(fake.tables.test_sessions.find((x) => x.id === sid).status, 'completed');
-    assert.equal(fake.tables.attempts.length, 3);
-  });
-
-  test('a database failure while saving is reported, not swallowed', async () => {
-    fake.rpc.finalize_exam_submission = () => { throw new Error('insert or update on table "attempts" violates foreign key constraint'); };
-    const sid = addSession('free', 't-alevel');
-    const r = await call('/api/submit-exam', { user: 'free', body: { sessionId: sid, answers: {} } });
-    assert.equal(r.status, 500);
-    assert.equal(r.body.error, 'Failed to save exam results');
-  });
+  for (const [what, break_] of [
+    ['the finalize function is missing', () => { delete fake.rpc.finalize_exam_session; }],
+    ['the database refuses the write', () => { fake.rpc.finalize_exam_session = () => { throw new Error('insert or update on table "attempts" violates foreign key constraint'); }; }],
+  ]) {
+    test(`${what}: 503, nothing is written another way, and the exam can be submitted again`, async () => {
+      const sid = addSession('free', 't-alevel');
+      const working = fake.rpc.finalize_exam_session;
+      break_();
+      const r = await call('/api/submit-exam', { user: 'free', body: { sessionId: sid, answers: { qa1: '3/4' } } });
+      assert.deepEqual([r.status, r.body.code], [503, 'retry']);
+      assert.equal(fake.tables.test_sessions.find((x) => x.id === sid).status, 'in_progress');
+      assert.equal(fake.tables.attempts.length, 0);
+      fake.rpc.finalize_exam_session = working;
+      assert.equal((await call('/api/submit-exam', { user: 'free', body: { sessionId: sid, answers: { qa1: '3/4' } } })).body.score, 2);
+      assert.equal(fake.tables.attempts.length, 3);
+    });
+  }
 });
 
 describe('/api/grade-answer no longer trusts the client’s answer key (audit I2)', () => {

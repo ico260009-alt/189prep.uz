@@ -114,7 +114,7 @@ describe('P0-1: approved questions only', () => {
     assert.equal(r.body.score, 1);
   });
 
-  test('without migration 011: approved questions, and an incomplete exam is still refused', async () => {
+  test('a legacy session without a list (from before 011): approved questions, and an incomplete exam is still refused', async () => {
     const sid = addSession('amina', T);
     assert.deepEqual(ids(await load(sid)), ['ok1', 'ok2']);
     declare(3);

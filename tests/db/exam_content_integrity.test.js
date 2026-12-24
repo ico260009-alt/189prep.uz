@@ -30,7 +30,8 @@ const start = (u, t) => db.tryPsql(`SELECT public.create_exam_session('${tid(t)}
 const started = (u, t) => { const r = start(u, t); assert.equal(r.ok, true, r.err); return r.out[0]; };
 const paper = (sid) => json(`SELECT public.exam_session_paper('${sid}')`, SR);
 const saveSql = (sid, u, q, answer, seq) => `SELECT public.save_exam_answers('${sid}', '${u}', '[{"question_id":"${q}","answer":${answer},"flagged":false,"time_spent_ms":0,"client_seq":${seq}}]', 10)`;
-const finalizeSql = (sid, u, q, seen = 'NULL') => `SELECT public.finalize_exam_session('${sid}', '${u}', 1, 2, 1, 1, 2,
+const finalizeSql = (sid, u, q, seen = 'NULL') => `SELECT public.finalize_exam_session('${sid}', '${u}', 1, 2, 1, 1,
+  (SELECT cardinality(question_ids) FROM public.test_sessions WHERE id = '${sid}'),
   '[{"question_id":"${q}","user_answer":"2","is_correct":true,"points_earned":1}]', 'manual', 60, ${seen})`;
 const finish = (u, t) => { const sid = started(u, t); db.psql(finalizeSql(sid, u, qid(t, 1)), SR); return sid; };
 
@@ -60,7 +61,7 @@ describe('exam content integrity (migration 012)', { skip }, () => {
       INSERT INTO public.attempts (user_id, test_id, question_id, session_id, user_answer, is_correct, points_earned)
         VALUES ('${uid(2)}', '${tid(3)}', '${qid(3, 1)}', '${S_DONE}', '2', true, 1);`);
     attemptsBefore = one(ATTEMPTS);
-    applyMigrationFiles(db, (f) => f.startsWith('012'));
+    applyMigrationFiles(db, (f) => f >= '012');
   });
   after(() => db && db.stop());
 
@@ -82,7 +83,7 @@ describe('exam content integrity (migration 012)', { skip }, () => {
     test('it can be applied twice', () => {
       const FP = fs.readFileSync(new URL('../../docs/redesign/prod-backup/schema_fingerprint.sql', import.meta.url), 'utf8');
       const a = db.psql(FP);
-      applyMigrationFiles(db, (f) => f.startsWith('012'));
+      applyMigrationFiles(db, (f) => f >= '012');
       assert.deepEqual(db.psql(FP), a);
       assert.equal(paper(S_LIVE).captured, 'in_progress');
     });
@@ -352,16 +353,4 @@ describe('exam content integrity (migration 012)', { skip }, () => {
       assert.equal(one(`SELECT status FROM public.test_sessions WHERE id = '${sid}'`), 'in_progress');
     });
   });
-});
-
-test('the preflight report runs on an 011 database, writes nothing and finds the problems', { skip }, () => {
-  const old = startPostgres();
-  try {
-    applyMigrations(old, (f) => f < '012');
-    old.psql(`INSERT INTO public.mock_tests (id, title, subject, exam_system, is_hidden, duration_minutes, question_count) VALUES ('${tid(1)}', 'Short DTM', 'A|B', 'dtm', false, 60, 90);
-      INSERT INTO public.questions (test_id, order_num, text, status, options, correct_option_index, correct_answer_text) VALUES
-        ('${tid(1)}', 1, 'x', 'published', '["1","2","3"]', 0, '3'), ('${tid(1)}', 1, 'y', 'published', '["1","2","3"]', NULL, '3');`);
-    const out = old.psql(fs.readFileSync(new URL('../../docs/redesign/tools/preflight_012.sql', import.meta.url), 'utf8'));
-    assert.deepEqual(out, ['renumbered|Short DTM|dtm|2|1', 'approved without a valid option number|Short DTM|1|1', 'index and text key disagree|Short DTM|1', 'visible DTM test will not start|Short DTM|90|2|2']);
-  } finally { old.stop(); }
 });

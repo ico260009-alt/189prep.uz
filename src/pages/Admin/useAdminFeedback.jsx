@@ -19,6 +19,8 @@ export function useAdminFeedback() {
     if (tone === 'success') timer.current = setTimeout(() => setNotice(null), 5000);
   }, []);
 
+  const dismiss = useCallback(() => setNotice(null), []);
+
   useEffect(() => () => clearTimeout(timer.current), []);
 
   const close = (value) => {
@@ -52,5 +54,5 @@ export function useAdminFeedback() {
     </>
   );
 
-  return { confirm, notify, feedbackUi: ui };
+  return { confirm, notify, dismiss, feedbackUi: ui };
 }

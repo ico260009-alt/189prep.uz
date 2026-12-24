@@ -80,6 +80,7 @@ export default function ExamLayout({ user, testId, customConfig, onExamComplete,
   const examKey = getExamKey(testId, customConfig);
   const [questions, setQuestions] = useState([]);
   const [testInfo, setTestInfo] = useState(null);
+  const [hasPdf, setHasPdf] = useState(false); // of the paper this exam started with
   const [loading, setLoading] = useState(true);
   const [sessionId, setSessionId] = useState(null);
   const [retryCount, setRetryCount] = useState(0);
@@ -202,6 +203,7 @@ export default function ExamLayout({ user, testId, customConfig, onExamComplete,
       }
       if (ignore) return null;
       if (qData.state) applyState(qData.state, qSent, Date.now());
+      setHasPdf(qData.hasPdf === true);
       setQuestions(qData.questions || []);
       // Never a silent surprise: say so when the test holds fewer questions than announced.
       const served = qData.questions?.length || 0;
@@ -626,13 +628,17 @@ export default function ExamLayout({ user, testId, customConfig, onExamComplete,
 
   if (questions.length === 0) {
     const notReady = testInfo?.errorCode === 'test_not_ready';
+    // The server could not read this exam just now (503). Nothing is lost, so nothing is cleared.
+    const unavailable = testInfo?.errorCode === 'retry';
     const isSessionError = testInfo?.error && /expired|invalid|over/i.test(testInfo.error);
     return (
       <div className="exam-state">
         <div className="state state--center">
-          <p className="state__title">{notReady ? 'Test hali tayyor emas' : isSessionError ? 'Sessiya muddati tugagan' : 'Savollar topilmadi'}</p>
+          <p className="state__title">{unavailable ? 'Test hozir ochilmadi' : notReady ? 'Test hali tayyor emas' : isSessionError ? 'Sessiya muddati tugagan' : 'Savollar topilmadi'}</p>
           <p className="state__body">
-            {notReady
+            {unavailable
+              ? 'Server vaqtincha javob bermadi. Test o‘zgarmadi, saqlangan javoblaringiz joyida. Birozdan keyin qayta urinib ko‘ring.'
+              : notReady
               ? 'Bu testning savollari tekshirilmoqda. Birozdan keyin qayta urinib ko‘ring yoki boshqa testni tanlang.'
               : isSessionError
               ? 'Imtihon sessiyasi muddati tugagan. Yangi sessiya boshlash uchun qayta urinib ko‘ring.'
@@ -642,7 +648,7 @@ export default function ExamLayout({ user, testId, customConfig, onExamComplete,
             <button
               type="button"
               className="btn btn--primary"
-              onClick={() => { clearExamCache(examKey); setTestInfo(null); setQuestions([]); setLoading(true); setRetryCount((c) => c + 1); }}
+              onClick={() => { if (!unavailable) clearExamCache(examKey); setTestInfo(null); setQuestions([]); setLoading(true); setRetryCount((c) => c + 1); }}
             >
               Qayta urinish
             </button>
@@ -727,7 +733,7 @@ export default function ExamLayout({ user, testId, customConfig, onExamComplete,
           <img className="wordmark__mark" src="/logo-189-ink.png" alt="" width="213" height="120" />
           <div className="exam__title">
             <span className="t-strong truncate">{testInfo?.title || testInfo?.subject || 'Imtihon'}</span>
-            {testInfo?.exam_system === 'dtm' && !testInfo?.pdf_url && <span className="t-xs t-muted">{dtmSection()}</span>}
+            {testInfo?.exam_system === 'dtm' && !hasPdf && <span className="t-xs t-muted">{dtmSection()}</span>}
           </div>
         </div>
 
@@ -795,7 +801,7 @@ export default function ExamLayout({ user, testId, customConfig, onExamComplete,
             </button>
           </div>
         </div>
-      ) : testInfo?.pdf_url ? (
+      ) : hasPdf ? (
         <div className="exam__pdf">
           <div className="exam__paper">
             <ExamPdf sessionId={sessionId} />
