@@ -113,7 +113,9 @@ describe('learning platform (migration 014)', { skip }, () => {
       assert.deepEqual(acl.after.filter((l) => names.has(l.split('|')[0])), acl.before);
       const key = (l) => l.split('|').slice(0, l.startsWith('pol') ? 3 : 2).join('|');
       const kept = new Set(acl.accessBefore.map(key));
-      assert.deepEqual(acl.accessAfter.filter((l) => kept.has(key(l))), acl.accessBefore);
+      const dropped = (l) => l.startsWith('pol|questions|Users view bookmarked questions'); // by 015, tests/db/question_key_access.test.js
+      assert.equal(acl.accessBefore.filter(dropped).length, 1);
+      assert.deepEqual(acl.accessAfter.filter((l) => kept.has(key(l))), acl.accessBefore.filter((l) => !dropped(l)));
     });
     test('new tables: RLS forced, closed to browsers, read-only for the API', () => {
       const old = new Set(acl.accessBefore.map((l) => l.split('|').slice(0, 2).join('|')));

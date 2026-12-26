@@ -78,3 +78,30 @@ Approved by the owner in the session that built the exam engine.
 Roll the Vercel deployment back to `dpl_B3BAKAS4rE5Z6o7dJFCmbqjVTNyL` (commit `90d5dde`) first, then run
 `rollback_009.sql` in the SQL editor (it also drops the two functions 010 altered). It is refused while a question
 uses a 009-only type.
+
+# Production migration 015 + 014, 2026-12-26 (08:26 / 08:30 UTC)
+
+Project `huypttxfusayjkacsuod`. Approved by the owner. No exam was running.
+
+## Backup
+- Schema `backup_pre_014_015` in the production database: copy of all 21 public tables, each compared by row count and
+  checksum (`_manifest`), and the definitions of all functions and policies (`_definitions`). No privileges for
+  anon/authenticated/service_role. Holds personal data: drop it, and the two older backup schemas, once this release is
+  confirmed.
+
+## Applied
+- 015 first (`20261226082646 015_question_key_access`): it closes a hole that was open in production.
+- 014 as `014_learning_platform`: the file without BEGIN/COMMIT and top-level comments, loaded in six parts, checksum
+  verified against the text rehearsed locally, run in one transaction.
+
+## After (verified)
+- Within that transaction: every row of every existing table (except `user_presence`, which changes constantly) unchanged
+  over its old columns.
+- Columns, constraints and policies equal a local 001-015 build for every table; so do all functions of 014 and 015.
+  Six older functions differ from the repository only in line endings, spaces or comments.
+- 496 questions indexed (463 can be practised), 14 tests checked (6 ready), 539 revision items built from past mistakes.
+- The 12 new tables and all new functions are closed to anon/authenticated. No new security advisor warnings.
+
+## Recovery
+Roll the Vercel deployment back to `dpl_BCuZDSbCG1q22bUajqCZDLbaWwUq` (commit `b118e25`) first, then, only if needed, run
+`rollback_014.sql`. Do not undo 015: the earlier code works with it.

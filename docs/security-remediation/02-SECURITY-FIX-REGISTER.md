@@ -66,4 +66,4 @@ correct project (see 04 and 07).
 | Retake after self-review of a live scheduled mock (submit blank, review own keys, retake) | Product decision (retake limits); recorded in 07 |
 | `grade-answer` has no per-question cap (cost only; 30 calls / 15 min per user) | Documented in 07 |
 | `multipart_ab` answers are graded by the MCQ branch (always wrong) in `check_practice_answer`, before and after the fix | Functional bug, unchanged; recorded in 07 |
-| Bookmark SELECT policy on `questions` is inert (`b.question_id = b.id`), so bookmarked questions show no text | Functional bug, left unchanged on purpose (fixing it would open a key path); recorded in 07 |
+| Bookmark SELECT policy on `questions` (`b.question_id = b.id`) was recorded here as inert. **Correction:** it is not. A student may insert a bookmark row with `id` equal to `question_id`, and then the policy shows every question with its key | Fixed by migration `015_question_key_access.sql` (drops the policy; bookmarked questions are read through the API without keys). Test: `tests/db/question_key_access.test.js` |

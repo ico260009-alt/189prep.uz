@@ -36,7 +36,7 @@
 ## Functional bugs observed (not security, unchanged)
 
 - `multipart_ab` practice answers are graded by the MCQ branch of `check_practice_answer` and are therefore always wrong (before and after 008).
-- The bookmark SELECT policy on `questions` compares `b.question_id = b.id` and never matches, so bookmarked questions show no text. Fixing it naively would let a user read keys of bookmarked questions; it needs a key-free view.
+- The bookmark SELECT policy on `questions` compares `b.question_id = b.id`. It was described here as never matching; that was wrong, a crafted bookmark row makes it match every question. Closed by migration `015_question_key_access.sql`, applied to production on 2026-12-26.
 
 ## What local tests cannot show
 

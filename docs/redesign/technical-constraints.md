@@ -92,7 +92,7 @@ Schema: `supabase/migrations/001_full_schema.sql` (+ `002`, `003_security_entitl
 - `check_practice_answer`, `get_question_metadata`.
 
 **RLS facts the UI depends on:**
-- `questions` are readable only by admins, or for the user's bookmarked questions. A plain `attempts → questions(text)` join from the client returns null text (I5). The answer key is never readable by students.
+- `questions` are readable only by admins (since migration 015; before it a bookmark policy exposed them). A plain `attempts → questions(text)` join from the client returns null text (I5). The answer key is never readable by students.
 - `test_sessions` has no user INSERT policy. Sessions are created by RPC or server only.
 - Profiles: a user reads and updates their own row via the RPC. Admins can read and update all.
 
