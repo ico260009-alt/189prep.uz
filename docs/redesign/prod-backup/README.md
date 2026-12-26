@@ -105,3 +105,15 @@ Project `huypttxfusayjkacsuod`. Approved by the owner. No exam was running.
 ## Recovery
 Roll the Vercel deployment back to `dpl_BCuZDSbCG1q22bUajqCZDLbaWwUq` (commit `b118e25`) first, then, only if needed, run
 `rollback_014.sql`. Do not undo 015: the earlier code works with it.
+
+# Production migration 016, 2026-12-26 (about 13:30 UTC)
+
+Project `huypttxfusayjkacsuod`. Approved by the owner together with merging PR #4.
+
+- No new backup: 016 only adds three functions and the empty table `essay_results`. `backup_pre_014_015` is still there.
+- Applied as `016_student_data_fixes`: the file without BEGIN/COMMIT, in one transaction.
+- Verified: the bodies of the three functions equal the file; closed to anon; `essay_results` has RLS forced and is open to
+  `service_role` only. All other public functions (body and grants) unchanged, 38 policies as before.
+- Security advisors: the three functions are listed as callable by signed-in users, which is intended. Nothing else new.
+- Recovery: roll the Vercel deployment back to `dpl_GzcdWA5c7vbTgrj96m9pCfuCHudB` (commit `5b89db0`) first, then, only if
+  needed, run `rollback_016.sql` (stored essay grades are lost).
