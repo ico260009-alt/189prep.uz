@@ -1,25 +1,27 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { examApi } from '../../lib/examApiClient';
+import { translator } from '../../lib/i18n';
 
-const MESSAGE = {
-  expired: 'Imtihon vaqti tugagan.',
-  closed: 'Bu imtihon allaqachon topshirilgan.',
-  paused: 'Imtihon pauzada.',
+const MESSAGE = { // [uz, ru]
+  expired: ['Imtihon vaqti tugagan.', 'Время экзамена вышло.'],
+  closed: ['Bu imtihon allaqachon topshirilgan.', 'Этот экзамен уже сдан.'],
+  paused: ['Imtihon pauzada.', 'Экзамен на паузе.'],
 };
 
 // The exam paper. The API checks the session and returns a link that lives for a minute;
 // the file is then held in memory and shown from a blob: URL, so the page never exposes a
 // lasting address and the CSP needs no outside frame source.
-export default function ExamPdf({ sessionId }) {
+export default function ExamPdf({ sessionId, lang }) {
+  const tx = translator(lang);
   const [url, setUrl] = useState(null);
-  const [error, setError] = useState('');
+  const [error, setError] = useState(null); // [uz, ru]
   const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
     if (!sessionId) return undefined;
     let live = true;
     let objectUrl = null;
-    setError('');
+    setError(null);
     setUrl(null);
     (async () => {
       try {
@@ -34,7 +36,7 @@ export default function ExamPdf({ sessionId }) {
         setUrl(objectUrl);
       } catch (err) {
         console.error('Exam PDF failed:', err);
-        if (live) setError(MESSAGE[err.code] || 'Imtihon varaqasini yuklab bo‘lmadi.');
+        if (live) setError(MESSAGE[err.code] || ['Imtihon varaqasini yuklab bo‘lmadi.', 'Не удалось загрузить вариант.']);
       }
     })();
     return () => {
@@ -48,19 +50,19 @@ export default function ExamPdf({ sessionId }) {
   if (error) {
     return (
       <div className="state" role="alert">
-        <p className="state__body">{error}</p>
-        <button type="button" className="btn" onClick={retry}>Qayta urinish</button>
+        <p className="state__body">{tx(...error)}</p>
+        <button type="button" className="btn" onClick={retry}>{tx('Qayta urinish', 'Повторить')}</button>
       </div>
     );
   }
-  if (!url) return <div className="state" role="status"><p className="state__body">Imtihon varaqasi yuklanmoqda…</p></div>;
+  if (!url) return <div className="state" role="status"><p className="state__body">{tx('Imtihon varaqasi yuklanmoqda…', 'Загружаем вариант…')}</p></div>;
   return (
     <>
       {/* Many phone browsers do not show a PDF inside a page. */}
       <p className="t-small" style={{ margin: 0, padding: 'var(--space-xs) var(--space-md)' }}>
-        <a href={url} target="_blank" rel="noopener noreferrer">Varaqani yangi oynada ochish</a>
+        <a href={url} target="_blank" rel="noopener noreferrer">{tx('Varaqani yangi oynada ochish', 'Открыть вариант в новом окне')}</a>
       </p>
-      <iframe src={url} title="Imtihon varaqasi" />
+      <iframe src={url} title={tx('Imtihon varaqasi', 'Экзаменационный вариант')} />
     </>
   );
 }

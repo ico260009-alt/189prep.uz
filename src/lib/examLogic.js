@@ -27,6 +27,29 @@ export function pauseSecondsLeft(state, offsetMs, nowMs = Date.now()) {
   return Math.max(0, Math.floor((state.pauseAllowanceSeconds || 0) - (state.pausedSeconds || 0) - since));
 }
 
+// What the exam clock shows. The deadline of a paused exam already includes the pause up to
+// serverNow, so while it is paused the clock stands at that moment.
+export function examSecondsLeft(state, offsetMs, nowMs = Date.now()) {
+  const pausedAt = state?.paused ? Date.parse(state.serverNow) : NaN;
+  return Number.isFinite(pausedAt)
+    ? remainingSeconds(state.deadline, 0, pausedAt)
+    : remainingSeconds(state?.deadline, offsetMs, nowMs);
+}
+
+// The five subject blocks of a 90-question DTM paper and the weight of a question in each.
+export const DTM_BLOCKS = [
+  { from: 0, to: 10, points: 1.1 }, { from: 10, to: 20, points: 1.1 }, { from: 20, to: 30, points: 1.1 },
+  { from: 30, to: 60, points: 3.1 }, { from: 60, to: 90, points: 2.1 },
+];
+export const dtmBlock = (index) => DTM_BLOCKS.findIndex((b) => index >= b.from && index < b.to);
+
+// "18 / 24" (the AI's grade of an essay) -> { score: 18, max: 24, feedback }.
+export function essayGrade(feedback, examSystem) {
+  const match = feedback?.score ? /[0-9]+(?:[.,][0-9]+)?/.exec(String(feedback.score)) : null;
+  if (!match) return null;
+  return { score: parseFloat(match[0].replace(',', '.')), max: examSystem === 'ielts' ? 9 : 24, feedback };
+}
+
 export function formatClock(totalSeconds) {
   const s = Math.max(0, Math.floor(Number(totalSeconds) || 0));
   const h = Math.floor(s / 3600);
@@ -104,9 +127,10 @@ export function answerText(question, value) {
 
 // Builds what ScoreReportModal renders from /api/submit-exam or /api/exam/review.
 // The score always comes from the server; the browser only formats it.
-export function buildResult(data, { subjectName, testId, examSystem, essay = null } = {}) {
+export function buildResult(data, { subjectName, testId, examSystem, essay: gradedNow = null } = {}) {
   const graded = Array.isArray(data?.gradedQuestions) ? data.gradedQuestions : [];
   const system = examSystem || data?.session?.examSystem || 'dtm';
+  const essay = gradedNow || essayGrade(data?.essay, system);
   const raw = Number(data?.score) || 0;
   const rawMax = Number(data?.maxScore) || 0;
   const milliy = system === 'milliy_sertifikat' && rawMax > 0;

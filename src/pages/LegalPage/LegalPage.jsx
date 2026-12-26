@@ -1,6 +1,7 @@
 import React, { useEffect } from 'react';
 import { ArrowLeft } from 'lucide-react';
 import Wordmark from '../../components/ui/Wordmark';
+import NotFoundPage from '../NotFoundPage';
 import './LegalPage.css';
 
 const PRIVACY_POLICY = `
@@ -120,25 +121,27 @@ const CONTENT_MAP = {
 import ReactMarkdown from 'react-markdown';
 import { useParams } from 'react-router-dom';
 
-export default function LegalPage({ type: typeProp, onBack }) {
+export default function LegalPage({ type: typeProp, lang = 'uz', onBack }) {
   const { type: typeParam } = useParams();
   const type = typeProp || typeParam;
-  const content = CONTENT_MAP[type] || PRIVACY_POLICY;
+  const content = Object.hasOwn(CONTENT_MAP, type) ? CONTENT_MAP[type] : null;
 
   useEffect(() => {
     window.scrollTo(0, 0);
   }, [type]);
 
+  if (!content) return <NotFoundPage lang={lang} />;
   return (
     <div className="legal">
       <header className="legal__bar">
         <Wordmark href="/" />
         <button type="button" className="btn btn--ghost btn--sm" onClick={onBack}>
-          <ArrowLeft size={16} aria-hidden="true" /> Ortga qaytish
+          <ArrowLeft size={16} aria-hidden="true" /> {lang === 'ru' ? 'Назад' : 'Ortga qaytish'}
         </button>
       </header>
       <main className="legal__body">
-        <article className="prose legal__text">
+        {lang === 'ru' && <p className="notice">Документ опубликован на узбекском языке.</p>}
+        <article className="prose legal__text" lang="uz">
           <ReactMarkdown>{content}</ReactMarkdown>
         </article>
       </main>

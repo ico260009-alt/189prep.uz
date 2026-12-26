@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import { supabase } from '../../../lib/supabase';
+import { allRows } from '../queries';
 import { PageHead, LoadingState, ErrorState, EmptyState } from '../../../components/ui/States';
 
 const SYSTEM_LABEL = { dtm: 'DTM', milliy_sertifikat: 'Milliy', ielts: 'IELTS', sat: 'SAT', alevel: 'A-Level' };
@@ -25,12 +26,12 @@ export default function AdminAnalytics() {
       const since = (days) => new Date(Date.now() - days * 86400000).toISOString();
 
       const results = await Promise.all([
-        supabase.from('test_sessions').select('user_id').gte('created_at', today.toISOString()),
+        allRows(() => supabase.from('test_sessions').select('id, user_id').gte('created_at', today.toISOString()).order('id')),
         supabase.from('test_sessions').select('*', { count: 'exact', head: true }).is('learning_kind', null).gte('completed_at', today.toISOString()),
         supabase.from('test_sessions').select('*', { count: 'exact', head: true }).is('learning_kind', null).gte('completed_at', since(7)),
         supabase.from('test_sessions').select('*', { count: 'exact', head: true }).is('learning_kind', null).gte('completed_at', since(30)),
-        supabase.from('test_sessions').select('score, mock_tests(id, title, subject, exam_system)').is('learning_kind', null).not('score', 'is', null),
-        supabase.from('attempts').select('question_id, is_correct, user_answer, questions(text, topic), test_sessions(learning_kind)'),
+        allRows(() => supabase.from('test_sessions').select('id, score, mock_tests(id, title, subject, exam_system)').is('learning_kind', null).not('score', 'is', null).order('id')),
+        allRows(() => supabase.from('attempts').select('id, question_id, is_correct, user_answer, questions(text, topic), test_sessions(learning_kind)').order('id')),
       ]);
       const failed = results.find((r) => r.error);
       if (failed) throw failed.error;
@@ -38,7 +39,7 @@ export default function AdminAnalytics() {
 
       const mocks = {};
       const subjects = {};
-      (sessions.data || []).forEach((ts) => {
+      sessions.forEach((ts) => {
         const m = ts.mock_tests;
         if (!m) return;
         const entry = mocks[m.id] || (mocks[m.id] = { title: m.title, system: m.exam_system, total: 0, count: 0 });
@@ -49,7 +50,7 @@ export default function AdminAnalytics() {
       });
 
       setStats({
-        activeToday: new Set((active.data || []).map((s) => s.user_id)).size,
+        activeToday: new Set(active.map((s) => s.user_id)).size,
         mocksToday: todayCount.count || 0,
         last7Days: week.count || 0,
         last30Days: month.count || 0,
@@ -62,7 +63,7 @@ export default function AdminAnalytics() {
 
       const qs = {};
       // Practice repeats questions a student got wrong, so it says nothing about their difficulty.
-      (attempts.data || []).filter((a) => !a.test_sessions?.learning_kind).forEach((a) => {
+      attempts.filter((a) => !a.test_sessions?.learning_kind).forEach((a) => {
         const q = qs[a.question_id] || (qs[a.question_id] = {
           id: a.question_id, text: a.questions?.text || 'Matnsiz savol', topic: a.questions?.topic || 'Mavzusiz',
           total: 0, correct: 0, wrong: 0, skipped: 0, wrongAnswers: {},
@@ -88,12 +89,15 @@ export default function AdminAnalytics() {
 
   useEffect(() => {
     loadAnalytics();
+    // One submitted exam writes dozens of rows: reload once after them.
+    let reload;
+    const reloadSoon = () => { clearTimeout(reload); reload = setTimeout(loadAnalytics, 3000); };
     const channel = supabase
       .channel('admin-analytics')
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'test_sessions' }, () => loadAnalytics())
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'attempts' }, () => loadAnalytics())
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'test_sessions' }, reloadSoon)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'attempts' }, reloadSoon)
       .subscribe();
-    return () => { supabase.removeChannel(channel); };
+    return () => { clearTimeout(reload); supabase.removeChannel(channel); };
   }, [loadAnalytics]);
 
   const term = qSearch.trim().toLowerCase();

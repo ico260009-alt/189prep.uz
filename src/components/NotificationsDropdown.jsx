@@ -43,8 +43,13 @@ export default function NotificationsDropdown({ user, lang }) {
         setIsOpen(false);
       }
     };
+    const handleKey = (event) => { if (event.key === 'Escape') setIsOpen(false); };
     document.addEventListener('mousedown', handleClickOutside);
-    return () => document.removeEventListener('mousedown', handleClickOutside);
+    document.addEventListener('keydown', handleKey);
+    return () => {
+      document.removeEventListener('mousedown', handleClickOutside);
+      document.removeEventListener('keydown', handleKey);
+    };
   }, []);
 
   const markAsRead = async () => {

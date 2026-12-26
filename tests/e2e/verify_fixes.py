@@ -105,7 +105,7 @@ def profile_checks(browser):
         rpc_calls.append(json.loads(route.request.post_data or "{}"))
         route.fulfill(status=200, content_type="application/json", body=json.dumps(saved))
 
-    ctx = new_context(browser, {"/rest/v1/rpc/update_my_profile": ok_rpc})
+    ctx = new_context(browser, {"/rest/v1/rpc/save_my_profile": ok_rpc})
     page = ctx.new_page()
     dialogs = []
     page.on("dialog", lambda d: (dialogs.append(d.message), d.dismiss()))
@@ -126,7 +126,7 @@ def profile_checks(browser):
         route.fulfill(status=400, content_type="application/json",
                       body=json.dumps({"code": "P0001", "message": "Invalid phone number format", "details": None, "hint": None}))
 
-    ctx = new_context(browser, {"/rest/v1/rpc/update_my_profile": bad_rpc})
+    ctx = new_context(browser, {"/rest/v1/rpc/save_my_profile": bad_rpc})
     page = ctx.new_page()
     dialogs = []
     page.on("dialog", lambda d: (dialogs.append(d.message), d.dismiss()))

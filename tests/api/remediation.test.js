@@ -55,6 +55,7 @@ function resetTables() {
   fake.tables.session_questions = [];
   fake.tables.login_logs = [];
   fake.tables.free_essay_gradings = [];
+  fake.tables.essay_results = [];
   fake.onAdminCreateUser = null;
   aiCalls.length = 0;
   logs.length = 0;
@@ -212,6 +213,8 @@ describe('SEC-03: one free essay grading per user and essay question', () => {
   test('a free user cannot get a second free grading by starting a new session of the same mock', async () => {
     const s1 = addSession('free', T_ESSAY);
     assert.equal((await call('/api/grade-essay', { user: 'free', body: essay(s1) })).status, 200);
+    assert.deepEqual(fake.tables.essay_results.map((x) => x.session_id), [s1], 'the grade is kept with its exam');
+    fake.tables.essay_results = [];
     const s2 = addSession('free', T_ESSAY);
     const r = await call('/api/grade-essay', { user: 'free', body: essay(s2) });
     assert.equal(r.status, 403);

@@ -1,7 +1,9 @@
 import React, { useState, useEffect } from 'react';
 import { Send, Plus, MessageSquare, Trash2 } from 'lucide-react';
 import ProGate from '../../../components/ui/ProGate';
-import ReactMarkdown from 'react-markdown';
+import MathMarkdown from '../../../components/MathMarkdown';
+import { questionTexts } from '../../../lib/studentQuestions';
+import { readChats, recentHistory } from '../../../lib/tutorChats';
 import { supabase } from '../../../lib/supabase';
 import { isSubscriptionActive } from '../../../lib/entitlements';
 
@@ -14,15 +16,10 @@ export default function AiTutorView({ lang, user, stats, onNavigate }) {
 
   const [sessions, setSessions] = useState(() => {
     if (!user) return [];
-    const saved = localStorage.getItem(STORAGE_KEY);
-    if (saved) {
-      try {
-        const parsed = JSON.parse(saved);
-        if (parsed && parsed.length > 0) return parsed;
-      } catch (e) {
-        console.error("Failed to parse chat sessions", e);
-      }
-    }
+    let saved = null;
+    try { saved = localStorage.getItem(STORAGE_KEY); } catch { /* storage blocked */ }
+    const chats = readChats(saved);
+    if (chats.length > 0) return chats;
     return [{ id: Date.now().toString(), title: isUz ? "Yangi suhbat" : "Новая беседа", messages: [{ role: 'model', content: initialGreeting }] }];
   });
 
@@ -34,44 +31,28 @@ export default function AiTutorView({ lang, user, stats, onNavigate }) {
   useEffect(() => {
     async function loadMistakesForAI() {
       if (!user) return;
-      const { data: allAttempts } = await supabase
-        .from('attempts')
-        .select('question_id, is_correct, created_at, questions(text, topic, mock_tests(title))')
-        .eq('user_id', user.id)
-        .order('created_at', { ascending: false })
-        .limit(50); // Get last 50 attempts
-
-      if (allAttempts) {
-        const statusMap = new Map();
-        for (const att of allAttempts) {
-          if (!statusMap.has(att.question_id)) {
-            statusMap.set(att.question_id, att);
-          }
-        }
-        
-        const currentMistakes = [];
-        statusMap.forEach((att) => {
-          if (!att.is_correct) {
-            currentMistakes.push({
-              text: att.questions?.text,
-              topic: att.questions?.topic,
-              mock: att.questions?.mock_tests?.title
-            });
-          }
-        });
-        
-        setAiContext(prev => ({
-           ...prev,
-           recent_mistakes_from_mocks: currentMistakes.slice(0, 5)
-        }));
-      }
+      // The latest answers are enough here, not the whole history.
+      const { data: latest, error } = await supabase.from('attempts').select('question_id, is_correct')
+        .eq('user_id', user.id).order('created_at', { ascending: false }).limit(50);
+      if (error) return;
+      const seen = new Map();
+      for (const a of latest) if (!seen.has(a.question_id)) seen.set(a.question_id, a.is_correct);
+      const ids = [...seen].filter(([, ok]) => !ok).map(([id]) => id).slice(0, 5);
+      const texts = await questionTexts(supabase, ids);
+      setAiContext({
+        ...stats,
+        recent_mistakes_from_mocks: ids.filter((id) => texts.has(id)).map((id) => {
+          const q = texts.get(id);
+          return { text: q.text, topic: q.topic, mock: q.test_title };
+        }),
+      });
     }
     loadMistakesForAI();
   }, [user, stats]);
 
   useEffect(() => {
     if (user && sessions.length > 0) {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(sessions));
+      try { localStorage.setItem(STORAGE_KEY, JSON.stringify(sessions)); } catch { /* full or blocked: the chat still works */ }
     }
   }, [sessions, user, STORAGE_KEY]);
 
@@ -129,7 +110,7 @@ export default function AiTutorView({ lang, user, stats, onNavigate }) {
           'Authorization': 'Bearer ' + ((await supabase.auth.getSession()).data.session?.access_token || '')
         },
         body: JSON.stringify({
-          history: currentSession.messages,
+          history: recentHistory(currentSession.messages),
           message: input,
           lang,
           userContext: aiContext
@@ -210,7 +191,7 @@ export default function AiTutorView({ lang, user, stats, onNavigate }) {
             {activeSession?.messages.map((msg, idx) => (
               <div key={idx} className={`msg msg--${msg.role === 'user' ? 'user' : 'ai'}`}>
                 <span className="visually-hidden">{msg.role === 'user' ? (ru ? 'Вы:' : 'Siz:') : (ru ? 'Наставник:' : 'Ustoz:')}</span>
-                <div className="msg__body prose"><ReactMarkdown>{msg.content}</ReactMarkdown></div>
+                <div className="msg__body prose"><MathMarkdown>{msg.content}</MathMarkdown></div>
               </div>
             ))}
             {isLoading && (

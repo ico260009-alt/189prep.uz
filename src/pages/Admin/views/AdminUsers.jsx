@@ -4,6 +4,7 @@ import Modal from '../../../components/ui/Modal';
 import { PageHead, LoadingState, ErrorState } from '../../../components/ui/States';
 import { formatDay, formatDayTime } from '../../../lib/format';
 import { useAdminFeedback } from '../useAdminFeedback';
+import { allRows } from '../queries';
 import { supabase } from '../../../lib/supabase';
 import { tierLabel } from '../../../data/plans';
 import { renewalExpiry, tashkentDate, endOfTashkentDay } from '../../../../shared/subscriptionRenewal.js';
@@ -55,13 +56,11 @@ export default function AdminUsers() {
 
   const fetchUsers = async () => {
     try {
-      const { data, error } = await supabase
+      setUsers(await allRows(() => supabase
         .from('profiles')
         .select('*')
-        .order('role', { ascending: false });
-
-      if (error) throw error;
-      setUsers(data || []);
+        .order('role', { ascending: false })
+        .order('id')));
       setLoadError('');
     } catch (err) {
       console.error('Error fetching users:', err);
@@ -98,6 +97,7 @@ export default function AdminUsers() {
     try {
       const { error } = await supabase.from('profiles').update({ role: newRole }).eq('id', userId);
       if (error) throw lastAdminError(error);
+      setUsers((list) => list.map((u) => (u.id === userId ? { ...u, role: newRole } : u)));
       notify(newRole === 'admin' ? 'Admin huquqi berildi' : 'Admin huquqi olindi');
       if (selectedUser?.id === userId) setSelectedUser({ ...selectedUser, role: newRole });
       fetchUsers();
@@ -115,6 +115,7 @@ export default function AdminUsers() {
     try {
       const { error } = await supabase.from('profiles').update({ is_suspended: !isSuspended }).eq('id', userId);
       if (error) throw lastAdminError(error);
+      setUsers((list) => list.map((u) => (u.id === userId ? { ...u, is_suspended: !isSuspended } : u)));
       notify(isSuspended ? 'Blokdan chiqarildi' : 'Bloklandi');
       if (selectedUser?.id === userId) setSelectedUser({ ...selectedUser, is_suspended: !isSuspended });
       fetchUsers();
@@ -184,7 +185,7 @@ export default function AdminUsers() {
   const handlePasswordReset = async () => {
     if (!selectedUser?.email) { notify("Foydalanuvchida email yo'q", 'error'); return; }
     try {
-      const { error } = await supabase.auth.resetPasswordForEmail(selectedUser.email);
+      const { error } = await supabase.auth.resetPasswordForEmail(selectedUser.email, { redirectTo: `${window.location.origin}/reset-password` });
       if (error) throw error;
       notify(`Parolni tiklash havolasi ${selectedUser.email} ga yuborildi`);
     } catch (err) {
@@ -202,8 +203,8 @@ export default function AdminUsers() {
     
     setDetailsLoading(true);
     try {
-      const { data: attempts } = await supabase.from('attempts').select('is_correct').eq('user_id', user.id);
-      const { data: sessions } = await supabase.from('test_sessions').select('score, completed_at, mock_tests(title)').eq('user_id', user.id).is('learning_kind', null).order('completed_at', { ascending: false });
+      const attempts = await allRows(() => supabase.from('attempts').select('id, is_correct').eq('user_id', user.id).order('id'));
+      const { data: sessions } = await supabase.from('test_sessions').select('score, completed_at, mock_tests(title)').is('learning_kind', null).eq('user_id', user.id).order('completed_at', { ascending: false });
       const { data: loginLogs } = await supabase.from('login_logs').select('*').eq('user_id', user.id).order('created_at', { ascending: false }).limit(20);
 
       let totalAttempts = 0;

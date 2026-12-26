@@ -1,4 +1,5 @@
 import React, { useState, useEffect, lazy, Suspense } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import {
   LayoutDashboard, Users, BookOpen, Settings, LogOut, ArrowLeft, BarChart2, Bell, Shield, FileText, List, Menu, X,
 } from 'lucide-react';
@@ -37,15 +38,20 @@ const NAV = [
 ];
 
 export default function AdminLayout({ onLogout, onExitAdmin }) {
-  const [activeView, setActiveView] = useState(() => {
+  // The section is in the address (?view=), so the browser's Back button moves between
+  // sections. Without it: the section that was open last.
+  const [params, setParams] = useSearchParams();
+  const [lastView] = useState(() => {
     try {
       const saved = JSON.parse(localStorage.getItem('admin_activeView'));
-      return VIEWS[saved] ? saved : 'dashboard';
+      return Object.hasOwn(VIEWS, saved) ? saved : 'dashboard';
     } catch { return 'dashboard'; }
   });
+  const asked = params.get('view');
+  const activeView = asked && Object.hasOwn(VIEWS, asked) ? asked : lastView;
   const [menuOpen, setMenuOpen] = useState(false);
 
-  useEffect(() => localStorage.setItem('admin_activeView', JSON.stringify(activeView)), [activeView]);
+  useEffect(() => { try { localStorage.setItem('admin_activeView', JSON.stringify(activeView)); } catch { /* storage blocked */ } }, [activeView]);
   useEffect(() => {
     if (!menuOpen) return undefined;
     const onKey = (e) => { if (e.key === 'Escape') setMenuOpen(false); };
@@ -53,7 +59,7 @@ export default function AdminLayout({ onLogout, onExitAdmin }) {
     return () => document.removeEventListener('keydown', onKey);
   }, [menuOpen]);
 
-  const go = (id) => { setActiveView(id); setMenuOpen(false); };
+  const go = (id) => { if (id !== activeView) setParams({ view: id }); setMenuOpen(false); };
   const View = VIEWS[activeView];
 
   return (

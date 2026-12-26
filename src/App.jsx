@@ -1,4 +1,4 @@
-import React, { useState, useEffect, lazy, Suspense } from 'react';
+import React, { useState, useEffect, useRef, lazy, Suspense } from 'react';
 import { Routes, Route, Navigate, useNavigate, useLocation } from 'react-router-dom';
 import Navbar from './components/layout/Navbar';
 import LandingPage from './pages/LandingPage/LandingPage';
@@ -19,6 +19,7 @@ const NotFoundPage = lazy(() => import('./pages/NotFoundPage'));
 const ScoreReportModal = lazy(() => import('./components/exam/ScoreReportModal'));
 const ExamReviewPage = lazy(() => import('./pages/ExamArena/ExamReviewPage'));
 import { supabase } from './lib/supabase';
+import { readLang } from './lib/i18n';
 import { buildPresenceKey, buildPresencePayload, startPresenceHeartbeat } from './lib/presence';
 import { safeInternalPath } from '../shared/authValidation.js';
 
@@ -59,18 +60,28 @@ function clearAllExamLocalCaches() {
 
 // ─── Route Guards ─────────────────────────────────────────────────────────────
 
+// True from "Sign out" until the next sign-in. The page being left redirects at the same time
+// as handleLogout; both must lead to the landing page, and the next person to sign in must
+// not be sent to the section the previous one was in.
+let signedOutByUser = false;
+
+function SignInRedirect({ from }) {
+  return signedOutByUser ? <Navigate to="/" replace /> : <Navigate to="/login" state={{ from }} replace />;
+}
+
 /** Redirects to /login if not authenticated (saves the intended path for redirect-back) */
 function PrivateRoute({ user, isInitializing, children }) {
   const location = useLocation();
   if (isInitializing) return <div className="page-state" aria-busy="true" />;
-  if (!user) return <Navigate to="/login" state={{ from: location }} replace />;
+  if (!user) return <SignInRedirect from={location} />;
   return children;
 }
 
 /** Redirects non-admins to 404 */
 function AdminRoute({ user, isAdmin, isInitializing, children }) {
+  const location = useLocation();
   if (isInitializing) return <div className="page-state" aria-busy="true" />;
-  if (!user) return <Navigate to="/login" replace />;
+  if (!user) return <SignInRedirect from={location} />;
   if (!isAdmin) return <Navigate to="/404" replace />;
   return children;
 }
@@ -92,7 +103,7 @@ function ExamRoute({ user, isInitializing, children }) {
   // when this component first renders after navigate('/exam') is called.
   const examConfig = ssGet(SESSION_EXAM_CONFIG_KEY);
   if (isInitializing) return <div className="page-state" aria-busy="true" />;
-  if (!user) return <Navigate to="/login" state={{ from: location }} replace />;
+  if (!user) return <SignInRedirect from={location} />;
   if (!examConfig) return <Navigate to="/mocks" replace />;
   return children;
 }
@@ -106,15 +117,19 @@ function ExamResultsRoute({ user, isInitializing, children }) {
   const location = useLocation();
   const hasResult = !!ssGet(SESSION_EXAM_RESULT_KEY);
   if (isInitializing) return <div className="page-state" aria-busy="true" />;
-  if (!user) return <Navigate to="/login" state={{ from: location }} replace />;
-  if (!hasResult) return <Navigate to="/mocks" replace />;
+  if (!user) return <SignInRedirect from={location} />;
+  // "Take it again" has already replaced the result with the new exam.
+  if (!hasResult) return <Navigate to={ssGet(SESSION_EXAM_CONFIG_KEY) ? '/exam' : '/mocks'} replace />;
   return children;
 }
 
 /** Redirects already-authenticated users away from /login */
 function GuestRoute({ user, isInitializing, children }) {
+  const location = useLocation();
   if (isInitializing) return <div className="page-state" aria-busy="true" />;
-  if (user) return <Navigate to="/dashboard" replace />;
+  // Back to the page the visitor asked for before signing in. Only an internal path is
+  // ever followed (never a URL from the address bar or state).
+  if (user) return <Navigate to={safeInternalPath(location.state?.from?.pathname, '/dashboard')} replace />;
   return children;
 }
 
@@ -122,11 +137,9 @@ function GuestRoute({ user, isInitializing, children }) {
 
 export default function App() {
   const navigate = useNavigate();
-  const location = useLocation();
 
   const [lang, setLang] = useState(() => {
-    const saved = localStorage.getItem('app_lang');
-    return saved ? JSON.parse(saved) : 'uz';
+    try { return readLang(localStorage.getItem('app_lang')); } catch { return 'uz'; }
   });
   const [user, setUser] = useState(null);
   const [isAdmin, setIsAdmin] = useState(false);
@@ -142,13 +155,20 @@ export default function App() {
   }, [examConfig]);
 
   // Persist lang preference
-  useEffect(() => localStorage.setItem('app_lang', JSON.stringify(lang)), [lang]);
+  useEffect(() => { try { localStorage.setItem('app_lang', JSON.stringify(lang)); } catch { /* storage blocked */ } }, [lang]);
 
   // ── Auth helpers ─────────────────────────────────────────────────────────────
 
+  const profileRef = useRef(null);
   const fetchProfile = async (userId) => {
     if (!userId) return { isAdmin: false, profile: null };
-    const { data } = await supabase.from('profiles').select('*').eq('id', userId).single();
+    const { data, error } = await supabase.from('profiles').select('*').eq('id', userId).single();
+    if (error) {
+      // Keep what is already known: a failed re-read must not turn a Pro user into a free one.
+      console.error('Profile could not be loaded:', error);
+      const known = profileRef.current;
+      if (known?.id === userId) return { isAdmin: known.role === 'admin', profile: known };
+    } else profileRef.current = data;
     return { isAdmin: data?.role === 'admin', profile: data };
   };
 
@@ -187,6 +207,7 @@ export default function App() {
       }
 
       if (session?.user) {
+        if (event === 'SIGNED_IN') signedOutByUser = false;
         const { isAdmin: adminStatus, profile } = await fetchProfile(session.user.id);
         setUser(mergeUserWithProfile(session.user, profile));
         setIsAdmin(adminStatus);
@@ -263,6 +284,7 @@ export default function App() {
   // ── Action handlers ───────────────────────────────────────────────────────────
 
   const handleLogout = async () => {
+    signedOutByUser = true;
     await supabase.auth.signOut();
     setUser(null);
     setExamConfig(null);
@@ -276,14 +298,12 @@ export default function App() {
     setUser(prev => (prev ? { ...prev, ...fields } : prev));
   };
 
-  const handleAuthSuccess = (userData) => {
-    // The auth listener may already have loaded the full profile (name, subscription): keep it.
-    setUser((prev) => (prev?.id === userData.id ? prev : userData));
-    // Redirect back to the page the user was trying to visit before login,
-    // or to /dashboard as the default.
-    // Only an internal path is ever followed (never a URL from the address bar or state).
-    const from = safeInternalPath(location.state?.from?.pathname, '/dashboard');
-    navigate(from, { replace: true });
+  // Signed in: the plan and the name come from the profile, so it is read before the
+  // workspace opens. GuestRoute then leaves the login page.
+  const handleAuthSuccess = async (authUser) => {
+    const { isAdmin: adminStatus, profile } = await fetchProfile(authUser.id);
+    setIsAdmin(adminStatus);
+    setUser(mergeUserWithProfile(authUser, profile));
   };
 
   const handleStartExam = (testIdOrConfig) => {
@@ -315,16 +335,25 @@ export default function App() {
    * Saves result to sessionStorage (survives refresh) and navigates to /exam/results.
    */
   const handleExamComplete = (resultObj) => {
-    ssSet(SESSION_EXAM_RESULT_KEY, resultObj);
+    // The finished test is remembered, so "take it again" can start the same one.
+    ssSet(SESSION_EXAM_RESULT_KEY, { ...resultObj, examConfig: ssGet(SESSION_EXAM_CONFIG_KEY) });
     // Clear the exam config — the exam is over
     setExamConfig(null);
     navigate('/exam/results', { replace: true });
   };
 
-  const handleExitResults = () => {
+  const handleExitResults = (to) => {
     ssClear(SESSION_EXAM_RESULT_KEY, SESSION_EXAM_CONFIG_KEY);
     setExamConfig(null);
-    navigate('/mocks', { replace: true });
+    navigate(to, { replace: true });
+  };
+
+  const handleRetake = () => {
+    const cfg = ssGet(SESSION_EXAM_RESULT_KEY)?.examConfig;
+    if (cfg?.testId) handleStartExam(cfg.testId);
+    else if (cfg?.customConfig?.isALevel) handleStartExam(cfg.customConfig);
+    else if (cfg?.customConfig) handleStartCustomExam(cfg.customConfig);
+    else handleExitResults('/mocks');
   };
 
   const handleExitExam = () => {
@@ -340,7 +369,7 @@ export default function App() {
   // ── Routes ────────────────────────────────────────────────────────────────────
 
   return (
-    <Suspense fallback={<div className="page-state"><LoadingState /></div>}>
+    <Suspense fallback={<div className="page-state"><LoadingState label={lang === 'ru' ? 'Загрузка…' : undefined} /></div>}>
     <Routes>
       {/* ── Public ─────────────────────────────────────── */}
       <Route
@@ -370,6 +399,7 @@ export default function App() {
           <GuestRoute user={user} isInitializing={isInitializing}>
             <AuthPage
               lang={lang}
+              setLang={setLang}
               onAuthSuccess={handleAuthSuccess}
               onBackToHome={() => navigate('/')}
             />
@@ -381,7 +411,7 @@ export default function App() {
         path="/register"
         element={
           <GuestRoute user={user} isInitializing={isInitializing}>
-            <RegisterPage lang={lang} onBackToHome={() => navigate('/')} />
+            <RegisterPage lang={lang} setLang={setLang} onBackToHome={() => navigate('/')} />
           </GuestRoute>
         }
       />
@@ -398,7 +428,7 @@ export default function App() {
 
       <Route
         path="/legal/:type"
-        element={<LegalPage onBack={() => (window.history.length > 1 ? navigate(-1) : navigate('/'))} />}
+        element={<LegalPage lang={lang} onBack={() => (window.history.length > 1 ? navigate(-1) : navigate('/'))} />}
       />
 
       {/* ── Protected: Workspace tabs ───────────────────── */}
@@ -441,6 +471,7 @@ export default function App() {
               return (
                 <ExamLayout
                   user={user}
+                  lang={lang}
                   testId={cfg?.testId}
                   customConfig={cfg?.customConfig}
                   onExamComplete={handleExamComplete}
@@ -459,11 +490,11 @@ export default function App() {
           <ExamResultsRoute user={user} isInitializing={isInitializing}>
             <ScoreReportModal
               result={ssGet(SESSION_EXAM_RESULT_KEY)}
-              lang={lang}
-              onRestart={handleExitResults}
-              onExit={handleExitResults}
-              onHistory={() => { ssClear(SESSION_EXAM_RESULT_KEY, SESSION_EXAM_CONFIG_KEY); setExamConfig(null); navigate('/results', { replace: true }); }}
+              onRestart={handleRetake}
+              onExit={() => handleExitResults('/dashboard')}
+              onHistory={() => handleExitResults('/results')}
               user={user}
+              lang={lang}
             />
           </ExamResultsRoute>
         }
@@ -514,7 +545,7 @@ export default function App() {
       />
 
       {/* ── 404 ─────────────────────────────────────────── */}
-      <Route path="/404" element={<NotFoundPage />} />
+      <Route path="/404" element={<NotFoundPage lang={lang} />} />
       <Route path="*" element={<Navigate to="/404" replace />} />
     </Routes>
     </Suspense>

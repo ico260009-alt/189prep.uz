@@ -2,8 +2,10 @@ import React, { useState } from 'react';
 import { Play } from 'lucide-react';
 import { supabase } from '../../../lib/supabase';
 
+const UZBEK = "O'zbek tili";
+
 export default function CustomTestSetupView({ lang, onStartCustomTest }) {
-  const [subject, setSubject] = useState("O'zbek tili");
+  const [subject, setSubject] = useState(UZBEK);
   const [difficulty, setDifficulty] = useState([]);
   const [count, setCount] = useState(30);
   const [duration, setDuration] = useState(60);
@@ -23,9 +25,10 @@ export default function CustomTestSetupView({ lang, onStartCustomTest }) {
     try {
       // 1. Get tests matching the subject
       let queryTests = supabase.from('mock_tests').select('id');
-      if (subject) {
-        queryTests = queryTests.ilike('subject', `%${subject}%`);
-      }
+      queryTests = subject === UZBEK
+        // Admins file these tests under "Ona tili va adabiyot"; "_" matches any apostrophe.
+        ? queryTests.or('subject.ilike."%O_zbek tili%",subject.ilike."%Ona tili%"')
+        : queryTests.ilike('subject', `%${subject}%`);
       const { data: testData, error: testError } = await queryTests;
       if (testError) throw testError;
       if (!testData || testData.length === 0) {
@@ -61,7 +64,8 @@ export default function CustomTestSetupView({ lang, onStartCustomTest }) {
       onStartCustomTest({
         subject: subject,
         duration_minutes: duration,
-        questionIds: selectedIds
+        questionIds: selectedIds,
+        requestedCount: count
       });
     } catch (err) {
       console.error("Error generating custom exam:", err);
@@ -85,7 +89,7 @@ export default function CustomTestSetupView({ lang, onStartCustomTest }) {
         <div className="field">
           <label className="label" htmlFor="ct-subject">{ru ? 'Предмет' : 'Fan'}</label>
           <select id="ct-subject" className="select" value={subject} onChange={(e) => setSubject(e.target.value)}>
-            <option value="O'zbek tili">{ru ? 'Узбекский язык' : 'O‘zbek tili'}</option>
+            <option value={UZBEK}>{ru ? 'Узбекский язык' : 'O‘zbek tili'}</option>
             <option value="Matematika">{ru ? 'Математика' : 'Matematika'}</option>
             <option value="Ingliz tili">{ru ? 'Английский язык' : 'Ingliz tili'}</option>
           </select>

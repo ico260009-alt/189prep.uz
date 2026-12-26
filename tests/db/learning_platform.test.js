@@ -89,7 +89,7 @@ describe('learning platform (migration 014)', { skip }, () => {
     past(qid(OPEN, 3), 40, '2', true), past(qid(OPEN, 4), 40, null, false), past(qid(OPEN, 5), 40, '  ', false), past(qid(HIDDEN, 99), 40, 'text', false),
   ].join(',')};`);
     acl.before = db.psql(ACL); acl.accessBefore = db.psql(ACCESS);
-    applyMigrationFiles(db, (f) => f >= '014');
+    applyMigrationFiles(db, (f) => f >= '014' && f < '016');
     acl.after = db.psql(ACL); acl.accessAfter = db.psql(ACCESS);
     acl.today = one("SELECT prosrc FROM pg_proc WHERE proname = 'learning_today'");
     // From here on a test can say what day it is.
@@ -322,7 +322,7 @@ describe('learning platform (migration 014)', { skip }, () => {
       assert.deepEqual(rows(), expected);
       const log = one(`SELECT count(*) FROM review_log WHERE user_id = '${OLD}'`);
       const today = definition('learning_today()');
-      applyMigrationFiles(db, (f) => f >= '014'); // a second run changes nothing
+      applyMigrationFiles(db, (f) => f >= '014' && f < '016'); // a second run changes nothing
       db.psql(today);
       assert.deepEqual([rows(), one(`SELECT count(*) FROM review_log WHERE user_id = '${OLD}'`)], [expected, log]);
       // Answers given while the migration was rolled back (no trigger): the wrong one resets the
@@ -330,7 +330,7 @@ describe('learning platform (migration 014)', { skip }, () => {
       db.psql(`ALTER TABLE attempts DISABLE TRIGGER trg_attempts_to_reviews;
         INSERT INTO attempts (user_id, test_id, question_id, user_answer, is_correct) VALUES ('${OLD}', '${tid(OPEN)}', '${qid(OPEN, 1)}', '2', true), ('${OLD}', '${tid(OPEN)}', '${qid(OPEN, 2)}', '0', false);
         ALTER TABLE attempts ENABLE TRIGGER trg_attempts_to_reviews;`);
-      applyMigrationFiles(db, (f) => f >= '014'); db.psql(today);
+      applyMigrationFiles(db, (f) => f >= '014' && f < '016'); db.psql(today);
       assert.deepEqual(rows(), [expected[0], `1002|active|0|${day(-1)}|2`]);
       assert.deepEqual([db.psql(ACL).length, db.psql(ACCESS)], [acl.after.length, acl.accessAfter]);
     });

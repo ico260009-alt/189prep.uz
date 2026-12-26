@@ -24,7 +24,7 @@ export default function AdminSettings() {
                   <tr key={p.id}>
                     <td>Pro</td>
                     <td className="num fig">{p.months} oy</td>
-                    <td className="num fig">{formatPrice(p.price, 'uz')} UZS</td>
+                    <td className="num fig">{formatPrice(p.price)} UZS</td>
                   </tr>
                 ))}
               </tbody>

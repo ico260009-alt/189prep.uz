@@ -30,9 +30,9 @@ describe('profile save (audit: Profile save always shows an error)', () => {
     assert.match(read('src/pages/Workspace/WorkspaceLayout.jsx'), /<ProfileView[^>]*onProfileUpdated=\{onProfileUpdated\}/);
   });
 
-  test('RPC arguments are cleaned to match update_my_profile validation', () => {
-    assert.deepEqual(buildProfileRpcArgs({ fullName: '  Ali  ', phone: '+998 90-123-45-67', targetScore: '189', targetUniversity: ' TATU ', examDate: '2027-06-01T09:00' }), {
-      p_full_name: 'Ali', p_phone: '+998901234567', p_target_score: '189', p_target_university: 'TATU', p_exam_date: '2027-06-01T09:00',
+  test('RPC arguments are cleaned to match save_my_profile validation', () => {
+    assert.deepEqual(buildProfileRpcArgs({ fullName: '  Ali  ', phone: '+998 90-123-45-67', targetUniversity: ' TATU ' }), {
+      p_full_name: 'Ali', p_phone: '+998901234567', p_target_university: 'TATU',
     });
     assert.equal(buildProfileRpcArgs({ phone: '+' }).p_phone, null);
     assert.equal(buildProfileRpcArgs({ fullName: '   ' }).p_full_name, null);
