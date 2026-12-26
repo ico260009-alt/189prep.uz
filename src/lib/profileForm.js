@@ -1,7 +1,9 @@
 // Pure helpers behind ProfileView's save button (kept outside the component so they can
 // be unit-tested without a browser).
 
-// Arguments for the update_my_profile() RPC (supabase/migrations/001_full_schema.sql).
+// Arguments for the update_my_profile() RPC (supabase/migrations/001_full_schema.sql). A field
+// that is left out becomes NULL, which the RPC reads as "keep the saved value": the target score
+// and exam date are changed with the study goal (learning_save_goals) and not sent from here.
 export function buildProfileRpcArgs(formData) {
   const cleanPhone = formData.phone ? formData.phone.replace(/[\s-]/g, '') : null;
   const finalPhone = (cleanPhone === '+' || cleanPhone === '') ? null : cleanPhone;

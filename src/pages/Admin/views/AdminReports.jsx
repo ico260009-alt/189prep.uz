@@ -39,9 +39,9 @@ export default function AdminReports() {
         .sort((a, b) => b.avg - a.avg)
         .slice(0, 5));
 
-      const attempts = await allRows(() => supabase.from('attempts').select('id, is_correct, questions(topic)').order('id'));
+      const attempts = await allRows(() => supabase.from('attempts').select('id, is_correct, questions(topic), test_sessions(learning_kind)').order('id'));
       const topics = {};
-      attempts.forEach((a) => {
+      attempts.filter((a) => !a.test_sessions?.learning_kind).forEach((a) => {
         const topic = a.questions?.topic || 'Mavzusiz';
         const t = topics[topic] || (topics[topic] = { total: 0, wrong: 0 });
         t.total += 1;
@@ -81,7 +81,7 @@ export default function AdminReports() {
   const handleExportTests = async () => {
     setExporting('tests');
     try {
-      const { data, error: err } = await supabase.from('test_sessions').select('id, user_id, score, completed_at, mock_tests(title, exam_system)');
+      const { data, error: err } = await supabase.from('test_sessions').select('id, user_id, score, completed_at, mock_tests(title, exam_system)').is('learning_kind', null);
       if (err) throw err;
       if (!data?.length) { notify("Eksport uchun ma'lumot yo'q", 'warning'); return; }
       downloadCsv('testlar.csv', toCsv(

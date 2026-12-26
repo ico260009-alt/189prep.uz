@@ -1,5 +1,7 @@
 import React, { useState } from 'react';
-import { Send } from 'lucide-react';
+import { ArrowLeft, Send } from 'lucide-react';
+import { useLocation, useNavigate } from 'react-router-dom';
+import { safeInternalPath } from '../../../../shared/authValidation.js';
 import { getPlanCards, formatPrice, tierLabel } from '../../../data/plans';
 import { isSubscriptionActive } from '../../../lib/entitlements';
 import { formatDay } from '../../../lib/format';
@@ -9,6 +11,9 @@ import { formatDay } from '../../../lib/format';
 // Plans, prices and features come from src/data/plans.js (shared with the landing page).
 export default function PricingView({ lang, user }) {
   const isUz = lang !== 'ru';
+  const navigate = useNavigate();
+  // The screen that offered Pro: the student goes back to it, before or after upgrading.
+  const from = safeInternalPath(useLocation().state?.from, null);
   const code = isUz ? 'uz' : 'ru';
   const cards = getPlanCards(code);
   const free = cards.find((c) => c.id === 'free');
@@ -28,6 +33,12 @@ export default function PricingView({ lang, user }) {
           <p>{isUz ? 'Pro bitta: 1 yoki 3 oyga. Imkoniyatlar bir xil, farqi muddat va narxda.' : 'Pro один: на 1 или 3 месяца. Возможности одинаковые, отличаются срок и цена.'}</p>
         </div>
       </header>
+
+      {from && (
+        <p><button type="button" className="btn btn--ghost btn--sm" onClick={() => navigate(from)}>
+          <ArrowLeft size={16} aria-hidden="true" /> {isUz ? 'Ortga qaytish' : 'Вернуться назад'}
+        </button></p>
+      )}
 
       <section className="panel sub-status" aria-labelledby="sub-status-title">
         <h2 id="sub-status-title" className="t-small t-muted">{isUz ? 'Hozirgi holat' : 'Сейчас'}</h2>

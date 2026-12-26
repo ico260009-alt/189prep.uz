@@ -11,12 +11,17 @@ import { asyncHandler } from './lib/asyncHandler.js';
 import { cacheGet, cacheSet } from './lib/cache.js';
 import { createRateLimitStore } from './lib/rateLimitStore.js';
 import { rejectIfNotUuid, isUuid } from './lib/validate.js';
-import { extractGeminiText, extractGroqText } from './lib/aiResponse.js';
+import { extractGeminiText } from './lib/aiResponse.js';
+import { askGroq } from './lib/groq.js';
 import { ipBlacklistMiddleware } from './lib/ipBlacklist.js';
 import { loadProfileEntitlement, requirePaidSubscription, requireActiveAccount, requireAdmin } from './lib/entitlements.js';
 import { verifyTelegramPayload } from './lib/telegramAuth.js';
 import { registerExamApi, sendError, UnavailableError } from './lib/examApi.js';
 import { registerExamPdf } from './lib/examPdf.js';
+import { registerLearningApi } from './lib/learningApi.js';
+import { registerAnalyticsApi } from './lib/learning/analyticsApi.js';
+import { registerPlanApi } from './lib/learning/planApi.js';
+import { registerExplainApi } from './lib/learning/explainApi.js';
 import { askGeminiAboutImage, sendGeminiError } from './lib/geminiRequest.js';
 import { writtenAnswerMatches } from './shared/writtenAnswer.js';
 import { verifyTurnstile, isValidCaptchaTokenShape } from './lib/turnstile.js';
@@ -163,7 +168,7 @@ app.use((req, res, next) => {
 const LONG_RUNNING_PATHS = new Set([
   '/parse-pdf', '/api/detect-boxes', '/api/parse-cropped', '/api/submit-exam',
   '/api/grade-answer', '/api/grade-essay', '/api/analyze-progress', '/api/ai-tutor',
-  '/api/start-exam', '/api/get-exam-questions', '/api/exam/finalize-expired',
+  '/api/start-exam', '/api/get-exam-questions', '/api/exam/finalize-expired', '/api/learning/explain',
 ]);
 app.use((req, res, next) => {
   const ms = LONG_RUNNING_PATHS.has(req.path) ? 60000 : 10000;
@@ -206,6 +211,15 @@ const saveLimiter = rateLimit({
   max: 120,
   keyGenerator,
   store: rateLimitStore('examsave'),
+  message: { error: 'Too many requests, please try again later.' }
+});
+
+// Learning screens: reads and starting sets (answers use saveLimiter).
+const learningLimiter = rateLimit({
+  windowMs: 60 * 1000,
+  max: 90,
+  keyGenerator,
+  store: rateLimitStore('learning'),
   message: { error: 'Too many requests, please try again later.' }
 });
 
@@ -994,6 +1008,12 @@ const examApi = registerExamApi(app, {
 });
 registerExamPdf(app, { supabaseAdmin, supabaseUrl, authMiddleware, apiLimiter, requireActiveAccount, ...examApi });
 
+// Goals, daily set, practice, reviews, plan, analytics and AI explanations (migration 014).
+const learning = registerLearningApi(app, { supabaseAdmin, authMiddleware, learningLimiter, saveLimiter, requireActiveAccount });
+registerAnalyticsApi(learning);
+registerPlanApi(learning);
+registerExplainApi(learning, { aiLimiter });
+
 const PRACTICE_DIFFICULTIES = new Set(['easy', 'medium', 'hard']);
 
 app.post('/api/start-practice', authMiddleware, apiLimiter, requireActiveAccount(supabaseAdmin), async (req, res) => {
@@ -1110,6 +1130,7 @@ app.post('/api/check-answer', authMiddleware, strictLimiter, requireActiveAccoun
     if (rpcError) {
       // Fixed client messages: the database text is never passed through.
       const msg = rpcError.message || '';
+      if (msg.includes('practice_limit')) return res.status(403).json({ error: 'Daily practice limit reached', code: 'practice_limit' });
       if (msg.includes('locked until its exam is over')) return res.status(403).json({ error: 'This question is locked until its exam is over', code: 'answer_locked' });
       if (msg.includes('Account suspended')) return res.status(403).json({ error: 'Account suspended or profile not found', code: 'account_unavailable' });
       if (msg.includes('cannot be checked in practice')) return res.status(400).json({ error: 'Essays cannot be checked in practice' });
@@ -1259,8 +1280,7 @@ app.post('/api/grade-essay', authMiddleware, aiLimiter, async (req, res) => {
       return res.status(400).json({ error: 'Topic too long' });
     }
 
-    const GROQ_API_KEY = process.env.GROQ_API_KEY;
-    if (!GROQ_API_KEY) {
+    if (!process.env.GROQ_API_KEY) {
       return res.status(500).json({ error: 'GROQ_API_KEY is not set on the server' });
     }
 
@@ -1311,28 +1331,13 @@ Essay:
 ${essay}
 """`;
 
-    const response = await fetch('https://api.groq.com/openai/v1/chat/completions', {
-      method: 'POST',
-      headers: {
-        'Authorization': `Bearer ${GROQ_API_KEY}`,
-        'Content-Type': 'application/json'
-      },
-      body: JSON.stringify({
-        messages: [
-          { role: 'system', content: systemPrompt },
-          { role: 'user', content: userMessage }
-        ],
-        model: 'llama-3.3-70b-versatile',
-        temperature: 0.2,
-        response_format: { type: "json_object" }
-      })
+    const { data: jsonResponse } = await askGroq({
+      messages: [
+        { role: 'system', content: systemPrompt },
+        { role: 'user', content: userMessage }
+      ],
+      temperature: 0.2, json: true
     });
-
-    const data = await response.json();
-    if (!response.ok) throw new Error(JSON.stringify(data));
-
-    const text = extractGroqText(data);
-    const jsonResponse = JSON.parse(text);
 
     // Ona tili: the AI grades out of 24. That is reported as is, as an AI estimate. There
     // is no published conversion from the essay score to the 75-point certificate scale,
@@ -1374,8 +1379,7 @@ app.post('/api/analyze-progress', authMiddleware, aiLimiter, requirePaidSubscrip
       return res.json({ analysis: lang === 'uz' ? "Test natijalari yetarli emas." : "Недостаточно результатов тестов." });
     }
 
-    const GROQ_API_KEY = process.env.GROQ_API_KEY;
-    if (!GROQ_API_KEY) {
+    if (!process.env.GROQ_API_KEY) {
       return res.status(500).json({ error: 'GROQ_API_KEY is not set on the server' });
     }
 
@@ -1391,28 +1395,13 @@ Respond in ${lang === 'uz' ? 'Uzbek' : 'Russian'} language. You must output vali
     const userMessage = `Test history data:
 ${JSON.stringify(testHistory)}`;
 
-    const response = await fetch('https://api.groq.com/openai/v1/chat/completions', {
-      method: 'POST',
-      headers: {
-        'Authorization': `Bearer ${GROQ_API_KEY}`,
-        'Content-Type': 'application/json'
-      },
-      body: JSON.stringify({
-        messages: [
-          { role: 'system', content: systemPrompt },
-          { role: 'user', content: userMessage }
-        ],
-        model: 'llama-3.3-70b-versatile',
-        temperature: 0.5,
-        response_format: { type: "json_object" }
-      })
+    const { data: jsonResponse } = await askGroq({
+      messages: [
+        { role: 'system', content: systemPrompt },
+        { role: 'user', content: userMessage }
+      ],
+      temperature: 0.5, json: true, effort: 'low'
     });
-
-    const data = await response.json();
-    if (!response.ok) throw new Error(JSON.stringify(data));
-
-    const text = extractGroqText(data);
-    const jsonResponse = JSON.parse(text);
     res.json(jsonResponse);
 
   } catch (error) {
@@ -1440,8 +1429,7 @@ app.post('/api/ai-tutor', authMiddleware, aiLimiter, requirePaidSubscription(sup
       return res.status(400).json({ error: 'Conversation history too long' });
     }
 
-    const GROQ_API_KEY = process.env.GROQ_API_KEY;
-    if (!GROQ_API_KEY) {
+    if (!process.env.GROQ_API_KEY) {
       return res.status(500).json({ error: 'GROQ_API_KEY is not set on the server' });
     }
 
@@ -1460,23 +1448,10 @@ Student context: ${userContext ? JSON.stringify(userContext).slice(0, 8000) : 'N
       }));
     formattedHistory.push({ role: 'user', content: message });
 
-    const response = await fetch('https://api.groq.com/openai/v1/chat/completions', {
-      method: 'POST',
-      headers: {
-        'Authorization': `Bearer ${GROQ_API_KEY}`,
-        'Content-Type': 'application/json'
-      },
-      body: JSON.stringify({
-        messages: [{ role: 'system', content: systemPrompt }, ...formattedHistory],
-        model: 'llama-3.3-70b-versatile',
-        temperature: 0.7
-      })
+    const { text: reply } = await askGroq({
+      messages: [{ role: 'system', content: systemPrompt }, ...formattedHistory],
+      temperature: 0.7, effort: 'low'
     });
-
-    const data = await response.json();
-    if (!response.ok) throw new Error(JSON.stringify(data));
-
-    const reply = extractGroqText(data);
     res.json({ reply });
 
   } catch (error) {

@@ -1,271 +1,251 @@
-import React, { useState, useEffect } from 'react';
-import { ArrowRight, Bot, ListChecks } from 'lucide-react';
-import { LoadingState, EmptyState } from '../../../components/ui/States';
+// The student's home page. One request (GET /api/learning/summary) says what to do now and what
+// is around it; the completed exams are read separately for the best result and the last ones.
+import { useEffect, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
+import { ArrowRight, Loader2 } from 'lucide-react';
+import { ErrorState } from '../../../components/ui/States';
 import NotificationsDropdown from '../../../components/NotificationsDropdown';
+import StartProblem, { learningErrorText, resetText } from '../../../components/learning/StartProblem';
+import DailyCard from '../../../components/learning/practice/DailyCard';
+import { plural, questionsText, whenText } from '../../../components/learning/practice/text';
+import WeakTopics from '../../../components/learning/WeakTopics';
+import { practiceBody, weakKey } from '../../../components/learning/goals/weakPractice';
+import GoalPanel from '../../../components/learning/goals/GoalPanel';
+import { nextStep } from '../../../components/learning/goals/nextStep';
+import { hasHistory, shouldSetUpGoal } from '../../../components/learning/goals/firstVisit';
+import { scoreText } from '../../../components/learning/goals/goalForm';
 import { supabase } from '../../../lib/supabase';
+import { learningApi } from '../../../lib/learningApi';
+import { useLearningData, useStartSet } from '../../../lib/useLearning';
 import { formatDay } from '../../../lib/format';
+import { subjectLabel, topicLabel } from '../../../../shared/learning.js';
+import './Dashboard.css';
 
-export default function DashboardView({ lang, user, onNavigate, stats }) {
-  const [daysLeft, setDaysLeft] = useState(0);
-  const [countdownStr, setCountdownStr] = useState('');
-  const [examDate, setExamDate] = useState(null);
-  const [recentActivity, setRecentActivity] = useState([]);
-  const [loadingStats, setLoadingStats] = useState(true);
-  const [liveStats, setLiveStats] = useState({ streak: 0, avgScore: 0, dtmCount: 0, total: 0 });
+const RECENT = 3;
 
-  // Fetch real stats and profile from Supabase
+// Exams only: practice sets are not results.
+async function loadExams(userId) {
+  const { data, error } = await supabase
+    .from('test_sessions')
+    .select('id, score, max_score, completed_at, mock_tests(title, exam_system)')
+    .eq('user_id', userId).eq('status', 'completed').is('learning_kind', null)
+    .order('completed_at', { ascending: false }).limit(200);
+  if (error) throw error;
+  return (data || []).map((s) => ({ id: s.id, title: s.mock_tests?.title || '', examSystem: s.mock_tests?.exam_system || null, score: Number(s.score) || 0, maxScore: s.max_score === null ? null : Number(s.max_score), completedAt: s.completed_at }));
+}
+
+function greeting(lang) {
+  const hour = new Date().getHours();
+  if (lang === 'ru') return hour < 12 ? 'Доброе утро' : hour < 18 ? 'Добрый день' : 'Добрый вечер';
+  return hour < 12 ? 'Xayrli tong' : hour < 18 ? 'Xayrli kun' : 'Xayrli kech';
+}
+
+export default function DashboardView({ lang, user, onNavigate, onStartExam, stats }) {
+  const navigate = useNavigate();
+  const ru = lang === 'ru'; const t = (uz, r) => (ru ? r : uz);
+  const { data: summary, error, loading, reload, setData } = useLearningData(() => learningApi.summary(), [user?.id]);
+  const { data: exams, error: examsError, loading: examsLoading, reload: reloadExams } = useLearningData(() => loadExams(user.id), [user?.id]);
+  const { start, busy, problem } = useStartSet();
+  const [setUp, setSetUp] = useState(false);
+
   useEffect(() => {
-    if (!user) return;
+    if (!summary || !shouldSetUpGoal(summary, user.id)) return;
+    setSetUp(true);
+    navigate('/onboarding', { replace: true });
+  }, [summary, user.id, navigate]);
 
-    async function fetchData() {
-      try {
-        // Fetch profile to get custom exam date
-        const { data: profile } = await supabase
-          .from('profiles')
-          .select('exam_date')
-          .eq('id', user.id)
-          .single();
-
-        // No date set means no countdown: never invent one.
-        if (profile && profile.exam_date) setExamDate(new Date(profile.exam_date));
-
-        // Fetch all test sessions for stats and activity feed
-        const { data: allSessions } = await supabase
-          .from('test_sessions')
-          .select('score, completed_at, test_id, mock_tests(title, subject, exam_system)')
-          .eq('user_id', user.id)
-          .eq('status', 'completed')
-          .order('completed_at', { ascending: false });
-
-        if (allSessions && allSessions.length > 0) {
-          // Set recent activity (first 5)
-          const recentSessions = allSessions.slice(0, 5);
-          setRecentActivity(recentSessions.map((s, i) => ({
-            id: `${s.test_id || 'test'}-${s.completed_at || i}`,
-            title: s.mock_tests?.title || (lang === 'uz' ? 'Test natijalari' : 'Результаты теста'),
-            subject: s.mock_tests?.subject || '',
-            system: s.mock_tests?.exam_system || '',
-            score: s.score,
-            time: s.completed_at,
-          })));
-
-          // Calculate Streak
-          let calculatedStreak = 0;
-          const today = new Date();
-          today.setHours(0, 0, 0, 0);
-          const sessionDates = [...new Set(allSessions
-            .filter(s => s.completed_at)
-            .map(s => {
-              const d = new Date(s.completed_at);
-              d.setHours(0, 0, 0, 0);
-              return d.getTime();
-            })
-          )].sort((a, b) => b - a);
-
-          if (sessionDates.length > 0) {
-            const oneDayMs = 86400000;
-            const mostRecent = sessionDates[0];
-            if (today.getTime() - mostRecent <= oneDayMs) {
-              calculatedStreak = 1;
-              for (let i = 1; i < sessionDates.length; i++) {
-                if (sessionDates[i - 1] - sessionDates[i] === oneDayMs) {
-                  calculatedStreak++;
-                } else {
-                  break;
-                }
-              }
-            }
-          }
-
-          // Calculate Average Score ONLY for DTM tests
-          let calculatedAvgScore = 0;
-          const dtmSessions = allSessions.filter(s => s.mock_tests?.exam_system === 'dtm');
-          if (dtmSessions.length > 0) {
-            const totalScore = dtmSessions.reduce((sum, s) => sum + (s.score || 0), 0);
-            calculatedAvgScore = Math.round(totalScore / dtmSessions.length);
-          }
-
-          setLiveStats({
-            streak: calculatedStreak,
-            avgScore: calculatedAvgScore,
-            dtmCount: dtmSessions.length,
-            total: allSessions.length,
-          });
-        }
-      } catch (err) {
-        console.error('Error fetching dashboard data:', err);
-      } finally {
-        setLoadingStats(false);
-      }
-    }
-
-    fetchData();
-  }, [user, lang]);
-
-  // Live countdown timer
-  useEffect(() => {
-    if (!examDate) return;
-
-    const updateTimer = () => {
-      const now = new Date();
-      const diffTime = examDate - now;
-
-      if (diffTime <= 0) {
-        setCountdownStr(lang === 'uz' ? 'Imtihon boshlandi!' : 'Экзамен начался!');
-        setDaysLeft(0);
-        return;
-      }
-
-      const d = Math.floor(diffTime / (1000 * 60 * 60 * 24));
-      const h = Math.floor((diffTime / (1000 * 60 * 60)) % 24);
-      const m = Math.floor((diffTime / 1000 / 60) % 60);
-
-      setDaysLeft(d);
-      
-      setCountdownStr(`${h.toString().padStart(2, '0')}:${m.toString().padStart(2, '0')}`);
-    };
-
-    updateTimer(); // initial call
-    const interval = setInterval(updateTimer, 30000);
-    return () => clearInterval(interval);
-  }, [examDate, lang]);
-
-  const getGreeting = () => {
-    const hour = new Date().getHours();
-    if (lang === 'uz') {
-      if (hour < 12) return 'Xayrli tong';
-      if (hour < 18) return 'Xayrli kun';
-      return 'Xayrli kech';
-    } else {
-      if (hour < 12) return 'Доброе утро';
-      if (hour < 18) return 'Добрый день';
-      return 'Добрый вечер';
-    }
-  };
-
-  const getTimeAgo = (dateStr) => {
-    if (!dateStr) return '';
-    const diff = Date.now() - new Date(dateStr).getTime();
-    const mins = Math.floor(diff / 60000);
-    const hours = Math.floor(diff / 3600000);
-    const days = Math.floor(diff / 86400000);
-    if (lang === 'uz') {
-      if (mins < 60) return `${mins} daqiqa oldin`;
-      if (hours < 24) return `${hours} soat oldin`;
-      return `${days} kun oldin`;
-    } else {
-      if (mins < 60) return `${mins} мин. назад`;
-      if (hours < 24) return `${hours} ч. назад`;
-      return `${days} дн. назад`;
-    }
-  };
-
-  const emailName = user?.email?.split('@')[0] || 'abituriyent';
-  const displayName = user?.full_name || (emailName.charAt(0).toUpperCase() + emailName.slice(1));
-
-  const ru = lang === 'ru';
-  const unit = ru ? 'балл' : 'ball';
-  const last = recentActivity[0];
-  const fmtDate = (d) => formatDay(d, lang);
+  const emailName = user?.email?.split('@')[0] || t('abituriyent', 'абитуриент');
+  const name = user?.full_name || user?.user_metadata?.full_name || (emailName.charAt(0).toUpperCase() + emailName.slice(1));
+  const s = setUp ? null : summary;
 
   return (
-    <div className="page fade-in">
-      <header className="page-head">
-        <div>
-          <h1 className="t-page">{getGreeting()}, {displayName}</h1>
-          <p>{ru ? 'Следующий шаг: пробный тест в формате экзамена.' : 'Keyingi qadam: imtihon formatidagi mock test.'}</p>
-        </div>
-        <div className="cluster">
-          <NotificationsDropdown user={user} lang={lang} />
-          <button type="button" onClick={() => onNavigate('mocks')} className="btn btn--primary btn--lg">
-            {ru ? 'Начать пробный тест' : 'Mock test boshlash'} <ArrowRight size={16} aria-hidden="true" />
-          </button>
-        </div>
+    <div className="page fade-in dash">
+      <header className="page-head dash__head">
+        <h1 className="t-page">{greeting(lang)}, {name}</h1>
+        <NotificationsDropdown user={user} lang={lang} />
       </header>
 
-      {loadingStats ? (
-        <LoadingState label={ru ? 'Загрузка…' : 'Yuklanmoqda…'} />
-      ) : (
-        <>
-          <section className="dash-next panel" aria-labelledby="next-title">
-            {last ? (
-              <>
-                <div className="stack stack-sm">
-                  <h2 id="next-title" className="t-small t-muted">{ru ? 'Последний результат' : 'Oxirgi natija'}</h2>
-                  <p className="t-title t-strong">{last.title}</p>
-                  <p className="t-small t-muted">{last.time ? `${fmtDate(last.time)}, ${getTimeAgo(last.time)}` : ''}</p>
-                </div>
-                <p className="dash-next__score"><span className="fig">{last.score ?? 0}</span> <span className="t-small t-muted">{unit}</span></p>
-                <div className="cluster">
-                  <button type="button" className="btn" onClick={() => onNavigate('mistakes')}>{ru ? 'Разобрать ошибки' : 'Xatolarni ko‘rish'}</button>
-                  <button type="button" className="btn btn--ghost" onClick={() => onNavigate('progress')}>{ru ? 'Все результаты' : 'Barcha natijalar'}</button>
-                </div>
-              </>
-            ) : (
-              <EmptyState
-                title={ru ? 'Пока нет результатов' : 'Hali natija yo‘q'}
-                body={ru ? 'Пройдите первый пробный тест: результат и разбор появятся здесь.' : 'Birinchi mock testni ishlang: natija va izohlar shu yerda chiqadi.'}
-                action={<button type="button" className="btn btn--primary" onClick={() => onNavigate('mocks')}>{ru ? 'Выбрать тест' : 'Test tanlash'}</button>}
-              />
-            )}
-          </section>
+      {s ? <Today {...{ s, lang, exams, examsFailed: !!examsError && !examsLoading, reloadExams, stats, start, busy, problem, onNavigate, onStartExam, navigate, setData, reload }} />
+        : error && !loading ? (
+          <ErrorState title={t('Bugungi vazifalar yuklanmadi', 'Не удалось загрузить задания на сегодня')} body={learningErrorText(error, lang)} onRetry={reload} retryLabel={t('Qayta urinish', 'Повторить')} />
+        ) : <Skeleton label={t('Yuklanmoqda…', 'Загрузка…')} />}
 
-          <section className="section" aria-label={ru ? 'Показатели' : 'Ko‘rsatkichlar'}>
-            <dl className="stats">
-              <div className="stat">
-                <dt className="stat__label">{ru ? 'Тестов сдано' : 'Ishlangan testlar'}</dt>
-                <dd className="stat__value">{liveStats.total}</dd>
-              </div>
-              <div className="stat">
-                <dt className="stat__label">{ru ? 'Дней подряд' : 'Ketma-ket kunlar'}</dt>
-                <dd className="stat__value">{liveStats.streak}</dd>
-              </div>
-              <div className="stat">
-                <dt className="stat__label">{ru ? 'Средний балл ДТМ' : 'DTM o‘rtacha ball'}</dt>
-                <dd className="stat__value">{liveStats.dtmCount ? <>{liveStats.avgScore}<span className="t-small t-muted"> / 189</span></> : <span className="t-muted">–</span>}</dd>
-              </div>
-              <div className="stat">
-                <dt className="stat__label">{ru ? 'До экзамена' : 'Imtihongacha'}</dt>
-                <dd className="stat__value">
-                  {examDate ? (examDate > new Date() ? <>{daysLeft}<span className="t-small t-muted"> {ru ? 'дн.' : 'kun'} {countdownStr}</span></> : <span className="t-small">{ru ? 'Дата прошла' : 'Sana o‘tgan'}</span>)
-                    : <button type="button" className="link t-small" onClick={() => onNavigate('profile')}>{ru ? 'Указать дату' : 'Sanani kiriting'}</button>}
-                </dd>
-              </div>
-            </dl>
-          </section>
+      <nav className="section dash__links" aria-label={t('Boshqa bo‘limlar', 'Другие разделы')}>
+        {[['mocks', 'Mock testlar', 'Пробные тесты'], ['practice', 'Mavzu bo‘yicha mashq', 'Практика по темам'], ['custom-test', 'O‘z testingizni tuzish', 'Собрать свой тест'], ['ai-tutor', 'AI ustoz', 'ИИ-наставник']].map(([tab, uz, r]) => (
+          <button key={tab} type="button" className="btn btn--ghost" onClick={() => onNavigate(tab)}>{t(uz, r)}</button>
+        ))}
+      </nav>
+    </div>
+  );
+}
 
-          {recentActivity.length > 1 && (
-            <section className="section" aria-labelledby="recent-title">
-              <h2 id="recent-title">{ru ? 'Последние тесты' : 'So‘nggi testlar'}</h2>
-              <div className="table-wrap">
-                <table className="table table--stack">
-                  <thead><tr><th scope="col">{ru ? 'Тест' : 'Test'}</th><th scope="col">{ru ? 'Когда' : 'Qachon'}</th><th scope="col" className="num">{ru ? 'Балл' : 'Ball'}</th></tr></thead>
-                  <tbody>
-                    {recentActivity.map((item) => (
-                      <tr key={item.id}>
-                        <td data-label={ru ? 'Тест' : 'Test'}>{item.title}</td>
-                        <td data-label={ru ? 'Когда' : 'Qachon'} className="t-muted">{getTimeAgo(item.time)}</td>
-                        <td data-label={ru ? 'Балл' : 'Ball'} className="num">{item.score ?? 0}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            </section>
-          )}
+function Today({ s, lang, exams, examsFailed, reloadExams, stats, start: startSet, busy, problem, onNavigate, onStartExam, navigate, setData, reload }) {
+  const ru = lang === 'ru'; const t = (uz, r) => (ru ? r : uz);
+  // Why a set did not start is said next to the button that was pressed.
+  const [pressed, setPressed] = useState('');
+  const start = (what, body, key = what) => { setPressed(key); startSet(what, body, key); };
+  const kind = s.nextAction?.kind;
+  const dailyFirst = kind === 'daily' || kind === 'continue_daily';
+  const startDaily = () => start('daily');
+  const inWeak = pressed.startsWith('weak:'); const inHero = !inWeak && (pressed === 'next' || dailyFirst) && pressed !== 'review';
+  const problemIn = (here) => here && <StartProblem problem={problem} lang={lang} />;
+  const recent = (exams || []).slice(0, RECENT);
 
-          <section className="section grid-2" aria-label={ru ? 'Быстрые действия' : 'Tezkor amallar'}>
-            <button type="button" className="dash-link panel" onClick={() => onNavigate('custom-test')}>
-              <ListChecks size={20} aria-hidden="true" />
-              <span className="stack stack-sm"><span className="t-strong">{ru ? 'Свой тест' : 'O‘z testingiz'}</span><span className="t-small t-muted">{ru ? 'Выберите предмет и число вопросов.' : 'Fan va savollar sonini tanlang.'}</span></span>
-            </button>
-            <button type="button" className="dash-link panel" onClick={() => onNavigate('ai-tutor')}>
-              <Bot size={20} aria-hidden="true" />
-              <span className="stack stack-sm"><span className="t-strong">{ru ? 'ИИ-наставник' : 'AI ustoz'}</span><span className="t-small t-muted">{ru ? 'Спросите о любом вопросе из теста.' : 'Testdagi istalgan savol bo‘yicha so‘rang.'}</span></span>
-            </button>
+  return (
+    <div className="dash__grid">
+      <div className="dash__main stack stack-lg">
+        <div className="stack stack-sm">
+          {dailyFirst ? <DailyCard daily={s.daily} lang={lang} onStart={startDaily} busy={busy === 'daily'} />
+            : <NextStep {...{ s, lang, start, busy, onStartExam, navigate, reload }} />}
+          {problemIn(inHero)}
+        </div>
+        <TodayList {...{ s, lang, start, busy, navigate, onNavigate, dailyFirst, startDaily }} notice={problemIn(!inWeak && !inHero)} />
+        <section className="panel" aria-labelledby="dash-weak">
+          <h2 id="dash-weak" className="t-title dash__title">{t('Eng zaif mavzular', 'Самые слабые темы')}</h2>
+          <WeakTopics weak={s.weak} lang={lang} compact busyKey={busy} onPractise={(topic) => start('practice', practiceBody(topic, 'dashboard'), weakKey(topic))}
+            onMock={s.mock && (s.premium || !s.mock.premium) ? () => onStartExam(s.mock.id) : undefined} />
+          {problemIn(inWeak)}
+          <PointsLine points={s.points} lang={lang} onNavigate={onNavigate} />
+        </section>
+      </div>
+
+      <div className="dash__side stack stack-lg">
+        <GoalPanel goal={s.goal} lastExam={s.lastExam} exams={exams} lang={lang} onSkipped={(goal) => setData((d) => ({ ...d, goal }))} />
+        <ProLine {...{ s, lang, navigate }} />
+        {examsFailed && (
+          <p className="notice" role="status"><span>{t('So‘nggi testlar yuklanmadi. ', 'Не удалось загрузить последние тесты. ')}<button type="button" className="link" onClick={reloadExams}>{t('Qayta urinish', 'Повторить')}</button></span></p>
+        )}
+        {recent.length > 0 && (
+          <section aria-labelledby="dash-recent">
+            <h2 id="dash-recent" className="t-title dash__title">{t('So‘nggi testlar', 'Последние тесты')}</h2>
+            <ul className="list-plain divided">
+              {recent.map((e) => (
+                <li key={e.id}>
+                  <button type="button" className="dash-exam" onClick={() => navigate(`/results/${e.id}`)}>
+                    <span className="dash-exam__text"><span>{e.title || t('Test natijasi', 'Результат теста')}</span><span className="t-xs t-muted">{formatDay(e.completedAt, lang)}</span></span>
+                    <span className="fig dash-exam__score">{scoreText(e.score)}{e.maxScore > 0 && <span className="t-muted">/{scoreText(e.maxScore)}</span>}</span>
+                  </button>
+                </li>
+              ))}
+            </ul>
+            <p className="t-small t-muted dash__counts">
+              {t(`Jami ${stats?.totalTests || exams.length} ta test`, `Всего ${stats?.totalTests || exams.length} ${plural(stats?.totalTests || exams.length, 'тест', 'теста', 'тестов')}`)}
+              {stats?.streak > 1 && t(`, ketma-ket ${stats.streak} kun`, `, ${stats.streak} ${plural(stats.streak, 'день', 'дня', 'дней')} подряд`)}
+              {'. '}<button type="button" className="link" onClick={() => onNavigate('results')}>{t('Barcha natijalar', 'Все результаты')}</button>
+            </p>
           </section>
-        </>
+        )}
+      </div>
+    </div>
+  );
+}
+
+function NextStep({ s, lang, start, busy, onStartExam, navigate, reload }) {
+  const [ticking, setTicking] = useState(false); const [failure, setFailure] = useState(null);
+  const step = nextStep(s.nextAction, { lang, premium: s.premium, examSystem: s.scope?.examSystem });
+  const run = () => {
+    if (step.run.type === 'exam') onStartExam(step.run.testId);
+    else if (step.run.type === 'open') navigate(step.run.to);
+    else start(step.run.kind, step.run.body, 'next');
+  };
+  const tick = async () => {
+    setTicking(true); setFailure(null);
+    try { await learningApi.planAction('task', { taskId: step.done.id, status: 'completed' }); await reload(); } catch (err) { setFailure(err); }
+    setTicking(false);
+  };
+  return (
+    <section className="panel dash-now" aria-labelledby="dash-now">
+      <div className="dash-now__text">
+        <h2 id="dash-now" className="t-title">{step.title}</h2>
+        <p className="t-small t-muted">{step.body}</p>
+      </div>
+      {step.run && (
+        <button type="button" className="btn btn--primary btn--lg" disabled={!!busy} onClick={run}>
+          {busy === 'next' && <Loader2 size={16} className="animate-spin" aria-hidden="true" />}{step.cta}{busy !== 'next' && <ArrowRight size={16} aria-hidden="true" />}
+        </button>
       )}
+      {step.done && <button type="button" className="btn btn--ghost btn--lg" disabled={ticking} onClick={tick}>{step.done.label}</button>}
+      {failure && <p className="help help--error" role="alert">{learningErrorText(failure, lang)}</p>}
+    </section>
+  );
+}
+
+// What else there is to do today, one line each. The main action above is not repeated.
+function TodayList({ s, lang, start, busy, navigate, onNavigate, dailyFirst, startDaily, notice }) {
+  const ru = lang === 'ru'; const t = (uz, r) => (ru ? r : uz);
+  const kind = s.nextAction?.kind;
+  const rows = [];
+  const d = s.daily;
+  if (!dailyFirst && d && d.available !== false) {
+    const done = d.status === 'completed';
+    rows.push({ id: 'daily', title: t('Bugungi 10', 'Десятка дня'),
+      note: done ? t(`Bajarildi: ${d.total} tadan ${d.correct ?? 0} tasi to‘g‘ri`, `Готово: верно ${d.correct ?? 0} из ${d.total}`) : t(`${d.total} tadan ${d.answered} tasi yechildi`, `Решено ${d.answered} из ${d.total}`),
+      cta: done ? t('Ko‘rish', 'Посмотреть') : d.answered ? t('Davom ettirish', 'Продолжить') : t('Boshlash', 'Начать'),
+      run: done ? () => navigate(`/practice/session/${d.sessionId}`) : startDaily });
+  }
+  const p = s.unfinishedPractice;
+  if (p && kind !== 'continue_practice') rows.push({ id: 'practice', title: t('Tugallanmagan mashq', 'Незаконченная практика'), note: t(`${p.total} tadan ${p.answered} tasi yechildi`, `Решено ${p.answered} из ${p.total}`), cta: t('Davom ettirish', 'Продолжить'), run: () => navigate(`/practice/session/${p.id}`) });
+  const { due = 0, upcoming = 0, nextDueOn } = s.reviews || {};
+  if (due > 0 && kind !== 'review') {
+    const left = s.usage?.review?.remaining;
+    rows.push(left === 0
+      ? { id: 'review', title: t(`Takrorlash: ${questionsText(due, lang)}`, `Повторение: ${questionsText(due, lang)}`), note: `${t('Bugungi bepul takrorlashlar tugadi.', 'Бесплатные повторения на сегодня закончились.')} ${resetText(lang, 'review')}` }
+      : { id: 'review', title: t(`Takrorlash: ${questionsText(due, lang)}`, `Повторение: ${questionsText(due, lang)}`), note: t('Avval xato qilgan savollaringiz', 'Вопросы, в которых вы ошибались'), cta: t('Takrorlash', 'Повторить'), run: () => start('review', {}, 'review') });
+  } else if (due === 0 && upcoming > 0 && nextDueOn) rows.push({ id: 'review', title: t('Takrorlash', 'Повторение'), note: t(`Keyingisi ${whenText(nextDueOn, lang)}`, `Следующее ${whenText(nextDueOn, lang)}`) });
+  const plan = s.plan;
+  if (plan?.status === 'ready' && plan.total > 0) rows.push({ id: 'plan', title: t('Shaxsiy reja', 'Личный план'), note: t(`Bugun ${plan.total} ta vazifadan ${plan.done} tasi bajarildi`, `Сегодня выполнено ${plan.done} из ${plan.total}`), cta: t('Rejani ochish', 'Открыть план'), run: () => onNavigate('plan') });
+  else if (plan?.status === 'none') rows.push({ id: 'plan', title: t('Shaxsiy reja', 'Личный план'), note: t('Hali tuzilmagan', 'Ещё не составлен'), cta: t('Reja tuzish', 'Составить'), run: () => onNavigate('plan') });
+  if (rows.length === 0) return null;
+  return (
+    <section className="panel" aria-labelledby="dash-today">
+      <h2 id="dash-today" className="t-title dash__title">{dailyFirst ? t('Bugun yana', 'Ещё на сегодня') : t('Bugun', 'Сегодня')}</h2>
+      <ul className="list-plain divided">
+        {rows.map((r) => (
+          <li key={r.id} className="dash-row">
+            <div className="dash-row__text"><p className="t-strong">{r.title}</p><p className="t-small t-muted">{r.note}</p></div>
+            {r.run && <button type="button" className="btn" disabled={!!busy} onClick={r.run} aria-label={`${r.title}: ${r.cta}`}>{busy === r.id && <Loader2 size={14} className="animate-spin" aria-hidden="true" />}{r.cta}</button>}
+          </li>
+        ))}
+      </ul>
+      {notice}
+    </section>
+  );
+}
+
+function PointsLine({ points, lang, onNavigate }) {
+  const top = points?.status === 'ready' ? points.top : null;
+  if (!top || !(top.gain >= 0.5)) return null;
+  const ru = lang === 'ru'; const name = top.topic ? topicLabel(top.topic, top.label, lang) : subjectLabel(top.subject, lang);
+  return (
+    <p className="t-small dash-points">
+      {ru ? `Больше всего баллов может дать «${name}»: примерно +${scoreText(top.gain)}. ` : `Eng ko‘p ball qo‘shishi mumkin: ${name}, taxminan +${scoreText(top.gain)}. `}
+      <button type="button" className="link" onClick={() => onNavigate('points')}>{ru ? 'Где взять баллы' : 'Qayerdan ball olish mumkin'}</button>
+    </p>
+  );
+}
+
+// One quiet line for a free account that has already studied: the Pro feature closest to what
+// the student needs now.
+function ProLine({ s, lang, navigate }) {
+  if (s.premium || !hasHistory(s)) return null;
+  const ru = lang === 'ru';
+  const text = s.usage?.practice?.remaining === 0
+    ? ['Pro’da mashq va takrorlash uchun kunlik limit yo‘q: bugun ham davom ettira olasiz.', 'В Pro нет дневного лимита на практику и повторение: можно продолжить уже сегодня.']
+    : s.plan?.status === 'locked' && s.goal?.examDate
+      ? ['Pro imtihongacha har kun nima qilishni rejalab beradi va natijangizga qarab yangilab boradi.', 'Pro составит план на каждый день до экзамена и будет обновлять его по вашим результатам.']
+      : ['Pro’da barcha zaif mavzular va qaysi biri ko‘proq ball berishi ko‘rinadi.', 'В Pro видны все слабые темы и то, какая из них даст больше баллов.'];
+  return (
+    <p className="t-small t-muted dash-pro">
+      {text[ru ? 1 : 0]} <button type="button" className="link" onClick={() => navigate('/pricing', { state: { from: '/dashboard' } })}>{ru ? 'Подробнее о Pro' : 'Pro haqida'}</button>
+    </p>
+  );
+}
+
+function Skeleton({ label }) {
+  return (
+    <div className="dash__grid" role="status" aria-label={label}>
+      <div className="stack stack-lg"><div className="skeleton dash__sk-now" /><div className="skeleton dash__sk-list" /></div>
+      <div className="stack stack-lg"><div className="skeleton dash__sk-list" /></div>
     </div>
   );
 }

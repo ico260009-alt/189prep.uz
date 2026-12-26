@@ -10,7 +10,7 @@ import { buildResult } from '../../lib/examLogic';
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-export default function ExamReviewPage({ user, onStartExam }) {
+export default function ExamReviewPage({ user, lang, onStartExam }) {
   const { sessionId } = useParams();
   const navigate = useNavigate();
   const [result, setResult] = useState(null);
@@ -37,6 +37,7 @@ export default function ExamReviewPage({ user, onStartExam }) {
     <ScoreReportModal
       result={result}
       user={user}
+      lang={lang}
       celebrateOnOpen={false}
       onRestart={(testId) => (testId && onStartExam ? onStartExam(testId) : navigate('/mocks'))}
       onExit={() => navigate('/results')}

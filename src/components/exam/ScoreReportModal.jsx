@@ -3,6 +3,8 @@ import confetti from 'canvas-confetti';
 import { CheckCircle2, XCircle, RotateCcw, Clock, Home, FileCheck, MinusCircle, CircleDot, Flag, History } from 'lucide-react';
 import MathText from '../MathText';
 import CertificateModal from './CertificateModal';
+import ResultNextSteps from './ResultNextSteps';
+import ExplainPanel from '../learning/ExplainPanel';
 import './Results.css';
 
 // Milliy grade bands on the 75-point scale (share of the maximum). Shown only as an
@@ -70,7 +72,7 @@ function celebrate() {
 
 const fmt1 = (n) => (Math.round(n * 10) / 10).toFixed(1);
 
-export default function ScoreReportModal({ result, onRestart, onExit, onHistory, user, celebrateOnOpen = true }) {
+export default function ScoreReportModal({ result, onRestart, onExit, onHistory, user, lang = 'uz', celebrateOnOpen = true }) {
   const [filter, setFilter] = useState('all');
   const [showCertificate, setShowCertificate] = useState(false);
 
@@ -194,7 +196,7 @@ export default function ScoreReportModal({ result, onRestart, onExit, onHistory,
           )}
 
           <div className="cluster results__actions">
-            <button type="button" className="btn btn--primary" onClick={() => onRestart(subject.id)}>
+            <button type="button" className="btn" onClick={() => onRestart(subject.id)}>
               <RotateCcw size={16} aria-hidden="true" /> Qayta topshirish
             </button>
             <button type="button" className="btn" onClick={onExit}>
@@ -212,6 +214,8 @@ export default function ScoreReportModal({ result, onRestart, onExit, onHistory,
             )}
           </div>
         </section>
+
+        {result.sessionId && <ResultNextSteps sessionId={result.sessionId} mistakes={nWrong} lang={lang} />}
 
         {topicStats.length > 0 && (
           <section className="panel" aria-labelledby="blocks-title">
@@ -284,7 +288,7 @@ export default function ScoreReportModal({ result, onRestart, onExit, onHistory,
                 const userAns = q.displayAnswer ?? answers[q.id];
                 const st = statuses[q.id];
                 const tag = STATUS_TAG[st] || STATUS_TAG.incorrect;
-                const explanation = q.explanation_uz || q.explanation_ru || q.explanation || q.solution;
+                const explanation = (lang === 'ru' ? q.explanation_ru || q.explanation_uz : q.explanation_uz || q.explanation_ru) || q.explanation || q.solution;
                 return (
                   <li key={q.id} className="panel review-item" data-correct={st === 'correct'} data-status={st}>
                     <div className="review-item__head">
@@ -292,7 +296,7 @@ export default function ScoreReportModal({ result, onRestart, onExit, onHistory,
                       <div className="stack-sm stack" style={{ minWidth: 0, flex: 1 }}>
                         <span className="t-xs t-muted cluster" style={{ gap: 'var(--space-xs)' }}>
                           <span>{q.displayTopic || q.topic || 'Umumiy'}</span>
-                          {q.time_spent_seconds ? <span className="fig"><Clock size={12} aria-hidden="true" /> {q.time_spent_seconds} s</span> : null}
+                          {q.time_spent_seconds ? <span className="fig" style={{ whiteSpace: 'nowrap' }}><Clock size={12} aria-hidden="true" style={{ display: 'inline', verticalAlign: '-1px' }} /> {q.time_spent_seconds} s</span> : null}
                           {q.flagged ? <span><Flag size={12} aria-hidden="true" /> belgilangan</span> : null}
                           {q.points_earned !== undefined && q.points !== undefined ? <span className="fig">{fmt1(Number(q.points_earned) || 0)} / {fmt1(Number(q.points) || 0)} ball</span> : null}
                         </span>
@@ -319,6 +323,10 @@ export default function ScoreReportModal({ result, onRestart, onExit, onHistory,
                         <p className="t-xs t-muted">Izoh</p>
                         <div className="prose"><MathText>{explanation}</MathText></div>
                       </div>
+                    )}
+                    {result.sessionId && !q.answer_locked && st !== 'pending' && (
+                      <ExplainPanel lang={lang} sessionId={result.sessionId}
+                        question={{ id: q.id, questionType: q.question_type, answered: st !== 'unanswered', result: { isCorrect: st === 'correct' } }} />
                     )}
                   </li>
                 );

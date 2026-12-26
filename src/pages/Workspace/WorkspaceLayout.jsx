@@ -3,7 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import {
   LayoutDashboard, FileText, TrendingUp, Bot, User, LogOut, Menu, X,
   ShieldAlert, Bookmark, Edit3, CreditCard, RotateCcw,
-  ListChecks,
+  ListChecks, PencilLine, CalendarDays,
 } from 'lucide-react';
 import { supabase } from '../../lib/supabase';
 import Wordmark from '../../components/ui/Wordmark';
@@ -22,9 +22,16 @@ const MistakesView = lazy(() => import('./views/MistakesView'));
 const BookmarksView = lazy(() => import('./views/BookmarksView'));
 const EssayReviewView = lazy(() => import('./views/EssayReviewView'));
 const ResultsView = lazy(() => import('./views/ResultsView'));
+const PracticeHubView = lazy(() => import('./views/PracticeHubView'));
+const PlanView = lazy(() => import('./views/PlanView'));
+const PointsView = lazy(() => import('./views/PointsView'));
 
-export default function WorkspaceLayout({ user, lang, setLang, onLogout, isAdmin, onEnterAdmin, onStartExam, onStartMistakeRetry, onStartCustomExam, onProfileUpdated, initialView }) {
+// Screens without their own item in the menu: which item is highlighted.
+const PARENT_TAB = { points: 'progress', 'custom-test': 'practice' };
+
+export default function WorkspaceLayout({ user, lang, setLang, onLogout, isAdmin, onEnterAdmin, onStartExam, onStartCustomExam, onProfileUpdated, initialView }) {
   const navigate = useNavigate();
+  const goTo = (tab) => navigate(`/${tab}`);
   // activeView is derived from the URL (initialView prop).
   const activeView = initialView || 'dashboard';
   const [menuOpen, setMenuOpen] = useState(false);
@@ -35,19 +42,21 @@ export default function WorkspaceLayout({ user, lang, setLang, onLogout, isAdmin
     if (!user) return;
     async function fetchStats() {
       try {
-        const { data: sessions } = await supabase
+        const { data: completed } = await supabase
           .from('test_sessions')
-          .select('score, completed_at')
+          .select('score, completed_at, learning_kind')
           .eq('user_id', user.id)
           .eq('status', 'completed')
           .order('completed_at', { ascending: false });
 
         let avgScore = 0;
         let streak = 0;
+        // Practice counts as a day of study, but its result is not an exam score.
+        const sessions = completed || [];
+        const exams = sessions.filter((s) => !s.learning_kind);
+        if (exams.length > 0) avgScore = Math.round(exams.reduce((sum, s) => sum + (s.score || 0), 0) / exams.length);
 
-        if (sessions && sessions.length > 0) {
-          const totalScore = sessions.reduce((sum, s) => sum + (s.score || 0), 0);
-          avgScore = Math.round(totalScore / sessions.length);
+        if (sessions.length > 0) {
 
           const today = new Date();
           today.setHours(0, 0, 0, 0);
@@ -75,7 +84,7 @@ export default function WorkspaceLayout({ user, lang, setLang, onLogout, isAdmin
             }
           }
         }
-        setStats({ streak, avgScore, totalTests: sessions?.length || 0 });
+        setStats({ streak, avgScore, totalTests: exams.length });
       } catch (err) {
         console.error('Error fetching layout stats:', err);
       }
@@ -106,7 +115,9 @@ export default function WorkspaceLayout({ user, lang, setLang, onLogout, isAdmin
 
   const study = [
     { id: 'dashboard', icon: LayoutDashboard, uz: 'Bosh sahifa', ru: 'Главная' },
+    { id: 'practice', icon: PencilLine, uz: 'Mashq', ru: 'Практика' },
     { id: 'mocks', icon: FileText, uz: 'Mock testlar', ru: 'Пробные тесты' },
+    { id: 'plan', icon: CalendarDays, uz: 'Shaxsiy reja', ru: 'Личный план' },
     { id: 'mistakes', icon: RotateCcw, uz: 'Xatolar', ru: 'Ошибки' },
     { id: 'bookmarks', icon: Bookmark, uz: 'Saqlanganlar', ru: 'Закладки' },
     { id: 'results', icon: ListChecks, uz: 'Natijalarim', ru: 'Мои результаты' },
@@ -122,7 +133,7 @@ export default function WorkspaceLayout({ user, lang, setLang, onLogout, isAdmin
   ];
   const go = (id) => { navigate(`/${id}`); setMenuOpen(false); };
   const item = (it) => (
-    <button key={it.id} type="button" className="nav-item" aria-current={activeView === it.id ? 'page' : undefined} onClick={() => go(it.id)}>
+    <button key={it.id} type="button" className="nav-item" aria-current={activeView === it.id || PARENT_TAB[activeView] === it.id ? 'page' : undefined} onClick={() => go(it.id)}>
       <it.icon size={18} aria-hidden="true" /> <span>{ru ? it.ru : it.uz}</span>
     </button>
   );
@@ -130,29 +141,35 @@ export default function WorkspaceLayout({ user, lang, setLang, onLogout, isAdmin
   const renderActiveView = () => {
     switch (activeView) {
       case 'dashboard':
-        return <DashboardView lang={lang} user={user} onNavigate={(tab) => navigate(`/${tab}`)} stats={stats} />;
+        return <DashboardView lang={lang} user={user} onStartExam={onStartExam} onNavigate={goTo} stats={stats} />;
       case 'mocks':
-        return <MocksView lang={lang} user={user} onStartExam={onStartExam} onNavigate={(tab) => navigate(`/${tab}`)} />;
+        return <MocksView lang={lang} user={user} onStartExam={onStartExam} onNavigate={goTo} />;
+      case 'practice':
+        return <PracticeHubView lang={lang} user={user} onNavigate={goTo} />;
+      case 'plan':
+        return <PlanView lang={lang} user={user} onStartExam={onStartExam} onNavigate={goTo} />;
+      case 'points':
+        return <PointsView lang={lang} user={user} onNavigate={goTo} />;
       case 'custom-test':
         return <CustomTestSetupView lang={lang} onStartCustomTest={onStartCustomExam} />;
       case 'mistakes':
-        return <MistakesView lang={lang} onStartMistakeRetry={onStartMistakeRetry} />;
+        return <MistakesView lang={lang} onNavigate={goTo} />;
       case 'bookmarks':
-        return <BookmarksView lang={lang} onStartMistakeRetry={onStartMistakeRetry} />;
+        return <BookmarksView lang={lang} onNavigate={goTo} />;
       case 'results':
         return <ResultsView lang={lang} user={user} onStartExam={onStartExam} />;
       case 'progress':
-        return <ProgressView lang={lang} stats={stats} user={user} onNavigate={(tab) => navigate(`/${tab}`)} />;
+        return <ProgressView lang={lang} stats={stats} user={user} onNavigate={goTo} />;
       case 'ai-tutor':
-        return <AiTutorView lang={lang} user={user} stats={stats} onNavigate={(tab) => navigate(`/${tab}`)} />;
+        return <AiTutorView lang={lang} user={user} stats={stats} onNavigate={goTo} />;
       case 'essay-review':
-        return <EssayReviewView lang={lang} user={user} onNavigate={(tab) => navigate(`/${tab}`)} />;
+        return <EssayReviewView lang={lang} user={user} onNavigate={goTo} />;
       case 'pricing':
         return <PricingView lang={lang} user={user} />;
       case 'profile':
         return <ProfileView lang={lang} user={user} isAdmin={isAdmin} onProfileUpdated={onProfileUpdated} />;
       default:
-        return <DashboardView lang={lang} user={user} onNavigate={(tab) => navigate(`/${tab}`)} stats={stats} />;
+        return <DashboardView lang={lang} user={user} onStartExam={onStartExam} onNavigate={goTo} stats={stats} />;
     }
   };
 

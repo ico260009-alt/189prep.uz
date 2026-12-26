@@ -24,8 +24,8 @@ before(() => {
   if (skip) return;
   db010 = startPostgres(); applyMigrations(db010, (f) => f < '011');
   db012 = startPostgres(); applyMigrations(db012, (f) => f < '013');
-  db013 = startPostgres(); applyMigrations(db013);
-  db = startPostgres(); applyMigrations(db);
+  db013 = startPostgres(); applyMigrations(db013, (f) => f < '014');
+  db = startPostgres(); applyMigrations(db, (f) => f < '014');
 });
 after(() => { for (const d of [db, db010, db012, db013]) d?.stop(); });
 
@@ -36,7 +36,7 @@ test('rollback and reapplication of an unused 013', { skip }, () => {
   db013.psql(rollback('013'));
   assert.deepEqual(snapshot(db013), snapshot(db012));
   assert.deepEqual(db013.psql(`SELECT to_regnamespace('exam_history_013') IS NULL`), ['t'], 'nothing to keep');
-  applyMigrationFiles(db013, (f) => f >= '013');
+  applyMigrationFiles(db013, (f) => f >= '013' && f < '014');
   assert.deepEqual(snapshot(db013), fresh);
 });
 
@@ -69,7 +69,7 @@ test('with data: down to 010 and up again', { skip }, () => {
   assert.deepEqual(db.psql(results), resultsBefore);
   db.psql(`UPDATE public.questions SET status = 'pending_review' WHERE id = '${Q(3)}'; UPDATE public.questions SET text = 'edited meanwhile' WHERE id = '${Q(1)}'`);
 
-  applyMigrationFiles(db, (f) => f >= '011');
+  applyMigrationFiles(db, (f) => f >= '011' && f < '014');
   assert.deepEqual(snapshot(db), snapshot(db013));
   assert.deepEqual(db.psql(results), resultsBefore);
   assert.deepEqual([done, running].map((s) => paper(s).out[0]), papers, 'the papers as they were');

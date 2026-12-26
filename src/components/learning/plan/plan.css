@@ -1,0 +1,68 @@
+/* Study plan (PlanView.jsx, plan/*) */
+.plan-layout { display: grid; grid-template-columns: minmax(0, 7fr) minmax(0, 4fr); gap: var(--space-lg); align-items: start; }
+.plan-page .page-head { margin-bottom: var(--space-lg); }
+.plan-page > .notice { margin-bottom: var(--space-lg); }
+.plan-page .btn { min-height: 44px; }
+.plan-note { justify-content: space-between; align-items: center; flex-wrap: wrap; }
+.plan-note > p { flex: 1 1 16rem; min-width: 0; }
+
+.plan-task { display: grid; grid-template-columns: 22px minmax(0, 1fr) auto; gap: var(--space-2xs) var(--space-sm); align-items: center; padding-block: var(--space-md); }
+.plan-task:first-child { padding-top: 0; } .plan-task:last-child { padding-bottom: 0; }
+.plan-task__mark { align-self: start; margin-top: 1px; display: grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; border: 1.5px solid var(--color-rule-2); }
+.plan-task[data-status="pending"] .plan-task__mark { width: 8px; height: 8px; margin: 8px 7px 0; border: 0; background: var(--color-rule-2); }
+.plan-task[data-status="completed"] .plan-task__mark { background: var(--color-success); border-color: var(--color-success); color: var(--color-cotton); }
+.plan-task[data-status="missed"] .plan-task__mark, .plan-task[data-status="skipped"] .plan-task__mark { border-style: dashed; }
+.plan-task[data-status="missed"] .t-strong, .plan-task[data-status="skipped"] .t-strong { color: var(--color-muted); font-weight: 500; }
+.plan-task__text { min-width: 0; overflow-wrap: anywhere; }
+.plan-task__size { color: var(--color-ink-2); }
+.plan-task__long { margin-top: var(--space-2xs); color: var(--color-warning); }
+.plan-task__actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: var(--space-xs); max-width: 16rem; }
+.plan-task__actions .btn--ghost { color: var(--color-muted); }
+.plan-task__result { display: inline-flex; align-items: center; min-height: 44px; }
+
+.plan-week__head { display: flex; align-items: center; justify-content: space-between; gap: var(--space-xs); }
+.plan-page .plan-week__head .btn { width: 44px; }
+.plan-week__head p { text-align: center; min-width: 0; }
+.plan-problem:empty { display: none; }
+.plan-week__head .btn:disabled { box-shadow: none; }
+.plan-week { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: var(--space-2xs); }
+.plan-day { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--space-2xs); min-height: 76px; min-width: 0; padding: var(--space-xs) 0; border: 1px solid var(--color-rule); border-radius: var(--radius-input); background: transparent; color: var(--color-ink); font: inherit; cursor: pointer; transition: border-color var(--dur-micro) var(--ease-out), background-color var(--dur-micro) var(--ease-out); }
+.plan-day:hover:not(:disabled) { border-color: var(--color-muted); }
+.plan-day:focus-visible { outline: 2px solid var(--color-focus); outline-offset: 2px; }
+.plan-day > .t-xs { color: var(--color-muted); }
+.plan-day__n { font-size: var(--text-lg); line-height: 1; }
+.plan-day__s { min-height: 1.3em; display: grid; place-items: center; white-space: nowrap; }
+.plan-day[data-kind="rest"], .plan-day[data-kind="empty"], .plan-day[data-kind="out"] { border-color: transparent; background: var(--color-paper-2); }
+.plan-day[data-kind="rest"] .plan-day__n, .plan-day[data-kind="out"] .plan-day__n, .plan-day[data-past] .plan-day__n { color: var(--color-muted); }
+.plan-day:disabled { cursor: default; opacity: 0.6; }
+.plan-day[data-kind="mock"] .plan-day__s, .plan-day[data-kind="exam"] .plan-day__s { color: var(--color-accent-2); font-weight: 600; }
+.plan-day[aria-current="date"] { border-color: var(--color-ink); }
+.plan-day[aria-current="date"] > :first-child { color: var(--color-ink); font-weight: 600; text-decoration: underline; text-underline-offset: 0.2em; }
+.plan-day[aria-pressed="true"] { background: var(--color-board); border-color: var(--color-board); }
+.plan-day[aria-pressed="true"] > span, .plan-day[aria-pressed="true"][aria-current="date"] > :first-child, .plan-day[aria-pressed="true"]:is([data-kind="mock"], [data-kind="exam"]) .plan-day__s { color: var(--color-board-type); }
+
+.plan-facts { display: flex; flex-direction: column; margin: 0; }
+.plan-facts > div { display: flex; justify-content: space-between; align-items: baseline; gap: var(--space-md); padding-block: var(--space-xs); font-size: var(--text-sm); }
+.plan-facts dt { color: var(--color-muted); } .plan-facts dd { margin: 0; text-align: right; font-weight: 500; min-width: 0; overflow-wrap: anywhere; }
+.plan-focus { display: flex; align-items: center; justify-content: space-between; gap: var(--space-sm); padding-block: var(--space-2xs); }
+.plan-focus > div { min-width: 0; overflow-wrap: anywhere; }
+.plan-page .plan-focus .btn { width: 44px; flex-shrink: 0; }
+.plan-gives { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: var(--space-sm); }
+.plan-gives li { display: grid; grid-template-columns: 18px minmax(0, 1fr); gap: var(--space-sm); align-items: start; }
+.plan-gives svg { margin-top: 3px; color: var(--color-success); }
+.plan-page .btn--self { align-self: flex-start; white-space: normal; }
+.plan-sk { height: 260px; border-radius: var(--radius-card); }
+.plan-sk--side { height: 200px; }
+
+@media (max-width: 60rem) { .plan-layout { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 40rem) {
+  .plan-page .panel { padding: var(--space-md); }
+  .plan-task { grid-template-columns: 22px minmax(0, 1fr); align-items: start; }
+  .plan-task__actions { grid-column: 2; justify-content: flex-start; max-width: none; margin-top: var(--space-2xs); }
+  .plan-task__actions:empty { display: none; }
+  .plan-task[data-status="completed"] { grid-template-columns: 22px minmax(0, 1fr) auto; }
+  .plan-task[data-status="completed"] .plan-task__actions { grid-column: 3; margin-top: 0; }
+  .plan-week { gap: 2px; margin-inline: calc(-1 * var(--space-xs)); } /* 44px wide days on a phone */
+}
+@media (max-width: 22rem) { .plan-task__actions .btn { padding-inline: var(--space-sm); } }
+@media (prefers-reduced-motion: reduce) { .plan-day { transition: none; } }

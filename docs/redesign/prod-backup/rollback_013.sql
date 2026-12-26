@@ -15,6 +15,12 @@
 
 BEGIN;
 
+DO $$ BEGIN
+    IF to_regclass('public.learning_settings') IS NOT NULL THEN
+        RAISE EXCEPTION 'Migration 014 is applied: run rollback_014.sql first';
+    END IF;
+END $$;
+
 CREATE SCHEMA exam_history_013;
 REVOKE ALL ON SCHEMA exam_history_013 FROM PUBLIC;
 CREATE TABLE exam_history_013.session_states AS

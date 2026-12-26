@@ -1,0 +1,10 @@
+/* Weakest topics (WeakTopics.jsx) */
+.weak-row { display: flex; align-items: center; justify-content: space-between; gap: var(--space-xs) var(--space-md); padding-block: var(--space-sm); }
+.weak-row:first-child { padding-top: 0; }
+.weak-row:last-child { padding-bottom: 0; }
+.weak-row__text { min-width: 0; overflow-wrap: anywhere; }
+.weak-row .btn { flex-shrink: 0; }
+.weak-row__level { margin-top: var(--space-2xs); font-weight: 600; color: var(--color-ink-2); }
+.weak-row__level[data-level="weak"] { color: var(--color-warning); }
+.weak-row__level .t-muted { font-weight: 400; }
+.weak-note .btn { white-space: normal; padding-block: var(--space-xs); text-align: left; }

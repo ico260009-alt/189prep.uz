@@ -36,8 +36,8 @@ export default function AdminDashboard() {
           supabase.from('profiles').select('id, full_name, role, created_at').order('created_at', { ascending: false }).limit(6),
           supabase.from('profiles').select('*', { count: 'exact', head: true }),
           supabase.from('profiles').select('*', { count: 'exact', head: true }).neq('subscription_tier', 'free').gt('subscription_until', nowIso),
-          supabase.from('test_sessions').select('*', { count: 'exact', head: true }),
-          supabase.from('test_sessions').select('completed_at').gte('completed_at', range[0].toISOString()),
+          supabase.from('test_sessions').select('*', { count: 'exact', head: true }).is('learning_kind', null),
+          supabase.from('test_sessions').select('completed_at').is('learning_kind', null).gte('completed_at', range[0].toISOString()),
           supabase.from('profiles').select('*', { count: 'exact', head: true }).gte('created_at', startOfToday.toISOString()),
         ]);
         const failed = results.find((r) => r.error);

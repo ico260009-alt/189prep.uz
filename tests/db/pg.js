@@ -89,7 +89,7 @@ export function startPostgres() {
     fs.rmSync(dir, { recursive: true, force: true });
   };
 
-  return { psql, tryPsql, psqlAsync, stop };
+  return { psql, tryPsql, psqlAsync, stop, socketDir: dir, port };
 }
 
 // `include` selects migration files by name (default: all), so a test can apply the

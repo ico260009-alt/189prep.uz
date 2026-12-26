@@ -26,11 +26,11 @@ export default function AdminAnalytics() {
 
       const results = await Promise.all([
         supabase.from('test_sessions').select('user_id').gte('created_at', today.toISOString()),
-        supabase.from('test_sessions').select('*', { count: 'exact', head: true }).gte('completed_at', today.toISOString()),
-        supabase.from('test_sessions').select('*', { count: 'exact', head: true }).gte('completed_at', since(7)),
-        supabase.from('test_sessions').select('*', { count: 'exact', head: true }).gte('completed_at', since(30)),
-        supabase.from('test_sessions').select('score, mock_tests(id, title, subject, exam_system)').not('score', 'is', null),
-        supabase.from('attempts').select('question_id, is_correct, user_answer, questions(text, topic)'),
+        supabase.from('test_sessions').select('*', { count: 'exact', head: true }).is('learning_kind', null).gte('completed_at', today.toISOString()),
+        supabase.from('test_sessions').select('*', { count: 'exact', head: true }).is('learning_kind', null).gte('completed_at', since(7)),
+        supabase.from('test_sessions').select('*', { count: 'exact', head: true }).is('learning_kind', null).gte('completed_at', since(30)),
+        supabase.from('test_sessions').select('score, mock_tests(id, title, subject, exam_system)').is('learning_kind', null).not('score', 'is', null),
+        supabase.from('attempts').select('question_id, is_correct, user_answer, questions(text, topic), test_sessions(learning_kind)'),
       ]);
       const failed = results.find((r) => r.error);
       if (failed) throw failed.error;
@@ -61,7 +61,8 @@ export default function AdminAnalytics() {
       });
 
       const qs = {};
-      (attempts.data || []).forEach((a) => {
+      // Practice repeats questions a student got wrong, so it says nothing about their difficulty.
+      (attempts.data || []).filter((a) => !a.test_sessions?.learning_kind).forEach((a) => {
         const q = qs[a.question_id] || (qs[a.question_id] = {
           id: a.question_id, text: a.questions?.text || 'Matnsiz savol', topic: a.questions?.topic || 'Mavzusiz',
           total: 0, correct: 0, wrong: 0, skipped: 0, wrongAnswers: {},

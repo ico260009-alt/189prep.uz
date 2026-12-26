@@ -1,0 +1,35 @@
+/* Study goal questions (GoalFields.jsx) */
+.goal-group { border: 0; margin: 0; padding: 0; min-width: 0; }
+.goal-group > .label { padding: 0; margin-bottom: var(--space-xs); }
+.goal-group__help { margin-bottom: var(--space-xs); }
+.goal-group > .help--error { margin-top: var(--space-xs); }
+.goal-explain { max-width: 56ch; line-height: 1.5; }
+.picks { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 180px), 1fr)); gap: var(--space-xs); }
+.picks--short { grid-template-columns: repeat(5, minmax(0, 1fr)); max-width: 420px; }
+.picks--three { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.picks--days { grid-template-columns: repeat(7, minmax(0, 1fr)); max-width: 460px; }
+.pick { position: relative; display: flex; flex-direction: column; justify-content: center; gap: var(--space-3xs); min-height: 48px; padding: var(--space-xs) var(--space-md); border: 1px solid var(--color-rule-2); border-radius: var(--radius-card); background: var(--color-cotton); cursor: pointer; overflow-wrap: anywhere; transition: border-color var(--dur-micro) var(--ease-out); }
+.pick:hover { border-color: var(--color-muted); }
+.pick input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
+.pick:has(:checked) { background: var(--color-board); border-color: var(--color-board); color: var(--color-board-type); }
+.pick:has(:focus-visible) { outline: 2px solid var(--color-focus); outline-offset: 2px; }
+.pick__title { font-size: var(--text-sm); font-weight: 500; line-height: 1.3; }
+.pick__note { font-size: var(--text-xs); color: var(--color-muted); }
+.pick:has(:checked) .pick__note { color: color-mix(in oklab, var(--color-board-type) 70%, var(--color-board)); }
+.picks--short .pick, .picks--days .pick, .picks--three .pick { padding-inline: var(--space-3xs); text-align: center; align-items: center; }
+.goal-score { width: 112px; min-height: 44px; }
+.goal-date { max-width: 260px; min-height: 44px; }
+.goal-quicks { gap: var(--space-xs); }
+.goal-quick { min-height: 44px; min-width: 52px; padding: 0 var(--space-sm); border: 1px solid var(--color-rule-2); border-radius: var(--radius-input); background: transparent; color: var(--color-ink); font: inherit; font-size: var(--text-sm); font-variant-numeric: tabular-nums; cursor: pointer; }
+.goal-quick:hover { border-color: var(--color-muted); }
+.goal-quick[aria-pressed="true"] { border-color: var(--color-ink); box-shadow: inset 0 0 0 1px var(--color-ink); }
+.goal-quick:focus-visible { outline: 2px solid var(--color-focus); outline-offset: 2px; }
+.goal-facts { display: flex; flex-direction: column; margin: 0; font-size: var(--text-sm); }
+.goal-facts > div { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 var(--space-md); padding-block: var(--space-2xs); }
+.goal-facts dt { color: var(--color-muted); }
+.goal-facts dd { margin: 0; font-weight: 600; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.goal-facts dd .t-muted, .goal-facts dd .link { font-weight: 400; }
+.goal-kv { gap: var(--space-xs) var(--space-lg); }
+.goal-kv dd { overflow-wrap: anywhere; }
+.goal-sk { height: 180px; }
+@media (max-width: 26rem) { .goal-kv { grid-template-columns: minmax(0, 1fr); gap: 0; } .goal-kv dd + dt { margin-top: var(--space-xs); } }

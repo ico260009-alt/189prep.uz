@@ -80,7 +80,7 @@ export default function MocksView({ lang, user, onStartExam, onNavigate }) {
         }
 
         if (user) {
-          const { data: sessions } = await supabase.from('test_sessions').select('test_id, score, completed_at').eq('user_id', user.id).eq('status', 'completed').order('score', { ascending: false });
+          const { data: sessions } = await supabase.from('test_sessions').select('test_id, score, completed_at').eq('user_id', user.id).eq('status', 'completed').is('learning_kind', null).order('score', { ascending: false });
           if (sessions) {
             const solvedMap = new Map();
             sessions.forEach(s => {

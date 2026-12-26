@@ -197,7 +197,7 @@ Screenshots: `free-mocks`, `pro-mocks`.
 Screenshot: `free-bookmarks`.
 
 - **Purpose:** review saved questions.
-- **Functionality:** lists bookmarked questions (RLS allows reading these); remove; start practice from the bookmarks.
+- **Functionality:** lists bookmarked questions (read through `/api/learning/bookmarks`, without keys); remove; start practice from the bookmarks.
 - **Design problems:** no `<h1>`; minimal empty state.
 - **Must preserve:** list, remove, practice from bookmarks.
 - **UX opportunities:** filter by subject or topic; show the answer and explanation inline; spaced-repetition prompts.

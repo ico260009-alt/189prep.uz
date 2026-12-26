@@ -25,7 +25,7 @@ let db008; let db009;
 before(() => {
   if (skip) return;
   db008 = startPostgres(); applyMigrations(db008, (f) => f < '009');
-  db009 = startPostgres(); applyMigrations(db009);
+  db009 = startPostgres(); applyMigrations(db009, (f) => f < '014');
 });
 after(() => { db008?.stop(); db009?.stop(); });
 

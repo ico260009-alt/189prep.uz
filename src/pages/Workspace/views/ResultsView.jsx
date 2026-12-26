@@ -32,10 +32,10 @@ export default function ResultsView({ lang, user, onStartExam }) {
       try {
         try { await examApi.finalizeExpired(); } catch { /* best effort */ }
         let res = await supabase.from('test_sessions').select(FULL_COLUMNS)
-          .eq('user_id', user.id).eq('status', 'completed').order('completed_at', { ascending: false }).limit(200);
+          .eq('user_id', user.id).eq('status', 'completed').is('learning_kind', null).order('completed_at', { ascending: false }).limit(200);
         if (res.error) {
           res = await supabase.from('test_sessions').select(BASIC_COLUMNS)
-            .eq('user_id', user.id).eq('status', 'completed').order('completed_at', { ascending: false }).limit(200);
+            .eq('user_id', user.id).eq('status', 'completed').is('learning_kind', null).order('completed_at', { ascending: false }).limit(200);
         }
         if (res.error) throw res.error;
         const live = await supabase.from('test_sessions').select('id, test_id, expires_at, mock_tests(title, subject)')

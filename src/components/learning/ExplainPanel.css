@@ -1,0 +1,23 @@
+/* AI explanation under the approved one: a quiet extra, set off by a rule, not a card. */
+.explain { border-top: var(--rule-hair) solid var(--color-rule); padding-top: var(--space-xs); min-width: 0; }
+.explain .btn { min-height: 44px; }
+.explain__toggle { margin-left: calc(-1 * var(--space-md)); }
+.explain__toggle svg { transition: transform var(--dur-short) var(--ease-out); }
+.explain__toggle[aria-expanded="true"] svg { transform: rotate(180deg); }
+.explain__body { display: flex; flex-direction: column; gap: var(--space-md); padding-block: var(--space-xs) var(--space-sm); }
+.explain__modes { display: flex; flex-wrap: wrap; gap: var(--space-xs); }
+.explain__modes .btn { white-space: normal; text-align: left; }
+.explain__modes .btn[aria-pressed="true"] { background: var(--color-paper-3); box-shadow: inset 0 0 0 1px var(--color-ink-2); }
+.explain__loading { display: flex; align-items: center; gap: var(--space-sm); }
+.explain__result { display: flex; flex-direction: column; gap: var(--space-sm); max-width: var(--measure); min-width: 0; overflow-wrap: anywhere; }
+/* Clear of the fixed bars of the practice player. */
+.explain__live, .explain__result { scroll-margin-block: 80px 160px; }
+.explain__result:focus { outline: none; }
+.explain__result:focus-visible { outline: 2px solid var(--color-focus); outline-offset: 4px; border-radius: var(--radius-input); }
+.explain__steps { margin: 0; padding-left: var(--space-lg); display: flex; flex-direction: column; gap: var(--space-xs); }
+.explain__steps li::marker { color: var(--color-muted); font-variant-numeric: tabular-nums; }
+.explain__key { border-left: 3px solid var(--color-accent); padding-left: var(--space-sm); }
+/* A long formula scrolls inside its own line instead of widening the page. */
+.explain__result .math-text-container { max-width: 100%; overflow-x: auto; overflow-y: hidden; vertical-align: top; }
+@media (max-width: 30rem) { .explain__modes .btn { flex: 1 1 100%; justify-content: flex-start; } }
+@media (prefers-reduced-motion: reduce) { .explain__toggle svg { transition: none; } }

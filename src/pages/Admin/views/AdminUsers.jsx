@@ -203,7 +203,7 @@ export default function AdminUsers() {
     setDetailsLoading(true);
     try {
       const { data: attempts } = await supabase.from('attempts').select('is_correct').eq('user_id', user.id);
-      const { data: sessions } = await supabase.from('test_sessions').select('score, completed_at, mock_tests(title)').eq('user_id', user.id).order('completed_at', { ascending: false });
+      const { data: sessions } = await supabase.from('test_sessions').select('score, completed_at, mock_tests(title)').eq('user_id', user.id).is('learning_kind', null).order('completed_at', { ascending: false });
       const { data: loginLogs } = await supabase.from('login_logs').select('*').eq('user_id', user.id).order('created_at', { ascending: false }).limit(20);
 
       let totalAttempts = 0;

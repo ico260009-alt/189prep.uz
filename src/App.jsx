@@ -12,6 +12,7 @@ const RegisterPage = lazy(() => import('./pages/AuthPage/RegisterPage'));
 const WorkspaceLayout = lazy(() => import('./pages/Workspace/WorkspaceLayout'));
 const AdminLayout = lazy(() => import('./pages/Admin/AdminLayout'));
 const ExamLayout = lazy(() => import('./pages/ExamArena/ExamLayout'));
+const OnboardingPage = lazy(() => import('./pages/Onboarding/OnboardingPage'));
 const PracticeLayout = lazy(() => import('./pages/PracticeArena/PracticeLayout'));
 const LegalPage = lazy(() => import('./pages/LegalPage/LegalPage'));
 const NotFoundPage = lazy(() => import('./pages/NotFoundPage'));
@@ -134,7 +135,6 @@ export default function App() {
 
   // Exam / Practice state — restored from sessionStorage on refresh
   const [examConfig, setExamConfig] = useState(() => ssGet(SESSION_EXAM_CONFIG_KEY));
-  const [practiceConfig, setPracticeConfig] = useState(null);
 
   // Keep sessionStorage in sync with examConfig state
   useEffect(() => {
@@ -204,7 +204,6 @@ export default function App() {
         setUser(null);
         setIsAdmin(false);
         setExamConfig(null);
-        setPracticeConfig(null);
         ssClear(SESSION_EXAM_CONFIG_KEY, SESSION_EXAM_RESULT_KEY);
       }
       setIsInitializing(false);
@@ -267,7 +266,6 @@ export default function App() {
     await supabase.auth.signOut();
     setUser(null);
     setExamConfig(null);
-    setPracticeConfig(null);
     ssClear(SESSION_EXAM_CONFIG_KEY, SESSION_EXAM_RESULT_KEY);
     navigate('/', { replace: true });
   };
@@ -279,7 +277,8 @@ export default function App() {
   };
 
   const handleAuthSuccess = (userData) => {
-    setUser(userData);
+    // The auth listener may already have loaded the full profile (name, subscription): keep it.
+    setUser((prev) => (prev?.id === userData.id ? prev : userData));
     // Redirect back to the page the user was trying to visit before login,
     // or to /dashboard as the default.
     // Only an internal path is ever followed (never a URL from the address bar or state).
@@ -311,11 +310,6 @@ export default function App() {
     navigate('/exam');
   };
 
-  const handleStartMistakeRetry = (ids) => {
-    setPracticeConfig({ retryIds: ids });
-    navigate('/practice');
-  };
-
   /**
    * Called by ExamLayout when the exam is finished and a result is ready.
    * Saves result to sessionStorage (survives refresh) and navigates to /exam/results.
@@ -337,11 +331,6 @@ export default function App() {
     ssClear(SESSION_EXAM_CONFIG_KEY);
     setExamConfig(null);
     navigate('/mocks', { replace: true });
-  };
-
-  const handleExitPractice = () => {
-    setPracticeConfig(null);
-    navigate('/dashboard', { replace: true });
   };
 
   if (isRecoveryMode) {
@@ -417,6 +406,7 @@ export default function App() {
         'dashboard', 'mocks', 'bookmarks', 'progress',
         'ai-tutor', 'essay-review', 'profile', 'pricing',
         'mistakes', 'custom-test', 'results',
+        'practice', 'plan', 'points',
       ].map((tab) => (
         <Route
           key={tab}
@@ -431,7 +421,6 @@ export default function App() {
                 isAdmin={isAdmin}
                 onEnterAdmin={() => navigate('/admin')}
                 onStartExam={handleStartExam}
-                onStartMistakeRetry={handleStartMistakeRetry}
                 onStartCustomExam={handleStartCustomExam}
                 onProfileUpdated={handleProfileUpdated}
                 initialView={tab}
@@ -470,6 +459,7 @@ export default function App() {
           <ExamResultsRoute user={user} isInitializing={isInitializing}>
             <ScoreReportModal
               result={ssGet(SESSION_EXAM_RESULT_KEY)}
+              lang={lang}
               onRestart={handleExitResults}
               onExit={handleExitResults}
               onHistory={() => { ssClear(SESSION_EXAM_RESULT_KEY, SESSION_EXAM_CONFIG_KEY); setExamConfig(null); navigate('/results', { replace: true }); }}
@@ -484,27 +474,27 @@ export default function App() {
         path="/results/:sessionId"
         element={
           <PrivateRoute user={user} isInitializing={isInitializing}>
-            <ExamReviewPage user={user} onStartExam={handleStartExam} />
+            <ExamReviewPage user={user} lang={lang} onStartExam={handleStartExam} />
           </PrivateRoute>
         }
       />
 
-      {/* ── Protected: Practice ─────────────────────────── */}
+      {/* ── Protected: one practice set (daily, topic, review, retry) ── */}
       <Route
-        path="/practice"
+        path="/practice/session/:sessionId"
         element={
           <PrivateRoute user={user} isInitializing={isInitializing}>
-            {practiceConfig
-              ? (
-                <PracticeLayout
-                  user={user}
-                  config={null}
-                  retryIds={practiceConfig?.retryIds}
-                  onExit={handleExitPractice}
-                />
-              )
-              : <Navigate to="/dashboard" replace />
-            }
+            <PracticeLayout user={user} lang={lang} />
+          </PrivateRoute>
+        }
+      />
+
+      {/* ── Protected: study goal, first set-up and later changes ── */}
+      <Route
+        path="/onboarding"
+        element={
+          <PrivateRoute user={user} isInitializing={isInitializing}>
+            <OnboardingPage user={user} lang={lang} setLang={setLang} onProfileUpdated={handleProfileUpdated} />
           </PrivateRoute>
         }
       />
