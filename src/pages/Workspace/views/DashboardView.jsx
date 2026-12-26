@@ -13,12 +13,13 @@ import { practiceBody, weakKey } from '../../../components/learning/goals/weakPr
 import GoalPanel from '../../../components/learning/goals/GoalPanel';
 import { nextStep } from '../../../components/learning/goals/nextStep';
 import { hasHistory, shouldSetUpGoal } from '../../../components/learning/goals/firstVisit';
-import { scoreText } from '../../../components/learning/goals/goalForm';
+import { examLeadText, resultOnGoalScale, scoreText } from '../../../components/learning/goals/goalForm';
 import { supabase } from '../../../lib/supabase';
 import { learningApi } from '../../../lib/learningApi';
 import { useLearningData, useStartSet } from '../../../lib/useLearning';
 import { formatDay } from '../../../lib/format';
 import { subjectLabel, topicLabel } from '../../../../shared/learning.js';
+import DashboardBoard, { ScoreScale } from './DashboardBoard';
 import './Dashboard.css';
 
 const RECENT = 3;
@@ -57,18 +58,17 @@ export default function DashboardView({ lang, user, onNavigate, onStartExam, sta
   const emailName = user?.email?.split('@')[0] || t('abituriyent', 'абитуриент');
   const name = user?.full_name || user?.user_metadata?.full_name || (emailName.charAt(0).toUpperCase() + emailName.slice(1));
   const s = setUp ? null : summary;
+  const board = { title: `${greeting(lang)}, ${name}`, bell: <NotificationsDropdown user={user} lang={lang} /> };
 
   return (
     <div className="page fade-in dash">
-      <header className="page-head dash__head">
-        <h1 className="t-page">{greeting(lang)}, {name}</h1>
-        <NotificationsDropdown user={user} lang={lang} />
-      </header>
-
-      {s ? <Today {...{ s, lang, exams, examsFailed: !!examsError && !examsLoading, reloadExams, stats, start, busy, problem, onNavigate, onStartExam, navigate, setData, reload }} />
+      {s ? <Today {...{ s, lang, board, exams, examsFailed: !!examsError && !examsLoading, reloadExams, stats, start, busy, problem, onNavigate, onStartExam, navigate, setData, reload }} />
         : error && !loading ? (
-          <ErrorState title={t('Bugungi vazifalar yuklanmadi', 'Не удалось загрузить задания на сегодня')} body={learningErrorText(error, lang)} onRetry={reload} retryLabel={t('Qayta urinish', 'Повторить')} />
-        ) : <Skeleton label={t('Yuklanmoqda…', 'Загрузка…')} />}
+          <>
+            <DashboardBoard {...board} />
+            <ErrorState title={t('Bugungi vazifalar yuklanmadi', 'Не удалось загрузить задания на сегодня')} body={learningErrorText(error, lang)} onRetry={reload} retryLabel={t('Qayta urinish', 'Повторить')} />
+          </>
+        ) : <Skeleton board={board} label={t('Yuklanmoqda…', 'Загрузка…')} />}
 
       <nav className="section dash__links" aria-label={t('Boshqa bo‘limlar', 'Другие разделы')}>
         {[['mocks', 'Mock testlar', 'Пробные тесты'], ['practice', 'Mavzu bo‘yicha mashq', 'Практика по темам'], ['custom-test', 'O‘z testingizni tuzish', 'Собрать свой тест'], ['ai-tutor', 'AI ustoz', 'ИИ-наставник']].map(([tab, uz, r]) => (
@@ -79,7 +79,7 @@ export default function DashboardView({ lang, user, onNavigate, onStartExam, sta
   );
 }
 
-function Today({ s, lang, exams, examsFailed, reloadExams, stats, start: startSet, busy, problem, onNavigate, onStartExam, navigate, setData, reload }) {
+function Today({ s, lang, board, exams, examsFailed, reloadExams, stats, start: startSet, busy, problem, onNavigate, onStartExam, navigate, setData, reload }) {
   const ru = lang === 'ru'; const t = (uz, r) => (ru ? r : uz);
   // Why a set did not start is said next to the button that was pressed.
   const [pressed, setPressed] = useState('');
@@ -90,15 +90,21 @@ function Today({ s, lang, exams, examsFailed, reloadExams, stats, start: startSe
   const inWeak = pressed.startsWith('weak:'); const inHero = !inWeak && (pressed === 'next' || dailyFirst) && pressed !== 'review';
   const problemIn = (here) => here && <StartProblem problem={problem} lang={lang} />;
   const recent = (exams || []).slice(0, RECENT);
+  const scale = !!resultOnGoalScale(s.lastExam, s.goal);
 
   return (
-    <div className="dash__grid">
-      <div className="dash__main stack stack-lg">
+    <>
+    <DashboardBoard {...board} lead={examLeadText(s.goal, lang)} goal={s.goal}
+      main={(
         <div className="stack stack-sm">
           {dailyFirst ? <DailyCard daily={s.daily} lang={lang} onStart={startDaily} busy={busy === 'daily'} />
             : <NextStep {...{ s, lang, start, busy, onStartExam, navigate, reload }} />}
           {problemIn(inHero)}
         </div>
+      )}
+      side={scale && <ScoreScale goal={s.goal} lastExam={s.lastExam} exams={exams} lang={lang} />} />
+    <div className="dash__grid">
+      <div className="dash__main stack stack-lg">
         <TodayList {...{ s, lang, start, busy, navigate, onNavigate, dailyFirst, startDaily }} notice={problemIn(!inWeak && !inHero)} />
         <section className="panel" aria-labelledby="dash-weak">
           <h2 id="dash-weak" className="t-title dash__title">{t('Eng zaif mavzular', 'Самые слабые темы')}</h2>
@@ -110,7 +116,7 @@ function Today({ s, lang, exams, examsFailed, reloadExams, stats, start: startSe
       </div>
 
       <div className="dash__side stack stack-lg">
-        <GoalPanel goal={s.goal} lastExam={s.lastExam} exams={exams} lang={lang} onSkipped={(goal) => setData((d) => ({ ...d, goal }))} />
+        <GoalPanel goal={s.goal} lastExam={s.lastExam} exams={exams} lang={lang} withoutResult={scale} onSkipped={(goal) => setData((d) => ({ ...d, goal }))} />
         <ProLine {...{ s, lang, navigate }} />
         {examsFailed && (
           <p className="notice" role="status"><span>{t('So‘nggi testlar yuklanmadi. ', 'Не удалось загрузить последние тесты. ')}<button type="button" className="link" onClick={reloadExams}>{t('Qayta urinish', 'Повторить')}</button></span></p>
@@ -122,7 +128,8 @@ function Today({ s, lang, exams, examsFailed, reloadExams, stats, start: startSe
               {recent.map((e) => (
                 <li key={e.id}>
                   <button type="button" className="dash-exam" onClick={() => navigate(`/results/${e.id}`)}>
-                    <span className="dash-exam__text"><span>{e.title || t('Test natijasi', 'Результат теста')}</span><span className="t-xs t-muted">{formatDay(e.completedAt, lang)}</span></span>
+                    <span className="dash-exam__text"><span>{e.title || t('Test natijasi', 'Результат теста')}</span><span className="t-xs t-muted">{formatDay(e.completedAt, lang)}</span>
+                      {e.maxScore > 0 && <span className="dash-exam__bar" aria-hidden="true"><span style={{ '--v': Math.min(Math.max(e.score / e.maxScore, 0), 1) }} /></span>}</span>
                     <span className="fig dash-exam__score">{scoreText(e.score)}{e.maxScore > 0 && <span className="t-muted">/{scoreText(e.maxScore)}</span>}</span>
                   </button>
                 </li>
@@ -137,6 +144,7 @@ function Today({ s, lang, exams, examsFailed, reloadExams, stats, start: startSe
         )}
       </div>
     </div>
+    </>
   );
 }
 
@@ -241,11 +249,14 @@ function ProLine({ s, lang, navigate }) {
   );
 }
 
-function Skeleton({ label }) {
+function Skeleton({ board, label }) {
   return (
-    <div className="dash__grid" role="status" aria-label={label}>
-      <div className="stack stack-lg"><div className="skeleton dash__sk-now" /><div className="skeleton dash__sk-list" /></div>
-      <div className="stack stack-lg"><div className="skeleton dash__sk-list" /></div>
+    <div role="status" aria-label={label}>
+      <DashboardBoard {...board} main={<div className="skeleton dash__sk-now" />} />
+      <div className="dash__grid">
+        <div className="stack stack-lg"><div className="skeleton dash__sk-list" /></div>
+        <div className="stack stack-lg"><div className="skeleton dash__sk-list" /></div>
+      </div>
     </div>
   );
 }

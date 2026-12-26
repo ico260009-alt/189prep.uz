@@ -133,15 +133,6 @@
 .l-hero__main .l-hero__title { margin-bottom: var(--space-2xs); }
 .l-hero__side { padding-bottom: 0; }
 
-/* Rolling digits (hero total, Pro price). Digits share one width (.fig is tabular). */
-.odo { display: inline-flex; vertical-align: baseline; }
-.odo__track { display: inline-flex; line-height: 1.1; }
-.odo__col { display: inline-block; height: 1.1em; overflow: hidden; animation: odo-in var(--dur-long) var(--ease-out) both; }
-.odo__strip { display: flex; flex-direction: column; transform: translateY(calc(var(--n) * -1.1em)); transition: transform 700ms var(--ease-out); }
-.odo__strip > span { display: block; height: 1.1em; text-align: center; }
-.odo__sep { display: inline-block; }
-@keyframes odo-in { from { opacity: 0; } }
-
 .calc { justify-self: end; width: 100%; max-width: 460px; padding: var(--space-lg); display: grid; gap: var(--space-md); transform: rotate(-0.6deg); }
 .calc__head { display: flex; justify-content: space-between; align-items: baseline; gap: var(--space-sm); flex-wrap: wrap; }
 .calc__title { display: inline-flex; align-items: center; gap: var(--space-2xs); font-size: var(--text-sm); font-weight: 600; }
@@ -226,6 +217,6 @@
   .l-warmup { padding-block: var(--space-2xl); }
 }
 @media (prefers-reduced-motion: reduce) {
-  .odo__col, .l-value__save, .l-warmup__q { animation: none; }
-  .odo__strip, .calc__seg > span, .l-warmup__tape-mark, .calc__range::-webkit-slider-thumb { transition: none; }
+  .l-value__save, .l-warmup__q { animation: none; }
+  .calc__seg > span, .l-warmup__tape-mark, .calc__range::-webkit-slider-thumb { transition: none; }
 }

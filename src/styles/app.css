@@ -177,8 +177,19 @@ body { font-feature-settings: "ss01" off; }
 .nav-item:hover { background: var(--color-paper-3); color: var(--color-ink); }
 .nav-item[aria-current="page"] { background: var(--color-cotton); color: var(--color-ink); box-shadow: var(--edge-stock), var(--cast-stock); }
 .nav-item[aria-current="page"] svg { color: var(--color-ink); }
+.nav-item[aria-current="page"] { position: relative; }
+.nav-item[aria-current="page"]::before { content: ''; position: absolute; left: 3px; top: 25%; bottom: 25%; width: 3px; border-radius: var(--radius-pill); background: var(--color-accent-2); }
 .shell__foot { margin-top: auto; display: flex; flex-direction: column; gap: var(--space-3xs); }
-.shell__main { min-width: 0; padding: var(--space-xl) var(--space-xl) var(--space-3xl); }
+.shell__main { position: relative; isolation: isolate; min-width: 0; padding: var(--space-xl) var(--space-xl) var(--space-3xl); }
+/* exam-paper grid behind the top of every workspace page, fading out (as the landing warm-up) */
+.shell__main::before {
+  content: ''; position: absolute; z-index: -1; inset: 0 0 auto; height: 360px; pointer-events: none;
+  background-image:
+    linear-gradient(color-mix(in oklab, var(--color-rule) 55%, transparent) 1px, transparent 1px),
+    linear-gradient(90deg, color-mix(in oklab, var(--color-rule) 55%, transparent) 1px, transparent 1px);
+  background-size: 28px 28px;
+  -webkit-mask-image: linear-gradient(#000, transparent); mask-image: linear-gradient(#000, transparent);
+}
 .shell__content { max-width: var(--container-app); margin-inline: auto; }
 .shell__topbar { display: none; }
 @media (min-width: 60.0625rem) { .shell__sidebar { position: sticky; top: 0; } }

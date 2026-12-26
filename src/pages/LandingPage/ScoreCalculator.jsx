@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { Calculator } from 'lucide-react';
-import Odometer from './Odometer';
+import Odometer from '../../components/ui/Odometer';
 import { DTM_BLOCKS as BLOCKS, formatTenths as fmt } from './dtmBlocks';
 
 const MAX_TENTHS = BLOCKS.reduce((s, b) => s + b.tenths * b.max, 0);

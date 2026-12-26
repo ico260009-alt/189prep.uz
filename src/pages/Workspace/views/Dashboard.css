@@ -1,5 +1,4 @@
 /* Student home page (DashboardView.jsx) */
-.dash__head { flex-wrap: nowrap; align-items: flex-start; margin-bottom: var(--space-lg); }
 .dash__grid { display: grid; grid-template-columns: minmax(0, 7fr) minmax(0, 4fr); gap: var(--space-lg); align-items: start; }
 .dash__title { margin-bottom: var(--space-md); }
 .dash-now { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-md); }
@@ -25,3 +24,75 @@
 @media (max-width: 60rem) { .dash__grid { grid-template-columns: minmax(0, 1fr); } }
 @media (max-width: 40rem) { .dash-now > .btn { width: 100%; } .dash .panel { padding: var(--space-md); } }
 @media (max-width: 22rem) { .dash-row { flex-direction: column; align-items: flex-start; } }
+
+/* ── The board (DashboardBoard.jsx): greeting, today's action and the score scale as paper cards
+   on the dark board, the same board as the sign-in showcase. One entrance: the cards are dealt. */
+.dash-board {
+  position: relative; overflow: hidden; isolation: isolate; margin-bottom: var(--space-xl);
+  padding: var(--space-xl); border-radius: calc(var(--radius-card) * 2);
+  background: var(--color-board); color: var(--color-board-type);
+  background-image:
+    radial-gradient(120% 80% at 100% 0%, color-mix(in oklab, var(--color-accent) 22%, transparent), transparent 60%),
+    radial-gradient(90% 70% at 0% 100%, color-mix(in oklab, var(--color-board-type) 8%, transparent), transparent 55%);
+  box-shadow: var(--cast-stock-lift);
+}
+.dash-board__numeral {
+  position: absolute; z-index: -1; right: calc(var(--space-xl) + 56px); top: -0.2em;
+  font-family: var(--font-display); font-weight: 800; font-size: clamp(8rem, 15vw, 14rem); line-height: 1; letter-spacing: -0.06em;
+  font-variant-numeric: tabular-nums;
+  color: transparent; -webkit-text-stroke: 1.5px color-mix(in oklab, var(--color-board-type) 20%, transparent);
+  pointer-events: none; user-select: none;
+}
+.dash-board__head { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--space-md); }
+.dash-board__title { display: grid; gap: var(--space-xs); min-width: 0; }
+.dash-board__title .t-page { color: var(--color-board-type); overflow-wrap: anywhere; }
+.dash-board__lead { color: color-mix(in oklab, var(--color-board-type) 72%, var(--color-board)); font-size: var(--text-md); }
+.dash-board__stage { display: grid; grid-template-columns: minmax(0, 7fr) minmax(0, 4fr); gap: var(--space-lg); align-items: start; margin-top: var(--space-xl); }
+.dash-board .panel { box-shadow: var(--edge-stock), 0 18px 32px -18px oklch(var(--deep) / 0.7); }
+.dash-board .notice { background: var(--color-cotton); }
+
+.dash-deal { min-width: 0; transform: rotate(var(--r, 0deg)); animation: dash-deal var(--dur-long) var(--ease-out) both; animation-delay: var(--d, 0ms); }
+.dash-deal--main { --r: -0.4deg; --d: 60ms; }
+.dash-deal--side { --r: 0.9deg; --d: 200ms; margin-top: var(--space-xs); }
+@keyframes dash-deal { from { opacity: 0; transform: translateY(18px) rotate(calc(var(--r, 0deg) * 3)); } }
+
+/* score scale: the last result on a ruler from 0 to the exam's maximum, target and best marked */
+.dash-scale { display: grid; gap: var(--space-sm); }
+.dash-scale__head { display: flex; align-items: baseline; justify-content: space-between; gap: var(--space-sm); flex-wrap: wrap; }
+.dash-scale__score { display: flex; align-items: baseline; flex-wrap: wrap; font-size: var(--text-3xl); font-weight: 600; line-height: 1.1; }
+.dash-scale__about { font-size: var(--text-sm); font-weight: 400; color: var(--color-muted); margin-right: var(--space-2xs); }
+.dash-scale__of { font-size: var(--text-lg); font-weight: 400; color: var(--color-muted); white-space: pre; }
+.dash-scale__row { display: flex; align-items: center; gap: var(--space-xs); padding-block: 26px; }
+.dash-scale__end { font-size: var(--text-xs); color: var(--color-muted); }
+.dash-scale__ruler {
+  position: relative; flex: 1; height: 12px; border-radius: var(--radius-pill);
+  background: repeating-linear-gradient(90deg, transparent 0 calc(10% - 1px), color-mix(in oklab, var(--color-rule-2) 80%, transparent) calc(10% - 1px) 10%), var(--color-paper-3);
+}
+.dash-scale__fill { position: absolute; inset: 0; border-radius: inherit; background: var(--color-accent-2); transform-origin: left; transform: scaleX(var(--v, 0)); animation: dash-grow 900ms var(--ease-out) both; animation-delay: 450ms; }
+@keyframes dash-grow { from { transform: scaleX(0); } }
+.dash-scale__mark { position: absolute; top: -5px; bottom: -5px; left: calc(var(--at) * 100%); width: 2px; margin-left: -1px; border-radius: 1px; background: var(--color-ink); }
+.dash-scale__mark--best { background: var(--color-accent-2); }
+.dash-scale__tag { position: absolute; left: 50%; transform: translateX(-50%); font-size: var(--text-xs); font-weight: 600; white-space: nowrap; color: var(--color-ink); }
+.dash-scale__mark--target .dash-scale__tag { bottom: calc(100% + 4px); }
+.dash-scale__mark--best .dash-scale__tag { top: calc(100% + 4px); color: var(--color-accent-2); }
+.dash-scale__mark[data-edge="start"] .dash-scale__tag { left: 0; transform: none; }
+.dash-scale__mark[data-edge="end"] .dash-scale__tag { left: auto; right: 0; transform: none; }
+
+/* recent exams: each score as a short bar of its maximum */
+.dash-exam__bar { display: block; width: min(100%, 12rem); height: 4px; margin-top: var(--space-2xs); border-radius: var(--radius-pill); background: var(--color-paper-3); overflow: hidden; }
+.dash-exam__bar > span { display: block; height: 100%; background: var(--color-accent-2); transform-origin: left; transform: scaleX(var(--v, 0)); }
+
+@media (max-width: 60rem) {
+  .dash-board__stage { grid-template-columns: minmax(0, 1fr); }
+  .dash-deal--side { margin-top: 0; }
+}
+@media (max-width: 40rem) {
+  .dash-board { padding: var(--space-md); }
+  .dash-board__numeral { display: none; }
+  .dash-board__stage { margin-top: var(--space-lg); gap: var(--space-md); }
+  .dash-deal--main { --r: 0deg; } .dash-deal--side { --r: 0.5deg; }
+  .dash-scale__score { font-size: var(--text-2xl); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .dash-deal, .dash-scale__fill { animation: none; }
+}

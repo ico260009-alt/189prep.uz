@@ -1,0 +1,12 @@
+/* Rolling digits (Odometer.jsx): landing total and price, dashboard score. Digits share one width (.fig is tabular). */
+.odo { display: inline-flex; vertical-align: baseline; }
+.odo__track { display: inline-flex; line-height: 1.1; }
+.odo__col { display: inline-block; height: 1.1em; overflow: hidden; animation: odo-in var(--dur-long) var(--ease-out) both; }
+.odo__strip { display: flex; flex-direction: column; transform: translateY(calc(var(--n) * -1.1em)); transition: transform 700ms var(--ease-out); }
+.odo__strip > span { display: block; height: 1.1em; text-align: center; }
+.odo__sep { display: inline-block; }
+@keyframes odo-in { from { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) {
+  .odo__col { animation: none; }
+  .odo__strip { transition: none; }
+}

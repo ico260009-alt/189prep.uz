@@ -27,7 +27,9 @@ export default function DailyCard({ daily, lang, onStart, busy = false, quiet = 
           <span className="visually-hidden">{ru ? 'Решено: ' : 'Bajarildi: '}</span>{answered}/{total}
         </span>
       </div>
-      <span className="meter" aria-hidden="true"><span style={{ '--v': total ? answered / total : 0 }} /></span>
+      {total > 0 && total <= 20
+        ? <span className="daily-card__slots" aria-hidden="true">{Array.from({ length: total }, (_, i) => <span key={i} className={i < answered ? 'is-done' : undefined} />)}</span>
+        : <span className="meter" aria-hidden="true"><span style={{ '--v': total ? answered / total : 0 }} /></span>}
       <div className="daily-card__foot">
         <p className="t-small t-muted">{text}</p>
         {done

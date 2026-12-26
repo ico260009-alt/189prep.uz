@@ -488,3 +488,15 @@ Prices were confirmed: 99,000 UZS for 1 month and 199,000 UZS for 3 months. The 
 ### Found during this work, not fixed (out of scope)
 
 - `AdminSecurity.jsx`: adding or removing a blacklisted IP calls an undefined `loadBlacklist()`. The change is saved, and the realtime subscription refreshes the list, but after a successful **add** the admin sees the error alert "Xatolik yoki IP allaqachon mavjud"; a **remove** throws an unhandled ReferenceError. This is a one-line fix whenever admin views are touched.
+
+## Workspace: the dashboard board (December 2026)
+
+The signed-in home page takes the language of the sign-in showcase and the landing page:
+
+- **The board.** The greeting sits on the dark board with the coral glow. Today's main action and the score scale are laid on it as paper cards at slight angles and dealt in once on arrival (reduced motion: no movement).
+- **Outline numeral.** Behind the cards: the days left to a fixed exam date, or 189 when there is none. Hidden on phones, where it would sit behind the greeting. The same number is written in the lead line ("DTM imtihonigacha 75 kun"), so the numeral never carries information alone.
+- **Score scale.** The last result on a 0 to maximum ruler (189 for DTM), with marks for the target and for a better earlier result. The digits roll up from zero (the landing Odometer, now `src/components/ui/Odometer.jsx`). The goal card below no longer repeats the last and best results when the scale shows them.
+- **Segments.** Today's set shows one slot per question, like the landing score bar; each recent exam has a short bar of its maximum.
+- **Every workspace page.** A faint exam-paper grid behind the top of the page, as in the landing warm-up, and a coral marker on the current menu item.
+
+All figures come from `GET /api/learning/summary` and the completed exams; nothing is invented. Screenshots: `screenshots/dashboard-board--*.png`.

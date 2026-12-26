@@ -1,4 +1,5 @@
 import React from 'react';
+import './odometer.css';
 
 // A number whose digits roll like a mechanical counter when it changes. Characters are
 // keyed from the right, so "99,000" -> "199,000" rolls the shared digits and only adds the

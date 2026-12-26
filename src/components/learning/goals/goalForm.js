@@ -1,7 +1,7 @@
 // The study goal as a form: what the fields start with, what each step sends, error texts, and
 // how a saved goal is written out. Pure, so it is tested without a browser. The rules themselves
 // are in shared/learning.js (validateGoal), used by the browser and the API alike.
-import { EXAM_SYSTEMS, addDays, scoreProblem, tashkentDay, validateGoal } from '../../../../shared/learning.js';
+import { EXAM_SYSTEMS, addDays, examSystemLabel, scoreProblem, tashkentDay, validateGoal } from '../../../../shared/learning.js';
 import { formatDay } from '../../../lib/format.js';
 import { plural } from '../practice/text.js';
 
@@ -48,7 +48,7 @@ export function monthText(period, lang) {
 
 // ---------- the form ----------
 
-const datePassed = (goal, today) => (goal.examDateKind === 'approximate' ? !!goal.examPeriod && goal.examPeriod < today.slice(0, 7) : !!goal.examDate && goal.examDate < today);
+export const datePassed = (goal, today) => (goal.examDateKind === 'approximate' ? !!goal.examPeriod && goal.examPeriod < today.slice(0, 7) : !!goal.examDate && goal.examDate < today);
 
 // First set-up starts with suggested study days and time; an edit shows only what was saved.
 export function goalToForm(goal, { exams = [], today = tashkentDay(), edit = false } = {}) {
@@ -156,6 +156,11 @@ export function timeLeftText(goal, lang, today = tashkentDay()) {
   if (days === 1) return ru ? 'Завтра' : 'Ertaga';
   return ru ? `${days} ${plural(days, 'день', 'дня', 'дней')}` : `${days} kun`;
 }
+// Whole days to a fixed exam date still ahead, else null (no date, an approximate month, passed).
+export function daysLeft(goal, today = tashkentDay()) {
+  if (!goal?.examDate || goal.examDateKind === 'approximate' || datePassed(goal, today)) return null;
+  return Math.round((Date.parse(goal.examDate) - Date.parse(today)) / 86_400_000);
+}
 export const lastDate = (today = tashkentDay()) => addDays(today, 1100);
 
 // An exam result on the scale of the goal, or null when they cannot be compared. DTM papers use
@@ -167,4 +172,30 @@ export function resultOnGoalScale(exam, goal) {
   if (goal.examSystem === 'dtm') return Math.abs(exam.maxScore - max) < 0.5 ? { score: exam.score, estimate: false } : null;
   if (goal.examSystem === 'milliy_sertifikat' || goal.examSystem === 'alevel') return { score: Math.round((exam.score / exam.maxScore) * max * 10) / 10, estimate: true };
   return null;
+}
+
+// The goal's scale, the last and best results on it and the distance to the target. Shared with
+// the score scale on the dashboard board. about(): "approximately" for a converted result.
+export function goalProgress(goal, lastExam, exams, lang) {
+  const t = (uz, r) => (lang === 'ru' ? r : uz);
+  const max = EXAM_SYSTEMS[goal?.examSystem]?.max; const unit = EXAM_SYSTEMS[goal?.examSystem]?.unit || '';
+  const last = resultOnGoalScale(lastExam, goal);
+  const all = (exams || []).map((e) => resultOnGoalScale(e, goal)).filter(Boolean);
+  const best = all.length > 1 ? all.reduce((a, b) => (b.score > a.score ? b : a)) : null;
+  const gap = last && goal.targetScore ? Math.round((goal.targetScore - last.score) * 10) / 10 : null;
+  const about = (r) => (r.estimate ? t('taxminan ', 'примерно ') : '');
+  const gapText = gap === null ? null : gap > 0
+    ? t(`Oxirgi natijadan maqsadgacha ${about(last)}${scoreText(gap)}${unit || ' ball'}.`, `От последнего результата до цели ${about(last)}${scoreText(gap)}${unit || ` ${Number.isInteger(gap) ? plural(gap, 'балл', 'балла', 'баллов') : 'балла'}`}.`)
+    : t('Oxirgi natijangiz maqsadga yetdi.', 'Последний результат достиг цели.');
+  return { max, unit, last, best, gap, gapText, about };
+}
+
+// "DTM imtihonigacha 75 kun" for the dashboard board: only for a date still ahead.
+export function examLeadText(goal, lang, today = tashkentDay()) {
+  if (!goal?.examSystem || datePassed(goal, today)) return null;
+  const left = timeLeftText(goal, lang, today);
+  if (!left) return null;
+  const exam = examSystemLabel(goal.examSystem, lang);
+  const lower = left.charAt(0).toLowerCase() + left.slice(1);
+  return lang === 'ru' ? `До экзамена ${exam}: ${lower}` : `${exam} imtihonigacha ${lower}`;
 }

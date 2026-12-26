@@ -3,7 +3,7 @@ import { ChevronDown, Send } from 'lucide-react';
 import { TRANSLATIONS } from '../../data/translations';
 import { PLANS } from '../../data/plans';
 import AnswerSheet from './AnswerSheet';
-import Odometer from './Odometer';
+import Odometer from '../../components/ui/Odometer';
 import ScoreCalculator from './ScoreCalculator';
 import WarmUp from './WarmUp';
 import './Landing.css';

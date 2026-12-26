@@ -121,3 +121,8 @@
 .item__toggle { display: inline-flex; align-items: center; min-height: 44px; font-size: var(--text-sm); }
 .item .btn--sm, .bookmark .btn--sm { min-height: 44px; }
 .pick-bar { position: sticky; bottom: 0; z-index: var(--z-raised); display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-sm); padding: var(--space-sm) 0 max(var(--space-sm), env(safe-area-inset-bottom)); background: var(--color-paper); border-top: var(--rule-hair) solid var(--color-rule-2); }
+/* Today's set as one slot per question, filled as they are answered (like the landing score bar). */
+.daily-card__slots { display: flex; gap: 3px; height: 10px; }
+.daily-card__slots > span { flex: 1 1 0; border-radius: var(--radius-pill); background: var(--color-paper-3); transition: background-color var(--dur-short) var(--ease-out); }
+.daily-card__slots > .is-done { background: var(--color-ink); }
+@media (prefers-reduced-motion: reduce) { .daily-card__slots > span { transition: none; } }
